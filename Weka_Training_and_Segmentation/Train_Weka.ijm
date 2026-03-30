@@ -154,16 +154,22 @@ for (img = 0; img < inputImgList.length; img++) {
 	Array.print(merge);
 	run("Merge Channels...", "c1=["+merge[0]+"] c2=["+merge[1]+"] c3=["+merge[2]+"] c4=["+merge[3]+"] c5=["+merge[4]+"] c6=["+merge[5]+"] c7=["+merge[6]+"] create");
 	
+	rename(nameImg);	
+	run("Duplicate...", "title=temp_image duplicate");
+	run("RGB Stack");
+		
+	selectImage(nameImg);
 	if(convertToRGB=="RGB image"){
 	tempName = getTitle();
 	run("Flatten");
-	nameImg = getTitle();
+	rename(nameImg);
 	close(tempName);
-	} else {
-		nameImg = getTitle();
 	}
 	
+	run("Tile");
 	selectImage(nameImg);
+	
+	
 	run("Trainable Weka Segmentation");
 	wait(1000);
 	selectImage("Trainable Weka Segmentation v4.0.0");
@@ -195,28 +201,30 @@ for (img = 0; img < inputImgList.length; img++) {
 		
 		Dialog.create("Choose class");
 		Dialog.addString("Name of the class of interest: ", "");
+		Dialog.addString("Intermediate class name: ", "Intermediate");
 		Dialog.addString("Background class name: ", "Background");
 		Dialog.addMessage("PS: You need to define at least two class: class of interest + Background");
 		Dialog.addMessage("You can add more than two class, it can improve the detection of specific signal");
 		Dialog.addCheckbox("Define another class: ", true);
 		Dialog.show();
 		
-		classNumber = 2;
 		classList[0] = Dialog.getString();
 		classList[1] = Dialog.getString();
+		classList[2] = Dialog.getString();
 		addNewClass = Dialog.getCheckbox();
 
+		classNumber = 2;
 		while (addNewClass) {
-		Dialog.create("Choose class");
-		Dialog.addString("Class name "+ classNumber+1 +": ", "");
-		Dialog.addMessage("PS: You need to define at least two class: class of interest + Background");
-		Dialog.addMessage("You can add more than two class, it can improve the detection of specific signal");
-		Dialog.addCheckbox("Define another class: ", true);
-		Dialog.show();
-		classList[classNumber] = Dialog.getString();
-		addNewClass = Dialog.getCheckbox();
-		classNumber = classNumber+1;	
-	}
+			classNumber++;
+			Dialog.create("Choose class");
+			Dialog.addString("Class name "+ classNumber+1 +": ", "");
+			Dialog.addMessage("PS: You need to define at least two class: class of interest + Background");
+			Dialog.addMessage("You can add more than two class, it can improve the detection of specific signal");
+			Dialog.addCheckbox("Define another class: ", true);
+			Dialog.show();
+			if(Dialog.getString() != "") classList[classNumber] = Dialog.getString();
+			addNewClass = Dialog.getCheckbox();	
+		}
 	
 	 for (class = 0; class < 2; class++) {
 	 	call("trainableSegmentation.Weka_Segmentation.changeClassName", class, classList[class]);
@@ -392,7 +400,7 @@ function setFeature() {
 }
 
 function checkSave (directory, file) {
-	path = directory +  File.separator + file;
+	path = directory + file;
 	if(File.isDirectory(directory)) {
 		waitForUser("Problem while saving: File " +file+ " cannot be found. Please save it manually in the graphical interface before continuing.");
 	}	
