@@ -3,38 +3,62 @@ run("Close All");
 
 Dialog.create("Set directory");
 Dialog.addDirectory("Input directory containing the image: ", "");
-Dialog.addDirectory("Output directory in which to save the segmented image: ", "");
-Dialog.addDirectory("Weka model directory containing .model file: ", "");
 Dialog.show();
+inputDir = Dialog.getString();
+print(File.getParent(inputDir));
 
+// Setup output directory in which segmented image will be saved
+outputDir = File.getParent(inputDir);
+outputDir = outputDir+File.separator+"analysis"+File.separator;
+if(!File.exists(outputDir)) {
+	File.makeDirectory(outputDir);
+}
 
-inputPath = Dialog.getString();
-outputPath = Dialog.getString();
-modelDirPath = Dialog.getString();
+// Get Weka model
+modelDirPath = File.getParent(inputDir) +File.separator+ "CZA_setting" + File.separator;
+filelist = getFileList(modelDirPath);
+Array.print(filelist);
+WekaModelList = newArray();
+WekaModelDetected = false;
+usePreexisitingWeka = false;
+count=0;
+for (file = 0; file < lengthOf(filelist); file++) {
+	fileName = replace(filelist[file], "/", "");
+    if (endsWith(fileName, "_WekaModel")) {
+    	WekaModelList[file] = fileName;
+    	if(!WekaModelDetected) WekaModelDetected = true;
+    	count++;
+    }
+}
 
-//inputPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\img\\";
-//outputPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\data\\";
-//modelDirPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\lplastin_model\\";
+if (!WekaModelDetected) exit("No Weka models found...");
+
+Dialog.create("Choose Weka model");
+Dialog.addMessage(count + " Weka models were detected");
+Dialog.addChoice("Choose a pre-trained Weka models", WekaModelList);
+Dialog.show();
+modelName = Dialog.getChoice();
+modelDirPath = modelDirPath + modelName + File.separator;
+modelPath = modelDirPath + modelName + ".model";
 
 //Check directory:
-print("Image folder: " + inputPath);
-print("Is a directory: " + File.isDirectory(inputPath));
+print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+print("Image folder: " + inputDir);
+print("Is a directory: " + File.isDirectory(inputDir));
 
-print("Output data folder: " + outputPath);
-print("Is a directory: " + File.isDirectory(outputPath));
+print("");
+print("Output data folder: " + outputDir);
+print("Is a directory: " + File.isDirectory(outputDir));
 
-print("Output data folder: " + modelDirPath);
+print("");
+print("Weka model folder: " + modelDirPath);
 print("Is a directory: " + File.isDirectory(modelDirPath));
-
-// Find Weka model file
-modelPath = getFileList(modelDirPath);
-for (file = 0; file < modelPath.length; file++) {
-	if (endsWith(modelPath[file], ".model")) {
-		print("Weka model use is: " + modelPath[file]);
-		modelPath = modelDirPath+modelPath[file];
-		break;
-	}
-}
+print("");
+print("Weka model file: " + modelPath);
+print("Is a directory: " + File.isDirectory(modelPath));
+print("");
+print("Weka model use is: " + modelName);
+print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 
 // Load setting from weka training folder
 Table.open(modelDirPath+"trainingSetting.csv");
@@ -97,14 +121,14 @@ n++;
 classToSegmentStr = String.join(classToSegment);
 
 print("Ask to segment the following class: " + classToSegmentStr);
-imgFile = getFileList(inputPath);
+imgFile = getFileList(inputDir);
 
 for (img = 0; img < imgFile.length; img++) {
 	print("Progression: " + img + "/" + imgFile.length + "images analyzed");
 	setBatchMode("hide");
-	open(inputPath + imgFile[img]);
+	open(inputDir + imgFile[img]);
 	imgName = imgFile[img];
-	output_img = outputPath+imgName+"\\";
+	output_img = outputDir+imgName+"\\";
 	print("Segmentation of the image: "+ imgName);
 	print("Output Image folder: " + output_img);
 	

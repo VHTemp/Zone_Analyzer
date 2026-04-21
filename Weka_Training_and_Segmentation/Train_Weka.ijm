@@ -8,78 +8,102 @@ print("#########################################");
 print("");
 
 Dialog.create("Choose directory...");
-	Dialog.addString("Model Name: ", "");
-	Dialog.addDirectory("Input directory containing the image: ", "");
-	Dialog.addDirectory("Output directory in which to save Weka models and setting: ", "");
+Dialog.addDirectory("Input directory containing the image: ", "");
+Dialog.show();
+
+inputDir = Dialog.getString();
+outputDir = File.getParent(inputDir);
+	
+// Create or setup output directory for weka model
+outputDir = outputDir+File.separator+"CZA_setting"+File.separator;
+if(!File.exists(outputDir)) {
+	File.makeDirectory(outputDir);
+}
+	
+filelist = getFileList(outputDir);
+WekaModelList = newArray();
+WekaModelDetected = false;
+usePreexisitingWeka = false;
+count=0;
+
+for (file = 0; file < lengthOf(filelist); file++) {
+	fileName = replace(filelist[file], "/", "");
+    if (endsWith(fileName, "_WekaModel")) {
+    	WekaModelList[file] = fileName;
+    	if(!WekaModelDetected) WekaModelDetected = true;
+    	count++;
+    }
+    WekaModelList[filelist.length] = "None";
+}
+
+if (WekaModelDetected) { // In case there is already a _WekaModel pre existing
+	Dialog.create("Choose Weka model");
+	Dialog.addMessage(count + " Weka models were detected");
+	Dialog.addChoice("Choose pre-trained Weka models", WekaModelList, "None");
+	Dialog.addMessage("or");
+	Dialog.addString("Create a new Weka models - choose a name:", "");
+	Dialog.addMessage("Note: if you choose a name, the choice will not be take into account");
 	Dialog.show();
-	
-	modelName = Dialog.getString();
-	inputDir = Dialog.getString();
-	outputDir = Dialog.getString() + modelName + "_model" + File.separator;
-	print(outputDir);
-	exit;
-	
-	inputImgList = getFileList(inputDir);
-	open(inputDir + inputImgList[0]);
-	nameImg = getTitle();
-	getDimensions(width, height, channels, slices, frames);
-	
-	print("Input folder: " + inputDir);
-	print(inputImgList.length + " images are present in the input folder.");
-	print("Images are composed of " + channels + " channels");
-	print("");
-	print("Output folder: " + outputDir);
-	
-	
-	usePreviousSetting = false;
-	
-	////////////////////////////////
-	//If model are already present in the output folder
-	if(File.isDirectory(outputDir)) {
-		
-		if(File.exists(outputDir+"trainingSetting.csv")){
-		Dialog.create("Training Setting found");
-		Dialog.addMessage("In the output folder, a previous setting for training was found.");
-		Dialog.addCheckbox("Do you want to use them: ", true);
-		Dialog.addMessage("Warning: if yes, new models will be overwrite on it");
-		Dialog.show();
-		
-		usePreviousSetting = Dialog.getCheckbox();
-		
-		if (usePreviousSetting) {
-			Table.open(outputDir+"trainingSetting.csv");
-			nameChannels = Table.getColumn("nameChannels");
-			nameChannels = Array.deleteValue(nameChannels, "");
-			useForTraining = Table.getColumn("useForTraining");
-			colorChannel = Table.getColumn("colorChannel");
-			convertToRGB = Table.getString("convertToRGB", 0);
-			classList = Table.getColumn("classList");
-			featureList = Table.getColumn("featureList");
-			MembraneThickness = Table.getString("MembraneThickness", 0);
-			MembranePatchSize = Table.getString("MembranePatchSize", 0);
-			MinimumSigma = Table.getString("MinimumSigma", 0);
-			MaximumSigma = Table.getString("MaximumSigma", 0);
-			
-			print("Number of channels in loaded setting: " + nameChannels.length);
-			
-			if(channels != nameChannels.length) exit("Loading setting has a different number of channel than the images");
-			
-		}}
-		
-		if(File.exists(outputDir+modelName+".arff") || File.exists(outputDir+modelName+".model")){
-			Dialog.create("Warning");
-			Dialog.addMessage("Files from previous weka training were found with the exact model name.\n If you continue, new training file will override the previous one");
-			Dialog.addCheckbox("Do you want to continue? ", false);
-			Dialog.show();
-		if (Dialog.getCheckbox()) print("Restart the macro and choose another Model Name... ");
-		} 
+	choice = Dialog.getChoice();
+	name = Dialog.getString();
+	if (name!="") {
+		modelName = name + "_WekaModel";
+		File.makeDirectory(outputDir + modelName+File.separator);
 	} else {
-		File.makeDirectory(outputDir); /// ?ake directory if no modele were found in the output folder
+		modelName = choice;
+		usePreexisitingWeka = true;
 	}
+	
+} else { // In case there is NOT a _WekaModel pre existing
+	Dialog.create("Create Weka model");
+	Dialog.addString("Create a new Weka models - choose a name:", "");
+	Dialog.show();
+	modelName = Dialog.getString() + "_WekaModel";
+	File.makeDirectory(outputDir + modelName+File.separator);
+}
+
+if (usePreexisitingWeka) {
+	waitForUser("You have chosen to use a pre-trained Weka model.\nIf you continue, the new training will replace the previous one.\nIf you are sure you want to continue, click ‘OK’\nOtherwise, click ‘Cancel’ ");
+}
+	
+outputDir = outputDir+modelName+File.separator;
+print("Input folder: " + inputDir);
+print("Output folder: " + outputDir);
+print("Weka Model: " + modelName);
+print("Did the model already exist?: ", usePreexisitingWeka);
+print("");
+	
+inputImgList = getFileList(inputDir);
+open(inputDir + inputImgList[0]);
+nameImg = getTitle();
+getDimensions(width, height, channels, slices, frames);
+print(inputImgList.length + " images are present in the input folder.");
+print("Images are composed of " + channels + " channels");
+	
+////////////////////////////////
+//If it has been decided to use an existing model.
+if(usePreexisitingWeka) {
+	print("Upload setting...");
+	Table.open(outputDir+"trainingSetting.csv");
+	nameChannels = Table.getColumn("nameChannels");
+	nameChannels = Array.deleteValue(nameChannels, "");
+	useForTraining = Table.getColumn("useForTraining");
+	colorChannel = Table.getColumn("colorChannel");
+	convertToRGB = Table.getString("convertToRGB", 0);
+	classList = Table.getColumn("classList");
+	featureList = Table.getColumn("featureList");
+	MembraneThickness = Table.getString("MembraneThickness", 0);
+	MembranePatchSize = Table.getString("MembranePatchSize", 0);
+	MinimumSigma = Table.getString("MinimumSigma", 0);
+	MaximumSigma = Table.getString("MaximumSigma", 0);
+			
+	print("Number of channels in loaded setting: " + nameChannels.length);
+	if(channels != nameChannels.length) exit("Loading setting has a different number of channel than the images");
+}
 
 ////////////////////////////////
-// If not previous setting found or don t want to use it, set up the training
-if (!usePreviousSetting) {
+// If it has been decided to use a new model
+if (!usePreexisitingWeka) {
 	run("Split Channels");
 	colors = getList("LUTs");
 	nameChannels = newArray(channels);
@@ -104,14 +128,14 @@ if (!usePreviousSetting) {
 		useForTraining[channel] = Dialog.getCheckbox();
 		colorChannel[channel] = Dialog.getChoice();
 	}
-	 if (channels > 1) {
+	if (channels > 1) {
 	 	Dialog.create("Multi-Channel Training");
 		Dialog.addMessage("You have selected several images for training and segmentation using Weka.");
 		Dialog.addChoice("Do you want to convert the merged image to RGB or train with the stack image?", newArray("RGB image", "stack image"), "stack image");
 		Dialog.addMessage("Segmentation will be more precise with the stack image, but it takes longer to train and segmentation will be slower.");
 		Dialog.show();
-	
-	convertToRGB = Dialog.getChoice();
+		convertToRGB = Dialog.getChoice();
+	}
 }
 
 continueTraining = true;
