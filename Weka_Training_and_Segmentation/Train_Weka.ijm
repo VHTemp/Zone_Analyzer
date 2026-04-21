@@ -9,13 +9,15 @@ print("");
 
 Dialog.create("Choose directory...");
 	Dialog.addString("Model Name: ", "");
-	Dialog.addDirectory("input dir: ", "");
-	Dialog.addDirectory("output dir model: ", "");
+	Dialog.addDirectory("Input directory containing the image: ", "");
+	Dialog.addDirectory("Output directory in which to save Weka models and setting: ", "");
 	Dialog.show();
 	
 	modelName = Dialog.getString();
 	inputDir = Dialog.getString();
-	outputDir = Dialog.getString() + modelName + "_model\\";
+	outputDir = Dialog.getString() + modelName + "_model" + File.separator;
+	print(outputDir);
+	exit;
 	
 	inputImgList = getFileList(inputDir);
 	open(inputDir + inputImgList[0]);
@@ -401,7 +403,7 @@ function setFeature() {
 
 function checkSave (directory, file) {
 	path = directory + file;
-	if(File.isDirectory(directory)) {
+	if(File.isDirectory(path)) {
 		waitForUser("Problem while saving: File " +file+ " cannot be found. Please save it manually in the graphical interface before continuing.");
 	}	
 }

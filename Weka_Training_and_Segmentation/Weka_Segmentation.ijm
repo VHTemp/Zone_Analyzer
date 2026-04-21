@@ -1,20 +1,20 @@
 close("Log");
 run("Close All");
 
-//Dialog.create("Set directory");
-//Dialog.addDirectory("Input directory containing the image: ", "");
-//Dialog.addDirectory("Output directory containing the image folder: ", "");
-//Dialog.addDirectory("Weka model directory: ", "");
-//Dialog.show();
+Dialog.create("Set directory");
+Dialog.addDirectory("Input directory containing the image: ", "");
+Dialog.addDirectory("Output directory in which to save the segmented image: ", "");
+Dialog.addDirectory("Weka model directory containing .model file: ", "");
+Dialog.show();
 
 
-//inputPath = Dialog.getString();
-//outputPath = Dialog.getString();
-//modelDirPath = Dialog.getString();
+inputPath = Dialog.getString();
+outputPath = Dialog.getString();
+modelDirPath = Dialog.getString();
 
-inputPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\img\\";
-outputPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\data\\";
-modelDirPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\lplastin_model\\";
+//inputPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\img\\";
+//outputPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\data\\";
+//modelDirPath = "C:\\Users\\Hislerv\\Desktop\\Lplastin\\lplastin_model\\";
 
 //Check directory:
 print("Image folder: " + inputPath);
@@ -26,6 +26,7 @@ print("Is a directory: " + File.isDirectory(outputPath));
 print("Output data folder: " + modelDirPath);
 print("Is a directory: " + File.isDirectory(modelDirPath));
 
+// Find Weka model file
 modelPath = getFileList(modelDirPath);
 for (file = 0; file < modelPath.length; file++) {
 	if (endsWith(modelPath[file], ".model")) {
@@ -43,7 +44,7 @@ colorChannel = Table.getColumn("colorChannel");
 useForTraining = Table.getColumn("useForTraining");
 convertToRGB = Table.getString("convertToRGB", 0);
 
-// merge is an array that will be use to merge channel according whether there were used for training.
+// `merge` is an array used to merge channels if a merge image was used for training
 channels = newArray(7);
 colors = newArray(7);
 merge = newArray("*None*", "*None*", "*None*", "*None*", "*None*", "*None*", "*None*");
@@ -65,7 +66,7 @@ maxThreshold = newArray();
 adjThreshold = newArray();
 saveProbabilityMaps = newArray();
 
-n=0;
+n=0; // 'n' is an index used in the following while loop to store values in arrays
 
 while (newClassToAnnotate == true) {
 	
