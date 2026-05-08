@@ -35,16 +35,16 @@ print("Check presence of CZA_setting....");
 run("czaSettingCreator"); // macro to create the CZA_setting folder if does not exist yet
 
 // Load general setting
-open(settingDir"/genSetting.csv");
+open(settingDir+"/genSetting.csv");
 nameChannel = Table.getColumn("nameChannel");
 colorChannel = Table.getColumn("colorChannel"); 
 positionChannel = Table.getColumn("positionChannel");
 sigmaChannel = Table.getColumn("sigmaChannel");
 ftSbBgChannel = Table.getColumn("ftSbBgChannel");
 
-// Look whether the folder Drawer_setting is present in the parent path + Decide what user want to do
+// Look whether the folder Drawer_setting is present in the parent path + ask what user want to do
 print("Check presence of drawer setting....");
-drawerFolder = czaSetting + "/Drawer";
+drawerFolder = settingDir + "/Drawer";
 isDrawerSelected = false;
 
 print("Look for Drawer Folder...");
@@ -76,7 +76,7 @@ for (file = 0; file < fileList.length; file++) {
 if(!isDrawerSelected) {
 	Dialog.create("Choose a drawer");
 	Dialog.addMessage("Choose one of the drawer available");
-	Dialog.addChoice("Drawer: ", drawerDir);
+	Dialog.addChoice("Drawer: ", drawerDir); /// Need to create this drawerDir that will contains the different drawer
 	Dialog.show();
 	drawer = Dialog.getChoice();
 }
