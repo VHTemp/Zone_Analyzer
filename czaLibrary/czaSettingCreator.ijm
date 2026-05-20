@@ -10,8 +10,10 @@ fileList = getFileList(parentDir);
 isSettingDir = false;
 
 print("Look for Custome Zone Analyzer Setting...");
+print("Setting should be in: " + settingDir);
+
 if (File.exists(settingDir)) {
-		print("Setting found...");
+	print("Setting found...");
 } else {
 	print("Setting not found...");
 	print("Create Custome Zone Analyzer folder...");

@@ -85,7 +85,7 @@ drawer = Dialog.getChoice();
 // Check whether this drawer was already used to segment these images
 ZoiDir = ZoiDir+drawer+"/";
 
-if (File.exists(drawerDir)) {
+if (File.exists(ZoiDir)) {
 	print("This drawer was already used to segment images");
 	
 	imgDoneCount = getFileList(ZoiDir);
@@ -105,14 +105,14 @@ if (File.exists(drawerDir)) {
 	
 } else {
 	print("This drawer has never been used to segment images.");
-	File.makeDirectory(drawerDir);
+	File.makeDirectory(ZoiDir);
 	imgDoneCount = 0;
 }
 
 for (img = 0; img < imgList.length; img++) {
 	imgName = imgList[img];
 	
-	if (!File.exists(drawerDir+imgName+".zip")) {
+	if (!File.exists(ZoiDir+imgName+".zip")) {
 		print("Image segmentation number " + imgDoneCount+1 + " (of " + imgList.length + ")");
 		open(inputDir+"/"+imgName);
 			
@@ -120,6 +120,7 @@ for (img = 0; img < imgList.length; img++) {
 		
 		roiManager("save", ZoiDir+imgName+".zip");
 		print("Save ROI in: " + ZoiDir);
+		run("Close All");
 	}
 }
 run("Close All");

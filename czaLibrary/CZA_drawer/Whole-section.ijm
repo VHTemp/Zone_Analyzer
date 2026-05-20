@@ -20,6 +20,7 @@ Image.removeScale; // Remove scale
 getDimensions(width, height, channels, slices, frames);
 run("Histogram");
 Table.showHistogramTable;
+wait(50);
 Table.sort("count");
 max = Table.get("value", 255);
 
@@ -66,19 +67,19 @@ if(roiManager("count")>1) {
 		roiNameList[i] = i+1;
 	}
 	run("Tile");
-	Dialog.create("ROI to delete");
-	Dialog.addMessage("Choose the ROI that does not correspond to the ventricle according the number");
-	Dialog.addMessage("If no number appears on the Mask image, clisk on Labels within ROI Manager windows");
+	Dialog.create("ROI to keep");
+	Dialog.addMessage("Choose the ROI(s) do correspond to the ventricle according the number");
+	Dialog.addMessage("If no number appears on the Mask image, clisk on 'Labels' within ROI Manager windows");
 	Dialog.addCheckboxGroup(rows, columns, roiNameList, falseArray);
 	Dialog.show();
 	
-	ROIToDeleteList = newArray();
-	nameROIToDelete = newArray();
+	ROIToKeepList = newArray();
+	nameROIToKeep = newArray();
 	count = 0;
-	for (ROIToDelete = 0; ROIToDelete < n; ROIToDelete++) {
-		if(Dialog.getCheckbox()==1){
-			ROIToDeleteList[count] = ROIToDelete;
-			nameROIToDelete[count] = ROIToDelete+1;
+	for (ROIToKeep = 0; ROIToKeep < n; ROIToKeep++) {
+		if(Dialog.getCheckbox()==0){
+			ROIToKeepList[count] = ROIToKeep;
+			nameROIToKeep[count] = ROIToKeep+1;
 			count++;
 		}
 	}
@@ -87,8 +88,8 @@ if(roiManager("count")>1) {
 	if (count ==0) {
 		print("No ROI to delete");
 	} else {
-		Array.print(nameROIToDelete);
-		roiManager("select", ROIToDeleteList);
+		Array.print(nameROIToKeep);
+		roiManager("select", ROIToKeepList);
 		roiManager("delete");
 		roiManager("deselect");
 	}
@@ -107,7 +108,7 @@ if(roiManager("count")>1) {
 	roiManager("deselect");
 	roiManager("delete");
 	selectImage("Mask-convex");
-	run("Analyze Particles...", "size="+avrSize+"-Infinity exclude add");
+	run("Analyze Particles...", "size="+avrSize+"-Infinity add");
 	roiManager("select", 0);
 	run("Enlarge...", "enlarge=-"+erodeSize+" pixel");
 	roiManager("update");
