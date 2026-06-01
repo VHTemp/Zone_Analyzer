@@ -113,7 +113,8 @@ for (img = 0; img < imgList.length; img++) {
 	imgName = imgList[img];
 	
 	if (!File.exists(ZoiDir+imgName+".zip")) {
-		print("Image segmentation number " + imgDoneCount+1 + " (of " + imgList.length + ")");
+		imgDoneCount++;
+		print("Image segmentation number " + imgDoneCount + " (of " + imgList.length + ")");
 		open(inputDir+"/"+imgName);
 			
 		runMacro(drawerDir + drawer +".ijm");
