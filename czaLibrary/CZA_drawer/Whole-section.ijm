@@ -46,7 +46,7 @@ if (max < 124) setAutoThreshold("IsoData dark");
 run("Convert to Mask");
 
 run("Fill Holes");
-run("Watershed");
+if (max > 130) run("Watershed");
 run("Analyze Particles...", "size=0-Infinity summarize");
 selectWindow("Summary");
 avrSize = Table.get("Average Size", 0);
@@ -55,87 +55,97 @@ roiManager("reset");
 selectImage("Mask");
 run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay include add");
 
-/// Second, remove ROI that does not corresponds to the section of interet
-if(roiManager("count")>1) {
-	n = roiManager("count");
-	columns = 4;
-	rows = Math.floor((n/columns)+1);
-	roiNameList = newArray(n);
-	falseArray = newArray(n);
-	for (i = 0; i < roiNameList.length; i++) {
-		falseArray[i] = false;
-		roiNameList[i] = i+1;
-	}
-	run("Tile");
-	Dialog.create("ROI to keep");
-	Dialog.addMessage("Choose the ROI(s) do correspond to the ventricle according the number");
-	Dialog.addMessage("If no number appears on the Mask image, clisk on 'Labels' within ROI Manager windows");
-	Dialog.addCheckboxGroup(rows, columns, roiNameList, falseArray);
-	Dialog.show();
-	
-	ROIToKeepList = newArray();
-	nameROIToKeep = newArray();
-	count = 0;
-	for (ROIToKeep = 0; ROIToKeep < n; ROIToKeep++) {
-		if(Dialog.getCheckbox()==0){
-			ROIToKeepList[count] = ROIToKeep;
-			nameROIToKeep[count] = ROIToKeep+1;
-			count++;
+	/// Second, remove ROI that does not corresponds to the section of interet
+	if(roiManager("count")>1) {
+		n = roiManager("count");
+		columns = 4;
+		rows = Math.floor((n/columns)+1);
+		roiNameList = newArray(n);
+		checkArray = newArray(n);
+		
+		if (roiManager("count")<10) {
+			for (i = 0; i < roiNameList.length; i++) {
+				checkArray[i] = false;
+				roiNameList[i] = i+1;
+			}
+		} else {
+			for (i = 0; i < roiNameList.length; i++) {
+				checkArray[i] = true;
+				roiNameList[i] = i+1;
+			}
 		}
+		
+		run("Tile");
+		Dialog.create("ROI to keep");
+		Dialog.addMessage("Choose the ROI(s) do correspond to the ventricle according the number");
+		Dialog.addMessage("If no number appears on the Mask image, clisk on 'Labels' within ROI Manager windows");
+		Dialog.addCheckboxGroup(rows, columns, roiNameList, checkArray);
+		Dialog.show();
+		
+		ROIToDeleteList = newArray();
+		nameROIToDelete = newArray();
+		count = 0;
+		for (ROIToKeep = 0; ROIToKeep < n; ROIToKeep++) {
+			if(Dialog.getCheckbox()==0){ // If checkbox is not checked, then must delete the ROI.
+				ROIToDeleteList[count] = ROIToKeep;
+				nameROIToDelete[count] = ROIToKeep+1;
+				count++;
+			}
+		}
+		
+		print("Chosen ROI to delete: ");
+		if (count ==0) {
+			print("No ROI to delete");
+		} else {
+			Array.print(nameROIToDelete);
+			roiManager("select", ROIToDeleteList);
+			roiManager("delete");
+			roiManager("deselect");
+		}
+		makeNewMask();
 	}
 	
-	print("Chosen ROI to delete: ");
-	if (count ==0) {
-		print("No ROI to delete");
-	} else {
-		Array.print(nameROIToKeep);
-		roiManager("select", ROIToKeepList);
-		roiManager("delete");
-		roiManager("deselect");
-	}
-	makeNewMask();
-}
-
-/// Third, in case the section contains mutliple big hole, try to fill these hoes using convexify from MorphoLibJ
-roiManager("reset");
-selectImage("Mask");
-run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay include summarize add");
-
-if(roiManager("count")>1) {
-	percROI=Table.get("%Area", 0);
-	erodeSize = Math.sqrt(width * height * percROI)*0.01;
-	run("Convexify");
-	roiManager("deselect");
-	roiManager("delete");
-	selectImage("Mask-convex");
-	run("Analyze Particles...", "size="+avrSize+"-Infinity add");
-	roiManager("select", 0);
-	run("Enlarge...", "enlarge=-"+erodeSize+" pixel");
-	roiManager("update");
-	close("Mask-convex");
-	selectImage("Mask");
-	roiManager("select", 0);
-	
-	if (max > 130) {
-			setForegroundColor(0, 0, 0);
-			setBackgroundColor(255, 255, 255);
-		}
-	if (max < 124) {
-			setForegroundColor(255, 255, 255);
-			setBackgroundColor(0, 0, 0);
-		}
-	
-	roiManager("fill");
+	/// Third, in case the section contains mutliple big hole, try to fill these hoes using convexify from MorphoLibJ
 	roiManager("reset");
+	selectImage("Mask");
+	run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay include summarize add");
+	
+	if(roiManager("count")>1) {
+		percROI=Table.get("%Area", 0);
+		erodeSize = Math.sqrt(width * height * percROI)*0.01;
+		run("Convexify");
+		roiManager("deselect");
+		roiManager("delete");
+		selectImage("Mask-convex");
+		run("Analyze Particles...", "size="+avrSize+"-Infinity add");
+		roiManager("select", 0);
+		run("Enlarge...", "enlarge=-"+erodeSize+" pixel");
+		roiManager("update");
+		close("Mask-convex");
+		selectImage("Mask");
+		roiManager("select", 0);
+		
+		if (max > 130) {
+				setForegroundColor(0, 0, 0);
+				setBackgroundColor(255, 255, 255);
+			}
+		if (max < 124) {
+				setForegroundColor(255, 255, 255);
+				setBackgroundColor(0, 0, 0);
+			}
+		
+		roiManager("fill");
+	}
+	
+	// Fourth, in the case when section still contains part of several ROI (instead of a single one), enlarge the ROI to make them overlaping.
+	// This will allow analyze particle to define a single ROI
+	roiManager("reset");
+	selectImage("Mask");
 	run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay include add");
-}
 
-// Fourth, in the case when section still contains part of several ROI (instead of a single one), enlarge the ROI to make them overlaping.
-// This will allow analyze particle to define a single ROI
-if(roiManager("count")>1) {
-	enlargeCount = 0;
-	for (count = 0; count < 5; count++) {
-		while (true) {
+	if(roiManager("count")>1) {
+		enlargeCount = 0;
+		for (count = 0; count < 5; count++) {
 			n = roiManager("count");
 			print(n + " ROI detected");
 			roiManager("deselect");
@@ -148,7 +158,7 @@ if(roiManager("count")>1) {
 				roiManager("Update");
 			}
 			enlargeCount++;
-		
+			
 			combine = Array.getSequence(roiManager("count"));
 			roiManager("Select", combine);
 			roiManager("Combine");
@@ -157,54 +167,55 @@ if(roiManager("count")>1) {
 			roiManager("delete");
 			makeNewMask();
 			roiManager("reset");
-			run("Analyze Particles...", "size=445.89-Infinity show=Overlay display include add");
+			run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay display include add");
 			if (roiManager("count") == 1) break;
 		}
-	}
+		
+		if (roiManager("count") > 1) { /// After 5 roung or enlargement, stop the loop and get the biggest ROI
+			run("Analyze Particles...", "size=0-Infinity show=Overlay display include add");
+			selectWindow("Results");
+			areaArray = Table.getColumn("Area");
+			index = ArrayFindMaxIndex(areaArray);
 	
-	if (roiManager("count") > 1) { /// After 5 roung or enlargement, stop the loop and get the biggest ROI
-		run("Analyze Particles...", "size=0-Infinity show=Overlay display include add");
-		selectWindow("Results");
-		areaArray = Table.getColumn("Area");
-		index = ArrayFindMaxIndex(areaArray);
-
-		n = roiManager("count");
-		roiToDelete = newArray();
-		count = 0;
-		for (i = 0; i < n; i++) {
-			if (i !=index) {
-			roiToDelete[count] = i;
-			count++;
+			n = roiManager("count");
+			roiToDelete = newArray();
+			count = 0;
+			for (i = 0; i < n; i++) {
+				if (i !=index) {
+				roiToDelete[count] = i;
+				count++;
+				}
 			}
-		}
-
-		Array.print(roiToDelete);
-		roiManager("select", roiToDelete);
-		roiManager("delete");
-	}
 	
-	roiManager("select", 0);
-	for (enlarge = 0; enlarge < enlargeCount; enlarge++) {
-		run("Enlarge...", "enlarge=-15 pixel");
+			Array.print(roiToDelete);
+			roiManager("select", roiToDelete);
+			roiManager("delete");
+		}
+		
+		roiManager("select", 0);
+		for (enlarge = 0; enlarge < enlargeCount; enlarge++) {
+			run("Enlarge...", "enlarge=-15 pixel");
+		}
 	}
-}
-roiManager("select", 0);
-roiManager("rename", "section");
-roiManager("deselect");
-
-run("Images to Stack", "use");
-setForegroundColor(0, 255, 255); // choose cyan as line color
-roiManager("Select", 0);
-setTool("freehand");
-waitForUser("Has the section been circled correctly?\nIf so, just click 'OK'.\nIf not, circle the section and then click 'OK'.");
-
-if (selectionType()!=-1) {
-	roiManager("deselect");
-	roiManager("delete");
-	roiManager("add");
 	roiManager("select", 0);
 	roiManager("rename", "section");
-}
+	roiManager("deselect");
+	
+	selectImage(title);
+	setForegroundColor(0, 255, 255); // choose cyan as line color
+	roiManager("Select", 0);
+	setTool("freehand");
+	waitForUser("Has the section been circled correctly?\nIf so, just click 'OK'.\nIf not, circle the section and then click 'OK'.");
+	
+	if (selectionType()!=-1) {
+		roiManager("deselect");
+		roiManager("delete");
+		roiManager("add");
+		roiManager("select", 0);
+		roiManager("rename", "section");
+	}
+
+roiManager("draw");
 
 
 
@@ -213,14 +224,8 @@ function makeNewMask() {
 		newImage("Mask", "8-bit black", width, height, 1);
 		selectArray = Array.getSequence(roiManager("count"));
 		roiManager("select", selectArray);
-		if (max < 124) {
-			setForegroundColor(0, 0, 0);
-			setBackgroundColor(255, 255, 255);
-		}
-		if (max > 130) {
-			setForegroundColor(255, 255, 255);
-			setBackgroundColor(0, 0, 0);
-		}
+		setForegroundColor(255, 255, 255);
+		setBackgroundColor(0, 0, 0);
 		roiManager("Fill");
 		run("Convert to Mask");
 		run("Fill Holes");
