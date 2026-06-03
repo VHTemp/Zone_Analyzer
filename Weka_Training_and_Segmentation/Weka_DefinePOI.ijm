@@ -25,8 +25,6 @@ for ( file = 0; file < fileList.length; file++) {
 		print("Open file " + fileList[file]);
 		dir = poiDir + fileList[file] + "/";
 		probaMapsList = getFileList(dir);
-		open(imgDir + fileList[file]);
-		imgTitle = getTitle();
 	
 		if (file == 0) {
 			//Define name of the marker from ProbaMaps image name as well as array to save min for thresholding 
@@ -47,7 +45,7 @@ for ( file = 0; file < fileList.length; file++) {
 			maxCircularity = newArray(markerArray.length);
 			
 			for (marker = 0; marker < markerArray.length; marker++) {
-				checkThresholdingArray[marker] = false;
+				checkThresholdingArray[marker] = true;
 				minThresholdingArray[marker] = 0.60;
 				maxThresholdingArray[marker] = 1;
 				minSize[marker] = "0";
@@ -61,9 +59,9 @@ for ( file = 0; file < fileList.length; file++) {
 			print("Define Particule of Interest for " + markerArray[probaMaps]);
 			open(dir + probaMapsList[probaMaps]);
 			mapTitle = getTitle();
-			choice = true;
-			while (choice) {
-				if (!checkThresholdingArray[probaMaps]) {
+			defineThreshold = true;
+			while (defineThreshold) {
+				if (checkThresholdingArray[probaMaps]) {
 					run("Threshold...");
 					
 					Dialog.createNonBlocking("Manual thresholding");
@@ -90,24 +88,29 @@ for ( file = 0; file < fileList.length; file++) {
 			setThreshold(minThresholdingArray[probaMaps], maxThresholdingArray[probaMaps]);
 			run("Convert to Mask");
 			run("Analyze Particles...", "include add");
-			roiManager("deselect");
-			selectImage(imgTitle);
-			roiManager("Show All without labels");
 			
-			if (!checkThresholdingArray[probaMaps]) {
+			if (checkThresholdingArray[probaMaps]) {
+				open(imgDir + fileList[file]);
+				imgTitle = getTitle();
+				
+				roiManager("deselect");
+				roiManager("Show All without labels");
+				
 				Dialog.createNonBlocking("Checking");
-				Dialog.addChoice("Do you want to redine the thresholding? ", newArray("no", "yes"));
+				Dialog.addChoice("Do you want to redefine the thresholding? ", newArray("no", "yes"));
 				Dialog.addChoice("Do you want to keep the same setting for all images", newArray("no", "yes"));
 				Dialog.show();
 
-			if (Dialog.getChoice() == "yes") {
-				choice = true;
-			}
+				if (Dialog.getChoice() == "no") {
+					defineThreshold = false;
+				}
 			
-			if (Dialog.getChoice() == "yes") {
-				checkThresholdingArray[probaMaps] = true;
+				if (Dialog.getChoice() == "yes") {
+					checkThresholdingArray[probaMaps] = false;
+				}
+			} else {
+				defineThreshold = false;
 			}
-			
 		
 		roiManager("save", dir+marker+".zip");
 	}
