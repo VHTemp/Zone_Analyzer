@@ -17,7 +17,6 @@ if(!File.exists(outputDir)) {
 // Get Weka model
 modelDirPath = File.getParent(inputDir) +File.separator+ "CZA_setting" + File.separator;
 filelist = getFileList(modelDirPath);
-Array.print(filelist);
 WekaModelList = newArray();
 WekaModelDetected = false;
 usePreexisitingWeka = false;
@@ -61,62 +60,77 @@ print("Weka model use is: " + modelName);
 print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 
 // Load setting from weka training folder
+print("");
+print("Load Weka training setting...");
+print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 Table.open(modelDirPath+"trainingSetting.csv");
-classList = Table.getColumn("classList");
-nameChannels = Table.getColumn("nameChannels");
-colorChannel = Table.getColumn("colorChannel");
-useForTraining = Table.getColumn("useForTraining");
-convertToRGB = Table.getString("convertToRGB", 0);
+if (Table.columnExists("classList")) {
+	classList = Table.getColumn("classList");
+	classList = Array.deleteValue(classList, "");
+	print("Class: ");
+	Array.print(classList);
+	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+}
+if (Table.columnExists("nameChannels")) {
+	nameChannels = Table.getColumn("nameChannels");
+	nameChannels = Array.deleteValue(nameChannels, "");
+	print("Channel: ");
+	Array.print(nameChannels);
+	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+}
+if (Table.columnExists("colorChannel")) {
+	colorChannel = Table.getColumn("colorChannel");
+	Array.print(colorChannel);
+	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+}
+if (Table.columnExists("useForTraining")) {
+	useForTraining = Table.getColumn("useForTraining");
+	useForTraining = Array.deleteValue(useForTraining, "");
+	Array.print("Channel use for training: ");
+	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+}
+if (Table.columnExists("convertToRGB")) {
+	convertToRGB = Table.getString("convertToRGB", 0);
+	convertToRGB = Array.deleteValue(convertToRGB, "");
+	Array.print("Stack of channel images converted to RGB: ");
+	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+}
 
-// `merge` is an array used to merge channels if a merge image was used for training
-channels = newArray(7);
-colors = newArray(7);
-merge = newArray("*None*", "*None*", "*None*", "*None*", "*None*", "*None*", "*None*");
+if (nameChannels.length > 1) {
+	// `merge` is an array used to merge channels if a merge image was used for training
+	channels = newArray(7);
+	colors = newArray(7);
+	merge = newArray("*None*", "*None*", "*None*", "*None*", "*None*", "*None*", "*None*");
 
-print("Channel previously use for training: ");
-for (use = 0; use < useForTraining.length; use++) {
-	if (useForTraining[use] == 1) {
-		channels[use] = nameChannels[use];
-		merge[use] = nameChannels[use];
-		colors[use] = colorChannel[use];
-		print(channels[use] + " in " + colors[use]);
+	print("Channel previously use for training: ");
+	for (use = 0; use < useForTraining.length; use++) {
+		if (useForTraining[use] == 1) {
+			channels[use] = nameChannels[use];
+			merge[use] = nameChannels[use];
+			colors[use] = colorChannel[use];
+			print(channels[use] + " in " + colors[use]);
+		}
 	}
 }
 
-newClassToAnnotate = true;
 classToSegment = newArray();
-minThreshold = newArray();
-maxThreshold = newArray();
-adjThreshold = newArray();
-saveProbabilityMaps = newArray();
 
-n=0; // 'n' is an index used in the following while loop to store values in arrays
-
-while (newClassToAnnotate == true) {
-	
 Dialog.create("Class to segment");
-Dialog.addChoice("Which class do you want to segment", classList);
-Dialog.addMessage("------------------------------------------------------------------------------------------------------");
-Dialog.addMessage("Choose confidence thresholding:");
-Dialog.addMessage("Weka will create a propability maps which is the probability for a pixel to belong to a certain class");
-Dialog.addMessage("0.75 means that there is 75% of chance that the pixel correspond to class");
-Dialog.addSlider("Threshold : minimum confidence", 0.00, 1.00, 0.75);
-Dialog.addSlider("Threshold : maximum confidence\n(recommanded to keep it at 1): ", 0.01, 1.00, 1.00);
-Dialog.addCheckbox("Use same threshold for all images", true);
-Dialog.addCheckbox("Save probalility maps (recommanded): ", true);
-Dialog.addMessage("------------------------------------------------------------------------------------------------------");
-Dialog.addCheckbox("Segment another class?", false);
+for (class = 0; class < classList.length; class++) {
+	Dialog.addCheckbox(classList[class]+": ", false);
+}
 Dialog.show();
 
-classToSegment[n] = Dialog.getChoice();
-minThreshold[n] =Dialog.getNumber();
-maxThreshold[n] =Dialog.getNumber();
-adjThreshold[n] = Dialog.getCheckbox();
-saveProbabilityMaps[n] = Dialog.getCheckbox();
-newClassToAnnotate = Dialog.getCheckbox();
-n++;
+classCounter=0;
+for (class = 0; class < classList.length; class++) {
+	choice = Dialog.getCheckbox();
+	print(choice);
+	if (choice==1) {
+		classToSegment[classCounter] = classList[class];
+		classCounter++;
+	}
 }
-
+
 // Define thresholding for each class to segment
 classToSegmentStr = String.join(classToSegment);
 
@@ -139,8 +153,8 @@ for (img = 0; img < imgFile.length; img++) {
 	}
 
 	
-	if(File.isDirectory(output_img)) {
-		// Merge LPlastin and DAPI
+	if(nameChannels.length > 1) {
+		// Merge channels use previously for training.
 		run("Split Channels");
 		for (channel = 0; channel < nameChannels.length; channel++) {
 			if (useForTraining[channel] == 1) {
@@ -161,10 +175,10 @@ for (img = 0; img < imgFile.length; img++) {
 		} else {
 			rename(imgName);
 		}
-		
-		selectImage(imgName);
-		setBatchMode("exit and display");
-		
+	}
+	
+	selectImage(imgName);
+	setBatchMode("exit and display");
 		// STEP 1: Open TWS GUI (holds the WekaSegmentation instance)
 			print("Open Weka...");
 			run("Trainable Weka Segmentation");
@@ -184,38 +198,13 @@ for (img = 0; img < imgFile.length; img++) {
 		for (class = 0; class < classToSegment.length; class++) {
 			print("Perform thresholding on " + classToSegment[class]);
 			selectImage(classToSegment[class]);
-			run("Threshold...");
-			setAutoThreshold("Default dark no-reset");
-			setThreshold(minThreshold[class], maxThreshold[class]);
-		
-			if (!adjThreshold[class]) {
-				Dialog.createNonBlocking("Thresholding");
-				Dialog.addMessage("Choose appropriate thresholding to define particule of interest");
-				Dialog.addMessage("Click on OK when finish (do not click on apply");
-				Dialog.addCheckbox("Keep this thresholding for all images", adjThreshold[class]);
-				Dialog.show();
-		
-				adjThreshold[class] = Dialog.getCheckbox();
-				getThreshold(lower, upper);
-				minThreshold[class] = lower;
-				maxThreshold[class] = upper;
-			}
-			
-			selectImage(classToSegment[class]);
-			if (saveProbabilityMaps[class]) {
-				print("Save probability maps...");
-				resetThreshold;
-				saveAs("Tiff", output_img + "ProbaMaps_" + imgName + "_" + classToSegment[class] + ".tif");
-			}
-			
-			print("Save Mask...");
-			setThreshold(minThreshold[class], maxThreshold[class]);
-			run("Convert to Mask");
-			saveAs("Tiff", output_img + "Mask_" + imgName + "_" + classToSegment[class] + ".tif");
+			resetThreshold;
+			print("Save probability maps...");
+			saveAs("Tiff", output_img + "ProbaMaps_" + imgName + "_" + classToSegment[class] + ".tif");
 		}
-	}
 	run("Close All");
 }
+
 
 
 
