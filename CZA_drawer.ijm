@@ -119,14 +119,16 @@ for (img = 0; img < imgList.length; img++) {
 			
 		runMacro(drawerDir + drawer +".ijm");
 		
+		roiManager("deselect");
 		roiManager("save", ZoiDir+imgName+".zip");
 		print("Save ROI in: " + ZoiDir);
 		run("Close All");
 	}
 }
 run("Close All");
-
-
+close("genSetting.csv");
+close("BZTable");
+close("ROI Manager");
 
 
 

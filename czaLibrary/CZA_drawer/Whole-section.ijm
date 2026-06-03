@@ -56,6 +56,7 @@ selectImage("Mask");
 run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay include add");
 
 	/// Second, remove ROI that does not corresponds to the section of interet
+if(roiManager("count")<25) {
 	if(roiManager("count")>1) {
 		n = roiManager("count");
 		columns = 4;
@@ -171,7 +172,7 @@ run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay include add"
 			if (roiManager("count") == 1) break;
 		}
 		
-		if (roiManager("count") > 1) { /// After 5 roung or enlargement, stop the loop and get the biggest ROI
+		if (roiManager("count") > 1) { /// After 5 round or enlargement, stop the loop and get the biggest ROI
 			run("Analyze Particles...", "size=0-Infinity show=Overlay display include add");
 			selectWindow("Results");
 			areaArray = Table.getColumn("Area");
@@ -206,16 +207,34 @@ run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay include add"
 	roiManager("Select", 0);
 	setTool("freehand");
 	waitForUser("Has the section been circled correctly?\nIf so, just click 'OK'.\nIf not, circle the section and then click 'OK'.");
+	close("Mask");
+	close("Summary");
+	close("Results");
 	
 	if (selectionType()!=-1) {
+		selectImage(title);
 		roiManager("deselect");
 		roiManager("delete");
 		roiManager("add");
 		roiManager("select", 0);
 		roiManager("rename", "section");
 	}
+} else {
+	setTool("freehand");
+	selectImage(title);
+	roiManager("deselect");
+	roiManager("delete");
+	waitForUser("There are too many ROIs to define the section semi-automatically.\nPlease circle it manually.");
+	roiManager("add");
+	roiManager("select", 0);
+	roiManager("rename", "section");
+}
 
 roiManager("draw");
+close("Mask");
+close("Summary");
+close("Results");
+
 
 
 
