@@ -4,7 +4,6 @@ print("######################################");
 print("##### Start CZA_analysis #####");
 print("######################################");
 
-typeAnalysis = "Perc_Area_stained";
 
 // Initialization
 run("Close All");
@@ -36,7 +35,7 @@ print("");
 parentDir = File.getParent(imgDir);
 
 /// Check whether POI folder exist, is empty or not, number of folder diff than number of images
-poiDir = parentDir + "/POI";
+poiDir = parentDir + File.separator + "POI";
 if (!File.exists(poiDir)) exit("The parent folder " +parentDir+ " does not contain POI folder");
 poiList = getFileList(poiDir);
 if (poiList.length == 0) exit("POI folder in " +parentDir+ " is empty");
@@ -56,7 +55,7 @@ print("Number of folder: " + poiList.length);
 print("");
 
 /// Check whether POI folder exist, is empty or not, number of folder diff than number of images
-drawerDir = parentDir + "/ZOI";
+drawerDir = parentDir + File.separator + "ZOI";
 if (!File.exists(drawerDir)) exit("The parent folder " +parentDir+ " does not contain ZOI folder");
 drawerList = getFileList(drawerDir);
 if (drawerList.length == 0) exit("ZOI folder in " +parentDir+ " is empty");
@@ -72,8 +71,12 @@ if (drawerList.length > 1) {
 } else {
 	drawer = drawerList[0];
 }
+if (endsWith(drawer, "/")) drawer = replace(drawer, "/", "");
+if (endsWith(drawer, "\\")) drawer = replace(drawer, "\\", "");
 
-zoiDir = drawerDir + "/" + drawer;
+drawer = replace(drawerList[0], "/", ""); // To avoid problem between linux and windows
+
+zoiDir = drawerDir + File.separator + drawer;
 zoiList = getFileList(zoiDir);
 if (zoiList.length == 0) exit(drawer + " folder in " +parentDir+ " is empty");
 if (imgList.length != zoiList.length) {
@@ -105,18 +108,18 @@ if (poiList.length != zoiList.length) {
 }
 
 /// Check whether the Quantification folder exist and has already some data.
-quantifDir = parentDir + "/Quantification";
+quantifDir = parentDir + File.separator + "Quantification";
 if (!File.exists(quantifDir)) File.makeDirectory(quantifDir);
 quantifList = getFileList(quantifDir);
 
-outputDir = quantifDir + "/" + drawer;
+outputDir = quantifDir + File.separator + drawer;
 if (!File.exists(outputDir)) File.makeDirectory(outputDir);
 
 ////////////////////
 ////////////// Here's need to define output directory according type of analysis
 ///////////////////
 if (typeAnalysis == "Perc_Area_stained") {
-	outputDir = outputDir + "/" + "Area_Stained";
+	outputDir = outputDir + File.separator + "Area_Stained";
 	if (!File.exists(outputDir)) File.makeDirectory(outputDir);
 }
 
@@ -150,66 +153,73 @@ if (typeAnalysis == "Perc_Area_stained") {
 		if (endsWith(imgList[img], ".tif") || endsWith(imgList[img], ".tiff")) {
 			print("Image number "+ img+1 +" (total: "+imgList.length+")");
 			print("Image ID: "+ imgList[img]);
-			image = imgDir + "/" + imgList[img];
+			image = imgDir + File.separator + imgList[img];
 		
-			zoiImgZIP = zoiDir + imgList[img] + ".zip";
+			zoiImgZIP = zoiDir + File.separator + imgList[img] + ".zip";
 			print("ZOI in: " + zoiImgZIP);
 		
-			poiImgDir = poiDir + "/" + imgList[img];
+			poiImgDir = poiDir + File.separator + imgList[img];
 			print("POI in: " + poiImgDir);
 			poiImgList = getFileList(poiImgDir);
+			
+			outputImgDir = outputDir + File.separator + imgList[img]+".csv";
+			print("Save data in: " outputImgDir);
 		
-			if (File.exists(zoiImgZIP) && File.exists(poiImgDir)) {
-				open(image);
-				getDimensions(width, height, channels, slices, frames);
+			if (!File.exists(outputImgDir)) {
+				if (File.exists(zoiImgZIP) && File.exists(poiImgDir)) {
+					print("Open image and get dimension...");
+					open(image);
+					getDimensions(width, height, channels, slices, frames);
 				
-				close(image);	
+					close(imgList[img]);
+					print("Close image...");
 				
-				for (poi = 0; poi < poiImgList.length; poi++) { // Each roi.zip of each poi of interest will be open one by one
+					for (poi = 0; poi < poiImgList.length; poi++) { // Each roi.zip of each poi of interest will be open one by one
 					
-					// First create a black image of the same size than the initial image with name composed of image name and markers/POI
-					markerZIP = poiImgList[poi];
+						// First create a black image of the same size than the initial image with name composed of image name and markers/POI
+						markerZIP = poiImgList[poi];
 					
-					if (endsWith(markerZIP, ".zip")) {
-						marker = replace(markerZIP, ".zip", "");
-						print("Presence of " +marker+ " in " + imgList[img]);
-						maskImgTitle = imgList[img] + "__" + marker + "__";
-						newImage(maskImgTitle, "8-bit black", width, height, 1);
+						if (endsWith(markerZIP, ".zip")) {
+							marker = replace(markerZIP, ".zip", "");
+							print("Presence of " +marker+ " in " + imgList[img]);
+							maskImgTitle = imgList[img] + "__" + marker + "__";
+							newImage(maskImgTitle, "8-bit black", width, height, 1);
 						
 					
-						roiManager("open", poiImgDir+"/"+markerZIP);	// Open ROI 
+							roiManager("open", poiImgDir + File.separator + markerZIP);	// Open ROI 
 					
-					} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
-						marker = replace(markerZIP, "_abs.txt", "");
-						print("Absence of " +marker+ " in " + imgList[img]);
-						maskImgTitle = imgList[img] + "__" + marker + "__";
-						newImage(maskImgTitle, "8-bit black", width, height, 1);
+						} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
+							marker = replace(markerZIP, "_abs.txt", "");
+							print("Absence of " +marker+ " in " + imgList[img]);
+							maskImgTitle = imgList[img] + "__" + marker + "__";
+							newImage(maskImgTitle, "8-bit black", width, height, 1);
 						
 						
-						makeRectangle(0, 0, 1, 1); // Create a fake ROI
-						roiManager("add");
-					}
+							makeRectangle(0, 0, 1, 1); // Create a fake ROI
+							roiManager("add");
+						}
 	
-					selectImage(maskImgTitle);
-					roiManager("Fill"); // On a black image, poi is fill in white
-					roiManager("reset");
+						selectImage(maskImgTitle);
+						roiManager("Fill"); // On a black image, poi is fill in white
+						roiManager("reset");	
+						roiManager("open", zoiImgZIP);
+						roiManager("deselect");
+						selectImage(maskImgTitle);
+						roiManager("Measure");
 					
-					
-					roiManager("open", zoiImgZIP);
-					roiManager("deselect");
-					selectImage(maskImgTitle);
-					roiManager("Measure");
-					
-					roiManager("reset");
-					}
+						roiManager("reset");
+						}
 				
-				saveAs("Results", outputDir+"/"+imgList[img]+".csv");
-				run("Close All");
-				close("roiManager");
-				close("Summary");
-				close("Results");
-			} else {
-				print("Related ZOI or POI folder not found");
+					saveAs("Results", outputDir + File.separator + imgList[img]+".csv");
+					run("Close All");
+					close("roiManager");
+					close("Summary");
+					close("Results");
+				} else {
+					print("Related ZOI or POI folder not found");
+				}
+			} else {
+				print("Data already exist for this image");
 			}
 		}
 	}
@@ -231,7 +241,7 @@ if(typeAnalysis == "check_image") {
 	imgDir = Dialog.getString();
 	imgList = getFileList(imgDir);
 	parentDir = File.getParent(imgDir);
-	quantifDir = parentDir + "/Quantification";
+	quantifDir = parentDir + File.separator + "Quantification";
 
 	Table.create("goodSection.csv");
 
@@ -239,17 +249,17 @@ if(typeAnalysis == "check_image") {
 		if (endsWith(imgList[img], ".tif") || endsWith(imgList[img], ".tiff")) {
 			print("Image number "+ img+1 +" (total: "+imgList.length+")");
 			print("Image ID: "+ imgList[img]);
-			image = imgDir + "/" + imgList[img];
+			image = imgDir + File.separator + imgList[img];
 		
 			zoiImgZIP = zoiDir + imgList[img] + ".zip";
 			print("ZOI in: " + zoiImgZIP);
 		
-			poiImgDir = poiDir + "/" + imgList[img];
+			poiImgDir = poiDir + File.separator + imgList[img];
 			print("POI in: " + poiImgDir);
 			poiImgList = getFileList(poiImgDir);
 			
 			
-			open(imgDir+"/"+imgList[img]);
+			open(imgDir + File.separator + imgList[img]);
 			title = getTitle();
 			
 			for (poi = 0; poi < poiImgList.length; poi++) { // Each roi.zip of each poi of interest will be open one by one
@@ -286,7 +296,7 @@ if(typeAnalysis == "check_image") {
 		Table.set("image", img, title);
 		Table.set("isGood", img, choice);
 		Table.update;
-		Table.save(quantifDir+"/goodSection.csv");
+		Table.save(quantifDir + File.separator + "goodSection.csv");
 		close(title);
 	
 		for (poi = 0; poi < poiImgList.length; poi++) { // Each roi.zip of each poi of interest will be open one by one
@@ -301,7 +311,7 @@ if(typeAnalysis == "check_image") {
 						newImage(maskImgTitle, "8-bit black", width, height, 1);
 						
 					
-						roiManager("open", poiImgDir+"/"+markerZIP);	// Open ROI 
+						roiManager("open", poiImgDir + File.separator + markerZIP);	// Open ROI 
 					
 					} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
 						marker = replace(markerZIP, "_abs.txt", "");
