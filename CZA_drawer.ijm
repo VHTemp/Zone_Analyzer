@@ -5,6 +5,9 @@ print("#### Start Drawer from Custome Zone Analyzer ####");
 print("#################################################");
 
 // Initialization
+close("*");
+close("Log");
+close("Roi manager");
 /// Get localization and name of the different ressource code.
 czaLibraryDir = getDirectory("macros") + "czaLibrary/";
 czaLibraryList = getFileList(czaLibraryDir);
@@ -15,9 +18,11 @@ Dialog.addMessage("#### Start CZA Drawer ####");
 Dialog.addMessage("This macro allow you to define Zone in which particule analysis should be achieved.");
 Dialog.addMessage("");
 Dialog.addDirectory("Select folder containing this image", "");
+Dialog.addChoice("What do you want to do? ", newArray("Define new Zone of Interest", "Check and correct Zone of Interest previously defined"));
 Dialog.show();
 print("Get input path....");
 inputDir = Dialog.getString();
+action = Dialog.getChoice();
 runMacro(czaLibraryDir + "czaSettingCreator.ijm", inputDir); // Check whether the parent directory contains already all folder required for CZA plugin.
 
 
@@ -25,15 +30,8 @@ runMacro(czaLibraryDir + "czaSettingCreator.ijm", inputDir); // Check whether th
 imgList = getFileList(inputDir); // List of images
 parentDir = File.getParent(inputDir);
 fileList = getFileList(parentDir); // List of files in the parent directory
-
 settingDir = parentDir+"/CZA_setting/";
 ZoiDir = parentDir+"/ZOI/";
-
-drawerDir = getDirectory("macros") + "/czaLibrary/CZA_drawer/";
-drawerList = getFileList(drawerDir);
-for (drawer = 0; drawer < drawerList.length; drawer++) {
-	drawerList[drawer] = drawerList[drawer].replace(".ijm","");
-}
 
 // Load general setting
 open(settingDir+"/genSetting.csv");
@@ -75,60 +73,194 @@ if (Table.columnExists("ftSbBgChannel")) {
 	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 }
 
-// Select a drawer and if already exist, ask the user what he/she wants to do
-Dialog.create("Choose a drawer");
-Dialog.addMessage("Choose one of the drawer available");
-Dialog.addChoice("Drawer: ", drawerList); /// Need to create this drawerDir that will contains the different drawer
-Dialog.show();
-drawer = Dialog.getChoice();
+if (action == "Define new Zone of Interest") {
+	drawerDir = getDirectory("macros") + "/czaLibrary/CZA_drawer/";
+	drawerList = getFileList(drawerDir);
+	for (drawer = 0; drawer < drawerList.length; drawer++) {
+		drawerList[drawer] = drawerList[drawer].replace(".ijm","");
+	}
 
-// Check whether this drawer was already used to segment these images
-ZoiDir = ZoiDir+drawer+"/";
+	// Select a drawer and if already exist, ask the user what he/she wants to do
+	Dialog.create("Choose a drawer");
+	Dialog.addMessage("Choose one of the drawer available");
+	Dialog.addChoice("Drawer: ", drawerList); /// Need to create this drawerDir that will contains the different drawer
+	Dialog.show();
+	drawer = Dialog.getChoice();
 
-if (File.exists(ZoiDir)) {
-	print("This drawer was already used to segment images");
+	// Check whether this drawer was already used to segment these images
+	ZoiDir = ZoiDir+drawer+"/";
+
+	if (File.exists(ZoiDir)) {
+		print("This drawer was already used to segment images");
 	
-	imgDoneCount = getFileList(ZoiDir);
-	imgDoneCount = imgDoneCount.length;
+		imgDoneCount = getFileList(ZoiDir);
+		imgDoneCount = imgDoneCount.length;
 	
-	if (imgDoneCount < imgList.length) { /// Possible bug since only yhe number of file in both folders are compared (and not the name)
-		Dialog.create("Segmentation");
-		Dialog.addMessage("This drawer was already used to segment images");
-		Dialog.addMessage(imgDoneCount+"/"+imgList.length+" were already segmented");
-		Dialog.addCheckbox("Do you want to continue?", true);
+		if (imgDoneCount < imgList.length) { /// Possible bug since only yhe number of file in both folders are compared (and not the name)
+			Dialog.create("Segmentation");
+			Dialog.addMessage("This drawer was already used to segment images");
+			Dialog.addMessage(imgDoneCount+"/"+imgList.length+" were already segmented");
+			Dialog.addCheckbox("Do you want to continue?", true);
+			Dialog.show();
+		
+			if (Dialog.getCheckbox() != 1) exit();
+		} else {
+			exit("All images were segmented with this drawer");
+		}
+	
+	} else {
+		print("This drawer has never been used to segment images.");
+		File.makeDirectory(ZoiDir);
+		imgDoneCount = 0;
+	}
+
+	for (img = 0; img < imgList.length; img++) {
+		imgName = imgList[img];
+		
+		if (!File.exists(ZoiDir+imgName+".zip")) {
+			imgDoneCount++;
+			print("Image segmentation number " + imgDoneCount + " (of " + imgList.length + ")");
+			open(inputDir+"/"+imgName);
+			
+			runMacro(drawerDir + drawer +".ijm");
+		
+			roiManager("deselect");
+			roiManager("save", ZoiDir+imgName+".zip");
+			print("Save ROI in: " + ZoiDir);
+			run("Close All");
+		}
+	}
+	run("Close All");
+	close("genSetting.csv");
+	close("BZTable");
+	close("ROI Manager");
+}
+
+if (action == "Check and correct Zone of Interest previously defined") {
+	print("Start checking and correct ZOI macro");
+	
+	ZoiList = getFileList(ZoiDir);
+	
+	if (ZoiList.length == 0) {
+		exit("No ZOI found in " + ZoiDir);
+	} else if (ZoiList.length == 1) {
+		drawer = ZoiList[0];
+	} else if (ZoiList.length > 1) {
+		Dialog.create("Choose a Drawer");
+		Dialog.addMessage("Choose the ZOI you want to check and or correct");
+		Dialog.addChoice("Which ZOI: ", ZoiList);
 		Dialog.show();
 		
-		if (Dialog.getCheckbox() != 1) exit();
-	} else {
-		exit("All images were segmented with this drawer");
+		drawer = Dialog.getChoice();
 	}
+	print("ZOI from " +drawer+ " will be checked");
+	ZoiDir = ZoiDir+drawer+"/";
 	
-} else {
-	print("This drawer has never been used to segment images.");
-	File.makeDirectory(ZoiDir);
-	imgDoneCount = 0;
+	for (img = 0; img < imgList.length; img++) {
+		imgName = imgList[img];
+		print("Open image " + imgName);
+		open(inputDir+"/"+imgName);
+		title = getTitle();
+		print("Open Zone... ");
+		roiManager("open", ZoiDir+imgList[img]+".zip");
+		roiManager("show all with labels");
+		roiCount = roiManager("count");
+		
+		roiArray = newArray();
+		for (roi = 0; roi < roiManager("count"); roi++) {
+			roiManager("select", roi);
+			roiArray[roi] = Roi.getName();
+		}
+		keepGoing = true;
+		while (keepGoing) {
+			roiManager("deselect");
+			setTool("free hand");
+			wait(180);
+			Dialog.createNonBlocking("Check and Correct");
+			Dialog.addMessage("Image "+ img + "/"+ imgList.length);
+			Dialog.addChoice("What do you want to do? ", newArray("Do nothing", "Combine", "Substract", "Delete"));
+			Dialog.addChoice("To which Zone (only for 'add' or 'substract')", roiArray);
+			Dialog.addMessage("");
+			Dialog.addMessage("Do nothing: close the images and go to the next one");
+			Dialog.addMessage("Add: draw new area of the image, overlapping a Zone already drawn, it will be added to the zone");
+			Dialog.addMessage("Remove: draw new area of the image, overlapping a Zone already drawn, it will be removed from the zone");
+			Dialog.addMessage("Delete: Delete the Zone drawn, if it is too complicated to fix. You can restart later the macro to redraw properly the zone(s)");
+			Dialog.addMessage("");
+			Dialog.show();
+		
+			action = Dialog.getChoice();
+			nameZone = Dialog.getChoice();
+		
+			if(selectionType() != -1 && action == "Combine" || action == "Substract") {
+				roiManager("add");
+				indexRoi = ROIgetIndex(nameZone);
+				roiManager("select", indexRoi);
+				roiManager("rename", "temp");
+				roiManager("Select", newArray(indexRoi,roiCount));   // roiCount will be the number of roi before adding the new one
+				roiManager("AND");									// however roi is the index so if there are 5 roi, the last one will be index 4
+				if(selectionType() != -1) {
+					if (action == "Combine") {
+						roiManager("Combine");
+						roiManager("add");
+						roiManager("select", roiCount+1);
+					} else if (action == "Substract") {
+						roiManager("Add");
+						roiManager("select", newArray(indexRoi,roiCount+1));
+						roiManager("XOR");
+						roiManager("Add");
+						roiManager("select", roiCount+2);
+					}
+					roiManager("rename", nameZone);
+					ROIkeep(roiArray);
+					roiManager("deselect");
+					roiManager("save", ZoiDir+imgName+".zip");
+					print("Save ROI in: " + ZoiDir);
+				} else {
+					waitForUser("error: the zone you want to add or substract to a zone should overlapp this zone");
+				}
+			} else if(action == "Delete") {
+				File.delete(ZoiDir+imgList[img]+".zip");
+				print("ROI deleted");
+			} else {
+				keepGoing = false;
+			}
+		}
+		close("*");
+		roiManager("reset");
+	}
+}	
+
+function ROIgetIndex(name) {
+	for (i = 0; i < roiManager("count"); i++) {
+		roiManager("select", i);
+		if (Roi.getName() == name) {
+			return i;
+		}
+		if (i == roiManager("count")-1) {
+			exit("ROISelect: name not found");
+		}
+	}
 }
 
-for (img = 0; img < imgList.length; img++) {
-	imgName = imgList[img];
-	
-	if (!File.exists(ZoiDir+imgName+".zip")) {
-		imgDoneCount++;
-		print("Image segmentation number " + imgDoneCount + " (of " + imgList.length + ")");
-		open(inputDir+"/"+imgName);
-			
-		runMacro(drawerDir + drawer +".ijm");
-		
-		roiManager("deselect");
-		roiManager("save", ZoiDir+imgName+".zip");
-		print("Save ROI in: " + ZoiDir);
-		run("Close All");
+function ROIkeep(array) {
+	deleteArray = newArray();
+	n=0;
+	for (i = 0; i < roiManager("count"); i++) {
+		roiManager("select", i);
+		delete=true;
+		for (nameI = 0; nameI < array.length; nameI++) {
+			if (Roi.getName() == array[nameI]) {
+				delete = false;
+			}	
+		}
+		if (delete) {
+			deleteArray[n] = i;
+			n++;
+		}
 	}
+	roiManager("select", deleteArray);
+	roiManager("delete");
 }
-run("Close All");
-close("genSetting.csv");
-close("BZTable");
-close("ROI Manager");
 
 
 
