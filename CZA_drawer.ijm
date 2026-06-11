@@ -8,6 +8,12 @@ print("#################################################");
 close("*");
 close("Log");
 close("Roi manager");
+sizeScreenHeight = screenHeight;
+sizeScreenWidth = screenWidth;
+roiManager("reset");
+selectWindow("ROI Manager");
+setLocation(sizeScreenWidth*0.55, 0);
+
 /// Get localization and name of the different ressource code.
 czaLibraryDir = getDirectory("macros") + "czaLibrary/";
 czaLibraryList = getFileList(czaLibraryDir);
@@ -19,6 +25,7 @@ Dialog.addMessage("This macro allow you to define Zone in which particule analys
 Dialog.addMessage("");
 Dialog.addDirectory("Select folder containing this image", "");
 Dialog.addChoice("What do you want to do? ", newArray("Define new Zone of Interest", "Check and correct Zone of Interest previously defined"));
+Dialog.setLocation(sizeScreenWidth*0.6,sizeScreenHeight*0.2);
 Dialog.show();
 print("Get input path....");
 inputDir = Dialog.getString();
@@ -84,6 +91,7 @@ if (action == "Define new Zone of Interest") {
 	Dialog.create("Choose a drawer");
 	Dialog.addMessage("Choose one of the drawer available");
 	Dialog.addChoice("Drawer: ", drawerList); /// Need to create this drawerDir that will contains the different drawer
+	Dialog.setLocation(sizeScreenWidth*0.6,sizeScreenHeight*0.2);
 	Dialog.show();
 	drawer = Dialog.getChoice();
 	if (endsWith(drawer, "/")) drawer = replace(drawer, "/", "");
@@ -103,6 +111,7 @@ if (action == "Define new Zone of Interest") {
 			Dialog.addMessage("This drawer was already used to segment images");
 			Dialog.addMessage(imgDoneCount+"/"+imgList.length+" were already segmented");
 			Dialog.addCheckbox("Do you want to continue?", true);
+			Dialog.setLocation(sizeScreenWidth*0.6,sizeScreenHeight*0.2);
 			Dialog.show();
 		
 			if (Dialog.getCheckbox() != 1) exit();
@@ -123,6 +132,7 @@ if (action == "Define new Zone of Interest") {
 			imgDoneCount++;
 			print("Image segmentation number " + imgDoneCount + " (of " + imgList.length + ")");
 			open(inputDir+"/"+imgName);
+			setLocation(0, 0); 
 			
 			runMacro(drawerDir + drawer +".ijm");
 		
@@ -139,7 +149,7 @@ if (action == "Define new Zone of Interest") {
 }
 
 if (action == "Check and correct Zone of Interest previously defined") {
-	print("Start checking and correct ZOI macro");
+	print("Start macro : checking and correct ZOI");
 	
 	ZoiList = getFileList(ZoiDir);
 	
@@ -151,6 +161,7 @@ if (action == "Define new Zone of Interest") {
 		Dialog.create("Choose a Drawer");
 		Dialog.addMessage("Choose the ZOI you want to check and or correct");
 		Dialog.addChoice("Which ZOI: ", ZoiList);
+		Dialog.setLocation(sizeScreenWidth*0.6,sizeScreenHeight*0.2);
 		Dialog.show();
 		
 		drawer = Dialog.getChoice();
@@ -166,6 +177,7 @@ if (action == "Define new Zone of Interest") {
 		Dialog.addMessage("You already start to check those zones");
 		Dialog.addMessage("Imaged checked: " + imgCount + "/" + imgList.length);
 		Dialog.addChoice("What do you want to do?", newArray("Continue", "Restart"));
+		Dialog.setLocation(sizeScreenWidth*0.6,sizeScreenHeight*0.2);
 		Dialog.show();
 		
 		if(Dialog.getChoice() == "Restart") imgCount = 0;
@@ -173,13 +185,16 @@ if (action == "Define new Zone of Interest") {
 		imgCount = 0;
 	}
 	
-	for (img = imgCount; img < imgList.length; img++) {
-		imgName = imgList[img];
-		print("Open image " + imgName);
-		open(inputDir+"/"+imgName);
-		title = getTitle();
-		print("Open Zone... ");
+	for (img = imgCount; img < imgList.length; img) {
 		if (File.exists(ZoiDir+imgList[img]+".zip")) {
+			
+			imgName = imgList[img];
+			print("Open image " + imgName);
+			open(inputDir+"/"+imgName);
+			title = getTitle();
+			setLocation(0, 0); 
+			print("Open Zone... ");
+		
 			roiManager("open", ZoiDir+imgList[img]+".zip");
 			roiManager("show all with labels");
 			roiCount = roiManager("count");
@@ -192,18 +207,20 @@ if (action == "Define new Zone of Interest") {
 			keepGoing = true;
 			while (keepGoing) {
 				roiManager("deselect");
+				roiManager("show all with labels");
 				setTool("free hand");
-				wait(180);
 				Dialog.createNonBlocking("Check and Correct");
 				Dialog.addMessage("Image "+ img + "/"+ imgList.length);
-				Dialog.addChoice("What do you want to do? ", newArray("Do nothing", "Combine", "Substract", "Delete"));
+				Dialog.addChoice("What do you want to do? ", newArray("Open next image", "Combine", "Substract", "Delete", "Open previous image"));
 				Dialog.addChoice("To which Zone (only for 'add' or 'substract')", roiArray);
 				Dialog.addMessage("");
-				Dialog.addMessage("Do nothing: close the images and go to the next one");
-				Dialog.addMessage("Add: draw new area of the image, overlapping a Zone already drawn, it will be added to the zone");
+				Dialog.addMessage("Open next image: close the images and go to the next one");
+				Dialog.addMessage("Combine: draw a new area of the image, overlapping a Zone already drawn, it will be added to the zone");
 				Dialog.addMessage("Remove: draw new area of the image, overlapping a Zone already drawn, it will be removed from the zone");
 				Dialog.addMessage("Delete: Delete the Zone drawn, if it is too complicated to fix. You can restart later the macro to redraw properly the zone(s)");
+				Dialog.addMessage("Open previous image: close the images and go to the previous one");
 				Dialog.addMessage("");
+				Dialog.setLocation(sizeScreenWidth*0.6,sizeScreenHeight*0.2);
 				Dialog.show();
 			
 				action = Dialog.getChoice();
@@ -241,20 +258,39 @@ if (action == "Define new Zone of Interest") {
 						roiManager("deselect");
 						
 					}
+					
 				} else if(action == "Delete") {
 					File.delete(ZoiDir+imgList[img]+".zip");
 					print("ROI deleted");
 					keepGoing = false;
-				} else {
+					
+				} else if (action == "Open next image") {
 					keepGoing = false;
+					img++;
+					
+				} else if (action == "Open previous image") {
+					keepGoing = false;
+					img--;
 				}
 			}
-			close("*");
-			roiManager("reset");
-			File.saveString(img, settingDir+drawer+"_checkImg.txt");
+		} else {
+			if (action == "Open previous image") {
+				img--;
+			} else  {
+				img++;
+			} 
 		}
-	}	
+		close("*");
+		roiManager("reset");
+		File.saveString(img, settingDir+drawer+"_checkImg.txt");
+	}
 }
+
+
+
+
+
+
 function ROIgetIndex(name) {
 	for (i = 0; i < roiManager("count"); i++) {
 		roiManager("select", i);
