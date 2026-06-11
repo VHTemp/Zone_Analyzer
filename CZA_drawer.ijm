@@ -86,6 +86,8 @@ if (action == "Define new Zone of Interest") {
 	Dialog.addChoice("Drawer: ", drawerList); /// Need to create this drawerDir that will contains the different drawer
 	Dialog.show();
 	drawer = Dialog.getChoice();
+	if (endsWith(drawer, "/")) drawer = replace(drawer, "/", "");
+	if (endsWith(drawer, "\\")) drawer = replace(drawer, "\\", "");
 
 	// Check whether this drawer was already used to segment these images
 	ZoiDir = ZoiDir+drawer+"/";
@@ -153,83 +155,106 @@ if (action == "Define new Zone of Interest") {
 		
 		drawer = Dialog.getChoice();
 	}
+	if (endsWith(drawer, "/")) drawer = replace(drawer, "/", "");
+	if (endsWith(drawer, "\\")) drawer = replace(drawer, "\\", "");
 	print("ZOI from " +drawer+ " will be checked");
 	ZoiDir = ZoiDir+drawer+"/";
 	
-	for (img = 0; img < imgList.length; img++) {
+	if (File.exists(settingDir+drawer+"_checkImg.txt")) {
+		imgCount = File.openAsRawString(settingDir+drawer+"_checkImg.txt");
+		Dialog.create("Restart or continue");
+		Dialog.addMessage("You already start to check those zones");
+		Dialog.addMessage("Imaged checked: " + imgCount + "/" + imgList.length);
+		Dialog.addChoice("What do you want to do?", newArray("Continue", "Restart"));
+		Dialog.show();
+		
+		if(Dialog.getChoice() == "Restart") imgCount = 0;
+	} else {
+		imgCount = 0;
+	}
+	
+	for (img = imgCount; img < imgList.length; img++) {
 		imgName = imgList[img];
 		print("Open image " + imgName);
 		open(inputDir+"/"+imgName);
 		title = getTitle();
 		print("Open Zone... ");
-		roiManager("open", ZoiDir+imgList[img]+".zip");
-		roiManager("show all with labels");
-		roiCount = roiManager("count");
+		if (File.exists(ZoiDir+imgList[img]+".zip")) {
+			roiManager("open", ZoiDir+imgList[img]+".zip");
+			roiManager("show all with labels");
+			roiCount = roiManager("count");
 		
-		roiArray = newArray();
-		for (roi = 0; roi < roiManager("count"); roi++) {
-			roiManager("select", roi);
-			roiArray[roi] = Roi.getName();
-		}
-		keepGoing = true;
-		while (keepGoing) {
-			roiManager("deselect");
-			setTool("free hand");
-			wait(180);
-			Dialog.createNonBlocking("Check and Correct");
-			Dialog.addMessage("Image "+ img + "/"+ imgList.length);
-			Dialog.addChoice("What do you want to do? ", newArray("Do nothing", "Combine", "Substract", "Delete"));
-			Dialog.addChoice("To which Zone (only for 'add' or 'substract')", roiArray);
-			Dialog.addMessage("");
-			Dialog.addMessage("Do nothing: close the images and go to the next one");
-			Dialog.addMessage("Add: draw new area of the image, overlapping a Zone already drawn, it will be added to the zone");
-			Dialog.addMessage("Remove: draw new area of the image, overlapping a Zone already drawn, it will be removed from the zone");
-			Dialog.addMessage("Delete: Delete the Zone drawn, if it is too complicated to fix. You can restart later the macro to redraw properly the zone(s)");
-			Dialog.addMessage("");
-			Dialog.show();
-		
-			action = Dialog.getChoice();
-			nameZone = Dialog.getChoice();
-		
-			if(selectionType() != -1 && action == "Combine" || action == "Substract") {
-				roiManager("add");
-				indexRoi = ROIgetIndex(nameZone);
-				roiManager("select", indexRoi);
-				roiManager("rename", "temp");
-				roiManager("Select", newArray(indexRoi,roiCount));   // roiCount will be the number of roi before adding the new one
-				roiManager("AND");									// however roi is the index so if there are 5 roi, the last one will be index 4
-				if(selectionType() != -1) {
-					if (action == "Combine") {
-						roiManager("Combine");
-						roiManager("add");
-						roiManager("select", roiCount+1);
-					} else if (action == "Substract") {
-						roiManager("Add");
-						roiManager("select", newArray(indexRoi,roiCount+1));
-						roiManager("XOR");
-						roiManager("Add");
-						roiManager("select", roiCount+2);
-					}
-					roiManager("rename", nameZone);
-					ROIkeep(roiArray);
-					roiManager("deselect");
-					roiManager("save", ZoiDir+imgName+".zip");
-					print("Save ROI in: " + ZoiDir);
-				} else {
-					waitForUser("error: the zone you want to add or substract to a zone should overlapp this zone");
-				}
-			} else if(action == "Delete") {
-				File.delete(ZoiDir+imgList[img]+".zip");
-				print("ROI deleted");
-			} else {
-				keepGoing = false;
+			roiArray = newArray();
+			for (roi = 0; roi < roiManager("count"); roi++) {
+				roiManager("select", roi);
+				roiArray[roi] = Roi.getName();
 			}
+			keepGoing = true;
+			while (keepGoing) {
+				roiManager("deselect");
+				setTool("free hand");
+				wait(180);
+				Dialog.createNonBlocking("Check and Correct");
+				Dialog.addMessage("Image "+ img + "/"+ imgList.length);
+				Dialog.addChoice("What do you want to do? ", newArray("Do nothing", "Combine", "Substract", "Delete"));
+				Dialog.addChoice("To which Zone (only for 'add' or 'substract')", roiArray);
+				Dialog.addMessage("");
+				Dialog.addMessage("Do nothing: close the images and go to the next one");
+				Dialog.addMessage("Add: draw new area of the image, overlapping a Zone already drawn, it will be added to the zone");
+				Dialog.addMessage("Remove: draw new area of the image, overlapping a Zone already drawn, it will be removed from the zone");
+				Dialog.addMessage("Delete: Delete the Zone drawn, if it is too complicated to fix. You can restart later the macro to redraw properly the zone(s)");
+				Dialog.addMessage("");
+				Dialog.show();
+			
+				action = Dialog.getChoice();
+				nameZone = Dialog.getChoice();
+			
+				if(selectionType() != -1 && action == "Combine" || action == "Substract") {
+					roiManager("add");
+					indexRoi = ROIgetIndex(nameZone);
+					roiManager("select", indexRoi);
+					roiManager("rename", "temp");
+					roiManager("Select", newArray(indexRoi,roiCount));   // roiCount will be the number of roi before adding the new one
+					roiManager("AND");									// however roi is the index so if there are 5 roi, the last one will be index 4
+					if(selectionType() != -1) {
+						if (action == "Combine") {
+							roiManager("Combine");
+							roiManager("add");
+							roiManager("select", roiCount+1);
+						} else if (action == "Substract") {
+							roiManager("Add");
+							roiManager("select", newArray(indexRoi,roiCount+1));
+							roiManager("XOR");
+							roiManager("Add");
+							roiManager("select", roiCount+2);
+						}
+						roiManager("rename", nameZone);
+						ROIkeep(roiArray);
+						roiManager("deselect");
+						roiManager("save", ZoiDir+imgName+".zip");
+						print("Save ROI in: " + ZoiDir);
+					} else {
+						waitForUser("error: the zone you want to add or substract to a zone should overlapp this zone");
+						roiManager("select", indexRoi);
+						roiManager("rename", nameZone);
+						ROIkeep(roiArray);
+						roiManager("deselect");
+						
+					}
+				} else if(action == "Delete") {
+					File.delete(ZoiDir+imgList[img]+".zip");
+					print("ROI deleted");
+					keepGoing = false;
+				} else {
+					keepGoing = false;
+				}
+			}
+			close("*");
+			roiManager("reset");
+			File.saveString(img, settingDir+drawer+"_checkImg.txt");
 		}
-		close("*");
-		roiManager("reset");
-	}
-}	
-
+	}	
+}
 function ROIgetIndex(name) {
 	for (i = 0; i < roiManager("count"); i++) {
 		roiManager("select", i);
