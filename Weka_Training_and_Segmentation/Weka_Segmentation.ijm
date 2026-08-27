@@ -142,7 +142,7 @@ for (img = 0; img < imgFile.length; img++) {
 	setBatchMode("hide");
 	open(inputDir + imgFile[img]);
 	imgName = imgFile[img];
-	output_img = outputDir+imgName+"\\";
+	output_img = outputDir+imgName+File.separator;
 	print("Segmentation of the image: "+ imgName);
 	print("Output Image folder: " + output_img);
 	
