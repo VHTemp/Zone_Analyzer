@@ -66,7 +66,7 @@ if (usePreexisitingWeka) {
 	if (File.exists(outputDir+"trainingSetting.csv")) {
 		waitForUser("You have chosen to use a pre-trained Weka model.\nIf you continue, the new training will replace the previous one.\nIf you are sure you want to continue, click ‘OK’\nOtherwise, click ‘Cancel’ ");
 	} else {
-		waitForUser("The chosen modelName does not contains trainingSetting file.\nA completely new training will be created with the name you choose.\nIf you are sure you want to continue, click ‘OK’\nOtherwise, click ‘Cancel’ "")
+		waitForUser("The chosen modelName does not contains trainingSetting file.\nA completely new training will be created with the name you choose.\nIf you are sure you want to continue, click ‘OK’\nOtherwise, click ‘Cancel’ ");
 		usePreexisitingWeka = false;
 	}
 }
@@ -214,6 +214,7 @@ for (img = 0; img < inputImgList.length; img++) {
 
 	// If image not yet used, open it for training.
 	if (!isUsed) {
+		imageUsedTrainingList[img] = inputImgList[randomImage];
 		open(inputDir + inputImgList[randomImage]);
 		nameImg = getTitle();
 		
