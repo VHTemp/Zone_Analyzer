@@ -2,7 +2,7 @@ close("Log");
 run("Close All");
 
 print("#######################################");
-print("### Start define POI from ProbaMaps ###");
+print("### Start define Signal Of Interest from ProbaMaps ###");
 print("#######################################");
 
 // Initialization
@@ -44,12 +44,12 @@ if (imgList.length != folderList.length) {
 	if (Dialog.getChoice() == "Cancel") exit("The Macro is stopped");
 }
 
-poiDir = parentDir + "/POI/";
-print("Directory where Particule of Interest will be saved: " + poiDir);
+soiDir = parentDir + "/SOI/";
+print("Directory where Particule of Interest will be saved: " + soiDir);
 
-if (!File.exists(poiDir)) {
-	File.makeDirectory(poiDir);
-	print("Output directory not found.\n POI folder was created.");
+if (!File.exists(soiDir)) {
+	File.makeDirectory(soiDir);
+	print("Output directory not found.\n SOI folder was created.");
 }
 
 // Define Array that will be used to define thresholding, size circularity for analyze particule.
@@ -177,8 +177,8 @@ for (img = 0; img < imgList.length; img++) {
 						}
 					}
 				
-					print("Save POI...");
-					outputDir = poiDir + imgList[img] +"/";
+					print("Save SOI...");
+					outputDir = soiDir + imgList[img] +"/";
 					if (!File.exists(outputDir)) File.makeDirectory(outputDir);
 					if (roiManager("count") == 0) {
 						roi = File.open(outputDir+markerArray[marker]+"_abs.txt"); // ROI manager can not save if empty. Workaround : save txt indicate the absence of signal
