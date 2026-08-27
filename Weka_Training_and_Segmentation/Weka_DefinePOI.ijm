@@ -5,8 +5,12 @@ print("#######################################");
 print("### Start define POI from ProbaMaps ###");
 print("#######################################");
 
-print("User choose the setting ");
+// Initialization
+run("Set Measurements...", "  redirect=None decimal=0");
 
+//
+
+print("User choose the setting ");
 Dialog.create("Choose Directory");
 Dialog.addDirectory("Indicate the folder containing the images","");
 Dialog.addMessage("Note: the parent folder should contain a ProbaMaps folder and Weka_setting folder.");
@@ -57,6 +61,10 @@ minSize = newArray();
 maxSize = newArray();
 minCircularity = newArray();
 maxCircularity = newArray();
+watershed = newArray();
+edgesExclusion = newArray();
+holesInclusion = newArray();
+yesno=newArray("yes","no");
 
 // Start loop to open and analyse each probability maps
 for (img = 0; img < imgList.length; img++) {
@@ -84,6 +92,9 @@ for (img = 0; img < imgList.length; img++) {
 						maxSize[marker] = "Infinity";
 						minCircularity[marker] = "0";
 						maxCircularity[marker] = "1";
+						watershed[marker] = false;
+						edgesExclusion[marker] = true;
+						holesInclusion[marker] = true;
 				}	
 
 						run("Close All");
@@ -107,23 +118,39 @@ for (img = 0; img < imgList.length; img++) {
 								Dialog.addString("Maximal Size (µm^2): ", maxSize[marker]);
 								Dialog.addString("Minimal Circulariy: ", minCircularity[marker]);
 								Dialog.addString("Maximal Circulariy: ", maxCircularity[marker]);
+								Dialog.addChoice("Perform watershed prior Analyze Particles", yesno, "no");
+								Dialog.addChoice("Exclude on edges during Analyze Particles", yesno, "yes");
+								Dialog.addChoice("Include holes during Analyze Particles", yesno, "yes");
 								Dialog.show();
 				
 								minSize[marker] = Dialog.getString();
 								maxSize[marker] = Dialog.getString();
 								minCircularity[marker] = Dialog.getString();
 								maxCircularity[marker] = Dialog.getString();
+								if (Dialog.getChoice() == "yes") watershed[marker] = true;
+								if (Dialog.getChoice() == "no") edgesExclusion[marker] = false;
+								if (Dialog.getChoice() == "no") holesInclusion[marker] = false;
 								
 								getThreshold(minThresholdingArray[marker], maxThresholdingArray[marker]);
-								}
-				
+							}
+							
 							resetThreshold;
 							selectImage(mapTitle);
 							run("Duplicate...", "title=Mask");
 							setThreshold(minThresholdingArray[marker], maxThresholdingArray[marker]);
 							run("Convert to Mask");
+							if (watershed[marker]) run("Watershed");
 							roiManager("reset");
-							run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" exclude clear include add");
+							
+							if (edgesExclusion[marker] && holesInclusion[marker]) {
+								run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" exclude clear include add");
+							} else if (edgesExclusion[marker] && !holesInclusion[marker]) {
+								run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" exclude clear add");
+							} else if (!edgesExclusion[marker] && holesInclusion[marker]) {
+								run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" clear include add");
+							} else if (!edgesExclusion[marker] && !holesInclusion[marker]) {
+								run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" clear add");
+							}
 			
 				
 							if (checkThresholdingArray[marker]) {
@@ -154,7 +181,7 @@ for (img = 0; img < imgList.length; img++) {
 					outputDir = poiDir + imgList[img] +"/";
 					if (!File.exists(outputDir)) File.makeDirectory(outputDir);
 					if (roiManager("count") == 0) {
-						roi = File.open("/home/vincent/_Project7_CherryBarbHeartRege/AFOG2/POI/SB13_T14dpci_II_AFOG_heart1-0188.tif/collagen_abs.txt");
+						roi = File.open(outputDir+markerArray[marker]+"_abs.txt"); // ROI manager can not save if empty. Workaround : save txt indicate the absence of signal
 						File.close(roi);
 					} else {
 						roiManager("save", outputDir+markerArray[marker]+".zip");
