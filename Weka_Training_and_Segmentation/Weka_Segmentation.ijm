@@ -9,7 +9,7 @@ print(File.getParent(inputDir));
 
 // Setup output directory in which segmented image will be saved
 outputDir = File.getParent(inputDir);
-outputDir = outputDir+File.separator+"analysis"+File.separator;
+outputDir = outputDir+File.separator+"ProbaMaps"+File.separator;
 if(!File.exists(outputDir)) {
 	File.makeDirectory(outputDir);
 }
