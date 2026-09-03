@@ -145,7 +145,7 @@ setBatchMode("hide");
 
 if (typeAnalysis == "Perc_Area_stained") {
 	// Initialization
-	run("Set Measurements...", "area area_fraction display redirect=None decimal=3");
+	setMeasurements();
 	setForegroundColor(255, 255, 255);
 	setBackgroundColor(0, 0, 0);
 
@@ -325,7 +325,45 @@ if(typeAnalysis == "check_image") {
 					}
 	
 }
-	
+
+//Function 
+
+function setMeasurements() {
+	measureSettingUser = newArray("Area", "Mean gray value", "Standard deviation" , "Modal gray value", "Min & Max gray value", "Centroid","Center of mass", "Perimeter","Bounding rectangle", "Fit ellipse", "Shape descriptors", "Feret's diameter", "Integrated density", "Median", "Skewness", "Kurtosis", "Area fraction");
+	measureSettingCode = newArray("area","mean","standard","modal","min","centroid","center","perimeter","bounding","fit","shape","feret's","integrated","median","skewness","kurtosis","area_fraction");
+	measureCheckArray = newArray(measureSettingUser.length);
+	for (i = 0; i < measureSettingUser.length; i++) {
+		measureCheckArray[i] = false;
+	}
+
+	chosenMesureArray = newArray();
+	chosenMeasureCount = 0;
+
+	Dialog.create("Set Measurements");
+	Dialog.addMessage("Select the measurements you want to take: ");
+	Dialog.addCheckboxGroup(9, 2, measureSettingUser, measureCheckArray);
+	Dialog.addMessage("");
+	Dialog.addNumber("Decimal places (0-9): ", 3);
+	Dialog.addHelp("https://imagej.net/ij/docs/menus/analyze.html#set");
+	Dialog.addMessage("");
+	Dialog.addMessage("Click “Help” to learn about the features of each measurement.");
+	Dialog.show();
+
+	for (i = 0; i < measureSettingUser.length; i++) {
+		if (Dialog.getCheckbox()) {
+			chosenMesureArray[chosenMeasureCount] = measureSettingCode[i];
+			chosenMeasureCount++;
+		}
+	}
+	decimal = Dialog.getNumber();
+
+
+	chosenMesureStr = String.join(chosenMesureArray);
+	chosenMesureStr = chosenMesureStr.replace(",", " ");
+
+
+	run("Set Measurements...", ""+chosenMesureStr+" redirect=None decimal="+decimal);	
+}
 	
 
 
