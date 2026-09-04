@@ -158,6 +158,7 @@ for (img = 0; img < imgList.length; img++) {
 		
 		tryAgain = true;
 		for (marker = 0; marker < nbrOfMarker; marker++) {
+			isFirstRound = true; // variable to reask user to define thresholding if current thresholding not good
 			while (tryAgain) {
 				print("Analyse image "+imgCount+1+"/"+imgList.length);
 				print("Name image : " + imgTitle);
@@ -167,7 +168,6 @@ for (img = 0; img < imgList.length; img++) {
 					filtre[filtreI] = setFiltreFromStr(filtre[filtreI]);
 				}
 				
-				isFirstRound = true;
 				if (checkThresholdingArray[marker] && (imgCount == 0 || !isFirstRound)) {
 					// First user manually select the signal of interest
 					print("");
@@ -350,7 +350,7 @@ for (img = 0; img < imgList.length; img++) {
 					roiManager("Show All without labels");
 							
 					Dialog.createNonBlocking("Checking");
-					Dialog.addMessage("Image n° " + imgCount);
+					Dialog.addMessage("Image n° " + imgCount+1);
 					Dialog.addMessage("Image name : " + imgTitle);
 					Dialog.addMessage("");
 					Dialog.addMessage("Segmentation of " + markerName);
@@ -361,6 +361,7 @@ for (img = 0; img < imgList.length; img++) {
 				
 					if (Dialog.getChoice() == "no") {
 						tryAgain = false;
+					} else {
 						isFirstRound = false;
 					}
 					
