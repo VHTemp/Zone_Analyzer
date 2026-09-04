@@ -108,12 +108,9 @@ if (soiArray.length != zoiArray.length) {
 }
 
 /// Check whether the Quantification folder exist and has already some data.
-quantifDir = parentDir + File.separator + "Quantification";
-if (!File.exists(quantifDir)) File.makeDirectory(quantifDir);
-quantifArray = getFileList(quantifDir);
-
-outputDir = quantifDir + File.separator + drawer;
+outputDir = parentDir + File.separator + "Quantification";
 if (!File.exists(outputDir)) File.makeDirectory(outputDir);
+outputDirArray = getFileList(outputDir);
 
 ////////////////////
 ////////////// Here's need to define output directory according type of analysis
@@ -144,20 +141,31 @@ print("");
 setBatchMode("hide");
 
 if (typeAnalysis == "Perc_Area_stained") {
+	// Analysis of percentage of Area stained is achieved as follow: 
+	/// First the dimension of the image if retrieve to be able to make a black and white image of the exacte same size, called mask image
+	/// Second, the ROI of signal of interest are loaded in ROI manager and used to draw on the mask image the ROI (using Fill tool)
+	/// Third, after clean ROI manager, ROI of the Zone of interest are loaded in ROI manager and Measure are performed with Area and Area Fraction
+	/// Note : "Area Fraction - The percentage of pixels in the image or selection that have been highlighted in red using Image>Adjust>Threshold. For non-thresholded images, the percentage of non-zero pixels."
+	/// In Mask image, Non-zero pixel correspond to the white signal coming from SOI.
+
+
 	// Initialization
-	setMeasurements()
+	run("Set Measurements...", "area area_fraction redirect=None decimal=3");
 	setForegroundColor(255, 255, 255);
 	setBackgroundColor(0, 0, 0);
-
+	
+	measureCount=0;
+	Table.create("Measure");
+	
 	for (img = 0; img < imgArray.length; img++) {
 		if (endsWith(imgArray[img], ".tif") || endsWith(imgArray[img], ".tiff")) {
 			print("Image number "+ img+1 +" (total: "+imgArray.length+")");
 			print("Image ID: "+ imgArray[img]);
-			image = imgDir + File.separator + imgArray[img];
+			imgTitle = imgArray[img];
+			image = imgDir + File.separator + imgTitle;
 		
 			zoiImgZIP = zoiDir + File.separator + imgArray[img] + ".zip";
 			print("ZOI in: " + zoiImgZIP);
-			zoiImgArray = getFileList(zoiImgDir);
 		
 			soiImgDir = soiDir + File.separator + imgArray[img];
 			print("SOI in: " + soiImgDir);
@@ -175,13 +183,13 @@ if (typeAnalysis == "Perc_Area_stained") {
 					close(imgArray[img]);
 					print("Close image...");
 				
-					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each soi of interest will be open one by one
+					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each signal of interest will be open one by one
 					
 						// First create a black image of the same size than the initial image with name composed of image name and markers/SOI
 						markerZIP = soiImgArray[soi];
 					
 						if (endsWith(markerZIP, ".zip")) {
-							marker = replace(markerZIP, ".zip", "");
+							marker = substring(soiImgArray[soi], indexOf(soiImgArray[soi], "__") + 2, lastIndexOf(soiImgArray[soi], ".zip"));
 							print("Presence of " +marker+ " in " + imgArray[img]);
 							maskImgTitle = imgArray[img] + "__" + marker + "__";
 							newImage(maskImgTitle, "8-bit black", width, height, 1);
@@ -206,16 +214,32 @@ if (typeAnalysis == "Perc_Area_stained") {
 						roiManager("open", zoiImgZIP);
 						roiManager("deselect");
 						selectImage(maskImgTitle);
-						roiManager("Measure");
-					
+						roiManager("Measure"); /// Note here's taht there is one measure per Zone of Interest
+						areaZOIArray = Table.getColumn("Area");
+						percZOIArray = Table.getColumn("%Area");
+						
+						for (measure = 0; measure < nResults; measure++) {
+							// Get results and name of ZOI
+							roiManager("select", measure);
+							zone = Roi.getName();
+
+							// Fill Measure table
+							selectWindow("Measure");
+							Table.set("Image", measureCount, imgTitle);
+							Table.set("Marker", measureCount, marker);
+							Table.set("Zone", measureCount, zone);
+							Table.set("Area_ZOI", measureCount, areaZOIArray[measure]);
+							Table.set("perc_SOI", measureCount, percZOIArray[measure]);
+							Table.update;
+							measureCount++;
+						
+						close("Results");
 						roiManager("reset");
 						}
-				
-					saveAs("Results", outputDir + File.separator + imgArray[img]+".csv");
-					run("Close All");
-					close("roiManager");
-					close("Summary");
-					close("Results");
+					}
+					
+					Table.save(outputDir + File.separator + drawer + ".csv");
+					run("Close All");
 				} else {
 					print("Related ZOI or SOI folder not found");
 				}
