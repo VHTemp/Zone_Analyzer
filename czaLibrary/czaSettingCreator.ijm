@@ -1,5 +1,10 @@
 // This code is used within the Custome Zone Analyser plugin
 // The goal is to create the general settings that will be used throughout the plugin.
+print("#########################################");
+print("Create setting for CZA");
+print("#########################################");
+selectWindow("Log");
+setLocation(0, 0);
 
 inputDir = getArgument();
 parentDir = File.getParent(inputDir);
@@ -18,6 +23,8 @@ if (File.exists(settingDir)) {
 	print("Setting not found...");
 	print("Create Custome Zone Analyzer folder...");
 	open(inputDir+"/"+imgList[0]);
+	selectImage(imgList[0]);
+	setLocation(0.25*screenWidth(), 0.25*screenHeight());
 	
 	title = getTitle();
 	bits = bitDepth();
@@ -53,26 +60,40 @@ if (File.exists(settingDir)) {
 		
 		for (channel = 0; channel < channels; channel++) {
 			selectImage("C" +channel+1+ "-"+title);
+			setLocation(0.25*screenWidth(), 0.25*screenHeight());
+			positionChannel[channel] = channel;
+			
 			run("Brightness/Contrast...");
+			selectWindow("B&C");
+			setLocation(0.55*screenWidth(), 0.30*screenHeight());
+			
 			Dialog.createNonBlocking("Info channel " + channel+1 + ":");
+			Dialog.setLocation(0.65*screenWidth(), 0.15*screenHeight());
+			Dialog.addMessage("In this window, specify the name, color, and position in the stack for channel X.");
+			Dialog.addMessage("Next, adjust the image's brightness and contrast.");
+			Dialog.addMessage("The brightness adjustment made here is intended to make the heart more visible\nso that the different zone of interest (ZOI) can be better defined.");
+			Dialog.addMessage("It will not be taken into account for the analysis of the signal of interest (SOI).");
+			Dialog.addMessage("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 			Dialog.addString("Name of the channel: ", "");
 			Dialog.addChoice("Color of the channel: ", LUTs);
-			Dialog.addSlider("Position in the stack: ", 1, channels, "", 1);
 			Dialog.addMessage("");
 			Dialog.addMessage("Then... Choose the min and max of brightness in the 'Brightness/Contrast' windows");
 			Dialog.addMessage("Don't click on 'Apply'");
 			Dialog.addMessage("");
+			Dialog.addMessage("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 			Dialog.addMessage("You can use Subtract Background if you want to make your image cleaner");
 			Dialog.addMessage("Subtract Background is present in Image->Subtract Background...");
 			Dialog.addMessage("Thus enter the number you choose if you use it (Otherwise leave it at it is.");
+			Dialog.addMessage("____________________");
 			Dialog.addNumber("Rolling ball radius: ", 0);
-			Dialog.addCheckboxGroup(5, 1, ftRmBg, ftRmBg);
+			Dialog.setInsets(0, 15, 0);
+			Dialog.addCheckboxGroup(4, 1, ftRmBg, ftRmBg);
+			Dialog.addMessage("____________________");
 			Dialog.addMessage("");
 			Dialog.show();
 		
 			nameChannel[channel] = Dialog.getString();
 			colorChannel[channel] = Dialog.getChoice();
-			positionChannel[channel] = Dialog.getNumber();
 			sigmaChannel[channel] = Dialog.getNumber();
 			
 			i=0;
