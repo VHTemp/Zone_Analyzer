@@ -159,7 +159,10 @@ for (img = 0; img < imgList.length; img++) {
 		tryAgain = true;
 		for (marker = 0; marker < nbrOfMarker; marker++) {
 			isFirstRound = true; // variable to reask user to define thresholding if current thresholding not good
+			markerName = markerArray[marker];
+			
 			while (tryAgain) {
+				roiManager("reset");
 				print("Analyse image "+imgCount+1+"/"+imgList.length);
 				print("Name image : " + imgTitle);
 				setfiltreMinMax(marker, tops, middles, bottoms, filtre, min, max); // See function to understand the variable
@@ -175,7 +178,6 @@ for (img = 0; img < imgList.length; img++) {
 					print("User defines setting...");
 					print("~~~~~~~~~~~~~~~~~~~~~~~");
 				
-					markerName = markerArray[marker];
 					print("Marker n°"+marker);
 					print("Define Particule of Interest for " + markerName);
 
