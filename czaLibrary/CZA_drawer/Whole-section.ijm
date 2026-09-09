@@ -2,6 +2,8 @@
 // The goal is to help users define the whole tissue section (such as the heart section...)
 
 // Initialization
+run("Install...", "install=" + czaLibraryDir + "ZOIFunction.ijm");
+run("Install...", "install=" + czaLibraryDir + "setLocationWindows.ijm");
 run("Set Measurements...", "area display redirect=None decimal=3");
 setForegroundColor(255, 255, 255);
 setBackgroundColor(0, 0, 0);
@@ -9,8 +11,8 @@ roiManager("reset");
 close("Mask");
 
 /// Flat the image and put it as 8-bits
-title = getTitle();
-selectImage(title);
+imgTitle = getTitle();
+selectImage(imgTitle);
 run("Flatten");
 rename("Mask");
 run("8-bit");
@@ -78,6 +80,7 @@ if(roiManager("count")<25) {
 		
 		run("Tile");
 		Dialog.create("ROI to keep");
+		setLocation_Dialog();
 		Dialog.addMessage("Choose the ROI(s) do correspond to the ventricle according the number");
 		Dialog.addMessage("If no number appears on the Mask image, clisk on 'Labels' within ROI Manager windows");
 		Dialog.addCheckboxGroup(rows, columns, roiNameList, checkArray);
@@ -198,45 +201,28 @@ if(roiManager("count")<25) {
 			run("Enlarge...", "enlarge=-15 pixel");
 		}
 	}
-	roiManager("select", 0);
-	roiManager("rename", "section");
-	roiManager("deselect");
-	
-	selectImage(title);
-	setForegroundColor(0, 255, 255); // choose cyan as line color
-	roiManager("Select", 0);
-	setTool("freehand");
-	waitForUser("Has the section been circled correctly?\nIf so, just click 'OK'.\nIf not, circle the section and then click 'OK'.");
-	close("Mask");
-	close("Summary");
-	close("Results");
-	
-	if (selectionType()!=-1) {
-		selectImage(title);
-		roiManager("deselect");
-		roiManager("delete");
-		roiManager("add");
-		roiManager("select", 0);
-		roiManager("rename", "section");
-	}
 } else {
 	setTool("freehand");
-	selectImage(title);
+	selectImage(imgTitle);
 	roiManager("deselect");
 	roiManager("delete");
 	waitForUser("There are too many ROIs to define the section semi-automatically.\nPlease circle it manually.");
 	roiManager("add");
-	roiManager("select", 0);
-	roiManager("rename", "section");
 }
 
+selectImage(imgTitle);
+setForegroundColor(0, 255, 255);
+setLocation_img();
+	
+roiManager("select", 0);
+roiManager("rename", "section");
+zoiCorrection(newArray("Continue/Open next image", "Redraw manually", "Combine", "Substract"));
+roiManager("select", 0);
 roiManager("draw");
+
 close("Mask");
 close("Summary");
 close("Results");
-
-
-
 
 function makeNewMask() {
 		close("Mask");
