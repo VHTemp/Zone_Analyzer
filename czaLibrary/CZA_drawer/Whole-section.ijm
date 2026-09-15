@@ -2,8 +2,13 @@
 // The goal is to help users define the whole tissue section (such as the heart section...)
 
 // Initialization
-run("Install...", "install=" + czaLibraryDir + "ZOIFunction.ijm");
-run("Install...", "install=" + czaLibraryDir + "setLocationWindows.ijm");
+macro "Whole-section" {
+	
+	
+ZoiDir = getArgument();
+
+requires("1.54j");
+library = getDirectory("macros") + "czaLibrary/function/";
 run("Set Measurements...", "area display redirect=None decimal=3");
 setForegroundColor(255, 255, 255);
 setBackgroundColor(0, 0, 0);
@@ -22,7 +27,7 @@ Image.removeScale; // Remove scale
 getDimensions(width, height, channels, slices, frames);
 run("Histogram");
 Table.showHistogramTable;
-wait(50);
+selectWindow("Histogram of Mask");
 Table.sort("count");
 max = Table.get("value", 255);
 
@@ -52,10 +57,12 @@ if (max > 130) run("Watershed");
 run("Analyze Particles...", "size=0-Infinity summarize");
 selectWindow("Summary");
 avrSize = Table.get("Average Size", 0);
+close("Summary");
 
 roiManager("reset");
 selectImage("Mask");
 run("Analyze Particles...", "size="+avrSize+"-Infinity show=Overlay include add");
+close("Summary");
 
 	/// Second, remove ROI that does not corresponds to the section of interet
 if(roiManager("count")<25) {
@@ -79,6 +86,12 @@ if(roiManager("count")<25) {
 		}
 		
 		run("Tile");
+		selectImage(imgTitle);
+		setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+
+		selectImage("Mask");
+		setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+		
 		Dialog.create("ROI to keep");
 		setLocation_Dialog();
 		Dialog.addMessage("Choose the ROI(s) do correspond to the ventricle according the number");
@@ -216,13 +229,16 @@ setLocation_img();
 	
 roiManager("select", 0);
 roiManager("rename", "section");
-zoiCorrection(newArray("Continue/Open next image", "Redraw manually", "Combine", "Substract"));
-roiManager("select", 0);
-roiManager("draw");
+
+actionStr = "Continue/Open next image||Redraw manually||Combine||Substract";
+action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
 
 close("Mask");
 close("Summary");
 close("Results");
+
+
+//Function
 
 function makeNewMask() {
 		close("Mask");
@@ -246,6 +262,76 @@ function ArrayFindMaxIndex(array) {
 		}
 	}
 	return indexMax;
+}
+
+//// FUNCTION
+function getScreenSize() {
+	//get width and height of the screen
+	sizeScreenHeight = screenHeight;
+	sizeScreenWidth = screenWidth;
+}
+
+function setLocation_ROIManager() {
+	roiManager("reset");
+	selectWindow("ROI Manager");
+	setLocation(0.77*screenWidth(), 0.60*screenHeight());
+}
+
+function setLocation_Log() {
+	print("");
+	setLocationAndSizeWindows("Log", 0, 0, 20, 90);
+}
+
+function setLocation_img() {
+	setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.90*screenHeight());
+}
+
+function setLocation_multipleImg() { 
+	imgArray = getList("image.titles");
+	for (img = 0; img < imgArray.length; img++) {
+		selectImage(imgArray[img]);
+		setLocation_img();
+	}
+}
+
+function setLocation_BCThreshold() {
+	run("Brightness/Contrast...");
+	selectWindow("B&C");
+	setLocation(0.67*screenWidth(), 0.60*screenHeight());		
+}
+
+function setLocation_Dialog() {
+	Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);
+}
+
+function setLocationWindows(windows, percentageWidth, percentageHeight) {
+	// Function to relocate windows according a certain percentage of width and height of the screen.
+	
+	x = (percCoordWidth/100)*screenWidth;
+	y = (percCoordHeight/100)*screenWidth;
+	script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
+		 "if (lw!=null) {\n"+
+		 "   lw.setLocation("+x+", "+y+");\n"+        //position                                        
+		 "}\n";
+	eval("script", script);
+}
+
+function setLocationAndSizeWindows(windows, percCoordWidth, percCoordHeight, percSizedWidth, percSizedHeight) {
+	// Function to relocate windows according a certain percentage of width and height of the screen, plus resize the window
+	
+	x = (percCoordWidth/100)*screenWidth;
+	y = (percCoordHeight/100)*screenWidth;
+	width = (percSizedWidth/100)*screenWidth;
+	height = (percSizedHeight/100)*screenWidth;
+	script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
+		 "if (lw!=null) {\n"+
+		 "   lw.setLocation("+x+", "+y+");\n"+        //position
+		 "   lw.setSize("+width+", "+height+")\n"+
+		 "}\n";
+	eval("script", script);
+}
+
+
 }
 
 

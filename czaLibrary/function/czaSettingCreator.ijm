@@ -3,40 +3,32 @@
 print("#########################################");
 print("Create setting for CZA");
 print("#########################################");
-selectWindow("Log");
-setLocation(0, 0);
+library = getDirectory("macros") + "czaLibrary/function/";
+setLocation_Log();
+setLocation_BCThreshold();
 
 inputDir = getArgument();
 parentDir = File.getParent(inputDir);
-settingDir = parentDir+"/CZA_setting";
+runMacro(library+"makeMutlipleDirectoryIf.ijm","CZA_setting,SOI,ZOI,Quantification||"+parentDir);
 
-imgList = getFileList(inputDir);
-fileList = getFileList(parentDir);
-isSettingDir = false;
+imgArray = getFileList(inputDir);
+settingDir = parentDir+"/CZA_setting";
+genSettingTable = settingDir+"/genSetting.csv";
 
 print("Look for Custome Zone Analyzer Setting...");
 print("Setting should be in: " + settingDir);
 
-if (File.exists(settingDir)) {
+if (File.exists(genSettingTable)) {
 	print("Setting found...");
 } else {
 	print("Setting not found...");
 	print("Create Custome Zone Analyzer folder...");
-	open(inputDir+"/"+imgList[0]);
-	selectImage(imgList[0]);
-	setLocation(0.25*screenWidth(), 0.25*screenHeight());
+	open(inputDir+"/"+imgArray[0]);
+	selectImage(imgArray[0]);
+	setLocation_img();
 	
-	title = getTitle();
-	bits = bitDepth();
-	if (bits == 8) {
-		imageType = "8-bits";
-	} else if (bits == 16) {
-		imageType = "16-bits";
-	} else if (bits == 32) {
-		imageType = "32-bits";
-	} else if (bits == 24) {
-		imageType = "RGB";
-	}
+	imgTitle = getTitle();
+	
 	getDimensions(width, height, channels, slices, frames);
 	nameChannel = newArray(channels);
 	colorChannel = newArray(channels);
@@ -48,28 +40,27 @@ if (File.exists(settingDir)) {
 	ftRmBg = newArray("Light background", "Create background", "Sliding paraboloid", "Disable smoothing");	
 	
 	// Define general setting according type of image (RGB, single channel, multiple channel)
-	if (bits != 24) {
+	if (bitDepth() != 24) {
 		LUTs = getList("LUTs");
 		
 		if (channels > 1) {
 			print("Define setting for non-RGB multichannel images");
 			run("Split Channels");
+			setLocation_multipleImg();
 		}
 		
 		if (channels > 1) print("Define setting for non-RGB single-channel images");
 		
 		for (channel = 0; channel < channels; channel++) {
-			selectImage("C" +channel+1+ "-"+title);
-			setLocation(0.25*screenWidth(), 0.25*screenHeight());
+			selectImage("C" +channel+1+ "-"+imgTitle);
+			setLocation_img();
 			positionChannel[channel] = channel;
 			
-			run("Brightness/Contrast...");
-			selectWindow("B&C");
-			setLocation(0.55*screenWidth(), 0.30*screenHeight());
+			setLocation_BCThreshold();
 			
 			Dialog.createNonBlocking("Info channel " + channel+1 + ":");
-			Dialog.setLocation(0.65*screenWidth(), 0.15*screenHeight());
-			Dialog.addMessage("In this window, specify the name, color, and position in the stack for channel X.");
+			setLocation_Dialog();
+			Dialog.addMessage("In this window, specify the name and color in the stack for channel " + channel+1);
 			Dialog.addMessage("Next, adjust the image's brightness and contrast.");
 			Dialog.addMessage("The brightness adjustment made here is intended to make the heart more visible\nso that the different zone of interest (ZOI) can be better defined.");
 			Dialog.addMessage("It will not be taken into account for the analysis of the signal of interest (SOI).");
@@ -141,7 +132,7 @@ if (File.exists(settingDir)) {
 		Table.save(settingDir+"/genSetting.csv");
 	}
 	
-	if (bits == 24) {
+	if (bitDepth() == 24) {
 		print("Define setting for RGB images");
 		Table.create("CZA_setting");
 		Table.set("nameChannel", 0, "RGB");
@@ -150,11 +141,71 @@ if (File.exists(settingDir)) {
 		Table.save(settingDir+"/genSetting.csv");
 	}
 	
-	close(title);
+	close(imgTitle);
 	close("genSetting.csv");
-	
-	File.makeDirectory(parentDir+"/ZOI/");
-	File.makeDirectory(parentDir+"/POI/");
-	File.makeDirectory(parentDir+"/Quantification/");
 }
 
+
+
+// Function
+//// FUNCTION
+function setLocation_ROIManager() {
+	roiManager("reset");
+	selectWindow("ROI Manager");
+	setLocation(0.77*screenWidth(), 0.60*screenHeight());
+}
+
+function setLocation_Log() {
+	print("");
+	setLocationAndSizeWindows("Log", 0, 0, 20, 90);
+}
+
+function setLocation_img() {
+		setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.90*screenHeight());
+}
+
+function setLocation_multipleImg() { 
+	imgArray = getList("image.titles");
+	for (img = 0; img < imgArray.length; img++) {
+		selectImage(imgArray[img]);
+		setLocation_img();
+	}
+}
+
+
+function setLocation_BCThreshold() {
+	run("Brightness/Contrast...");
+	selectWindow("B&C");
+	setLocation(0.55*screenWidth(), 0.30*screenHeight());		
+}
+
+function setLocation_Dialog() {
+	Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);
+}
+
+function setLocationWindows(windows, percentageWidth, percentageHeight) {
+	// Function to relocate windows according a certain percentage of width and height of the screen.
+	
+	x = (percCoordWidth/100)*screenWidth;
+	y = (percCoordHeight/100)*screenWidth;
+	script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
+		 "if (lw!=null) {\n"+
+		 "   lw.setLocation("+x+", "+y+");\n"+        //position                                        
+		 "}\n";
+	eval("script", script);
+}
+
+function setLocationAndSizeWindows(windows, percCoordWidth, percCoordHeight, percSizedWidth, percSizedHeight) {
+	// Function to relocate windows according a certain percentage of width and height of the screen, plus resize the window
+	
+	x = (percCoordWidth/100)*screenWidth;
+	y = (percCoordHeight/100)*screenWidth;
+	width = (percSizedWidth/100)*screenWidth;
+	height = (percSizedHeight/100)*screenWidth;
+	script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
+		 "if (lw!=null) {\n"+
+		 "   lw.setLocation("+x+", "+y+");\n"+        //position
+		 "   lw.setSize("+width+", "+height+")\n"+
+		 "}\n";
+	eval("script", script);
+}
