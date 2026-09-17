@@ -29,13 +29,17 @@ useRefImg = Dialog.getCheckbox();
 imgArray = getFileList(inputDir);
 print("Number of images detected: " + imgArray.length);
 
-parentDir = File.getParent(inputDir);
-fileArray = getFileList(parentDir);
- // List of files in the parent directory
-settingDir = parentDir+"/CZA_setting/";
-segImgDir = parentDir + "/SOI/";
-
+//Check whether required folder are present, creat them if not.
 runMacro(library + "czaSettingCreator.ijm", inputDir);
+
+//
+parentDir = File.getParent(inputDir);
+settingDir = parentDir+"/CZA_setting/";
+
+// Set up soiDir subfolder
+soiDir = parentDir + "/SOI/";
+print("Directory where Particule of Interest will be saved: " + soiDir);
+soiArray = getFileList(soiDir);
 
 // Load general setting
 open(settingDir+"/genSetting.csv");
@@ -63,20 +67,33 @@ if (Table.columnExists("positionChannel")) {
 }
 
 // Check whether SOI folder in empty or not, check for which image which segmentation was done
-/// Creation of segmentation_track table. One column per nameChannel. Each line per image
+/// Create segmentation_track table to know which channels and images were segmented
 Table.create("segmentation_track");
-Table.set("image", 0, 0);
 for (channel = 0; channel < nameChannel.length; channel++) {
 	Table.set(nameChannel[channel], 0, 0);
 }
-Table.update();
+imgCountDownArray = newArray(nameChannel.length);
 
-segImgArray = getFileList(segImgDir);
+if (soiArray.length > 0) {
+	for (soi = 0; soi < soiArray.length; soi++) {
+		nameSoiDir = soiArray[soi];
+		nameSoi = replace(nameSoiDir, ".zip", "");
+		print("Check segmentation for: " + nameSoi);
+		toBeAnalyzed = runMacro(library+"tracking_overcheck.ijm", inputDir+"||"+soiDir+nameSoiDir);
+		toBeAnalyzed = split(toBeAnalyzed, "||");
+		imgCountDownArray[soi] = toBeAnalyzed.length;
+		print("Number of image to segment: " + imgCountDownArray[soi]);
+		
+		selectWindow("segmentation_track");
+		Table.setColumn(nameSoi, toBeAnalyzed);
+	}
+} 
+
+/// If no segmentation found, direct ask which channel want to segment
 trueArray = newArray(nameChannel.length);
 for (t = 0; t < nameChannel.length; t++) trueArray[t] = true;
 
-/// If no segmentation found, direct ask which channel want to segment
-if (segImgArray.length == 0) {
+if (soiArray.length == 0) {
 	print("");
 	print("Segmentation have not been initiated");
 	Dialog.create("Segmentation");
@@ -86,12 +103,26 @@ if (segImgArray.length == 0) {
 	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
 	Dialog.show();
 	defineUseChannel();
-	
-/// If segmentation found, check in each subfolder (named by image name) in SOI, which channels was segmented
 } else {
+	/// If segmentation found, check in each subfolder (named by image name) in SOI, which channels was segmented
 	print("");
 	print("Segmentation have been initiated");
-	for (img = 0; img < segImgArray.length; img++) { /// Dans SOIDir, sous dossier par image, dans lesquelles il y'a soi.zip. PB additional for loop doit etre ajouté pour rentrer dans sous dossier + besoin d'enlever de .zip pour avoir le nom du canal
+	Dialog.create("Segmentation");
+	Dialog.addMessage("Segmentation of SOI already initiated: ");
+	for (channel = 0; channel < nameChannel.length; channel++) {
+		Dialog.addMessage(nameChannel[channel] + ": " + imgCountDownArray[channel] + " out of " + imgArray.length);
+	}
+	Dialog.addMessage("");
+	Dialog.addMessage("Choose the channel you want to segment: ");
+	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
+	Dialog.show();
+	defineUseChannel();
+}
+	
+	
+	
+	
+	for (img = 0; img < segImgArray.length; img++) { /// Dans SOIDir, sous dossier par SOI, dans lesquelles il y'a image.zip.
 		nameImg = segImgArray[img];
 		if (endsWith(nameImg, "/")) nameImg = replace(nameImg, "/", ""); // Required because file path finish with / or \\
 		if (endsWith(nameImg, "\\")) nameImg = replace(nameImg, "\\", "");
@@ -113,34 +144,6 @@ if (segImgArray.length == 0) {
 		}
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 	}
-	selectWindow("segmentation_track");
-	Table.update();
-	
-	countArray = newArray(nameChannel.length);
-	for(channel = 0; channel < nameChannel.length; channel++) {
-		array = Table.getColumn(nameChannel[channel]);
-		count=0;
-		for (i = 0; i < array.length; i++) {
-			if (array[i]) {
-				count++;
-				print(count);
-			}
-		}
-		countArray[channel] = count;
-	}
-	Array.print(countArray);
-	
-	Dialog.create("Segmentation");
-	Dialog.addMessage("Segmentation of SOI already initiated: ");
-	for (channel = 0; channel < nameChannel.length; channel++) {
-		Dialog.addMessage(nameChannel[channel] + ": " + countArray[channel] + " out of " + imgArray.length);
-	}
-	Dialog.addMessage("");
-	Dialog.addMessage("Choose the channel you want to segment: ");
-	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
-	Dialog.show();
-	defineUseChannel();
-}
 
 // Creation of SOI segmentation table in CZA_setting 
 runMacro(library+"makeTableIf.ijm", "useChannelforSOI.csv||"+settingDir);
