@@ -75,6 +75,7 @@ segImgArray = getFileList(segImgDir);
 trueArray = newArray(nameChannel.length);
 for (t = 0; t < nameChannel.length; t++) trueArray[t] = true;
 
+/// If no segmentation found, direct ask which channel want to segment
 if (segImgArray.length == 0) {
 	print("");
 	print("Segmentation have not been initiated");
@@ -86,6 +87,7 @@ if (segImgArray.length == 0) {
 	Dialog.show();
 	defineUseChannel();
 	
+/// If segmentation found, check in each subfolder (named by image name) in SOI, which channels was segmented
 } else {
 	print("");
 	print("Segmentation have been initiated");
@@ -137,10 +139,15 @@ if (segImgArray.length == 0) {
 	Dialog.addMessage("Choose the channel you want to segment: ");
 	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
 	Dialog.show();
+	defineUseChannel();
 }
 
-exit;
-	
+// Creation of SOI segmentation table in CZA_setting 
+runMacro(library+"makeTableIf.ijm", "useChannelforSOI.csv||"+settingDir);
+runMacro(library+"openTableIf.ijm", "useChannelforSOI.csv||"+settingDir);
+selectWindow("useChannelforSOI.csv");	
+
+
 
 // Select/Define channel for SOI segmentation
 	runMacro(library+"makeTableIf.ijm", "useChannel||"+soiDir);
