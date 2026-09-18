@@ -10,7 +10,7 @@ setLocation_BCThreshold();
 inputDir = getArgument();
 parentDir = File.getParent(inputDir);
 runMacro(library+"makeMutlipleDirectoryIf.ijm","CZA_setting,SOI,ZOI,Quantification||"+parentDir);
-settingDir = = parentDir+"/CZA_setting/";
+settingDir = parentDir+"/CZA_setting/";
 runMacro(library+"makeMutlipleDirectoryIf.ijm","SOI,ZOI,Quantification||"+settingDir);
 
 imgArray = getFileList(inputDir);
