@@ -1,7 +1,8 @@
 //Macro need a str with all possible action possible, all separated with ||
-//possibleActionArray can be newArray("Continue/Open next image", "Redraw manually", "Combine", "Substract", "Delete", "Open previous image");
+//possibleActionArray can be newArray("Continue/Open next image", "Redraw manually", "Combine", "Substract", "Delete", "Open previous image", "Stop Segmentation");
 
 macro "zoiCorrection" {
+	print("Start zoiCorrection macro");
 	arg = getArgument();
 	arrayPossibleAction = split(arg, "||");
 	
@@ -11,6 +12,7 @@ macro "zoiCorrection" {
 	substract = false; 
 	delete = false; 
 	previous = false;
+	stop = false;
 		
 		count=0;
 		actionArray = newArray();
@@ -39,6 +41,10 @@ macro "zoiCorrection" {
 				actionArray[count] = "Open previous image";
 				previous = true;
 				count++;
+			} else if (arrayPossibleAction[i] == "Stop Segmentation") {
+				actionArray[count] = "Stop Segmentation";
+				stop = true;
+				count++;
 			}
 		}
 		
@@ -60,6 +66,8 @@ macro "zoiCorrection" {
 			roiManager("show all with labels");
 			setTool("free hand");
 			setLocation_multipleImg();
+			selectImage(imgTitle);
+			
 			Dialog.createNonBlocking("Check and Correct");
 			setLocation_Dialog();
 			Dialog.addChoice("What do you want to do? ", actionArray);
@@ -70,7 +78,8 @@ macro "zoiCorrection" {
 			if (combine) Dialog.addMessage("Combine: draw a new area of the image, overlapping a Zone already drawn, it will be added to the zone");
 			if (substract) Dialog.addMessage("Remove: draw new area of the image, overlapping a Zone already drawn, it will be removed from the zone");
 			if (delete) Dialog.addMessage("Delete: Delete the Zone drawn, if it is too complicated to fix. You can restart later the macro to redraw properly the zone(s)");
-			if (delete) Dialog.addMessage("Open previous image: close the images and go to the previous one");
+			if (previous) Dialog.addMessage("Open previous image: close the images and go to the previous one");
+			if (stop) Dialog.addMessage("Stop the plugin");
 			Dialog.addMessage("______________________________________________________");
 			Dialog.show();
 	
@@ -123,9 +132,8 @@ macro "zoiCorrection" {
 				print("ROI deleted");
 				keepGoing = false;
 				
-			} else if (action == "Continue/Open next image" || action == "Open previous image") {
+			} else if (action == "Continue/Open next image" || action == "Open previous image" || action == "Stop Segmentation") {
 				keepGoing = false;
-				
 			}
 		}
 		
@@ -171,8 +179,6 @@ function ROIkeep(array) {
 
 function setLocation_Dialog() {
 	Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);
-}
-
 }
 
 function setLocation_multipleImg() { 
