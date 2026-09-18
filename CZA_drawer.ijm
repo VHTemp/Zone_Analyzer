@@ -89,13 +89,16 @@ if (action == "Define new Zone of Interest") {
 	
 
 	// Check whether this drawer was already used to segment these images
+	runMacro(library+"makeDirectoryIf.ijm", drawer+"||"+ZoiDir);
 	ZoiDir = ZoiDir+drawer+"/";
-	if (!File.exists(ZoiDir)) File.makeDirectory(ZoiDir);
+	
+	runMacro(library+"makeDirectoryIf.ijm", drawer+"||"+ settingDir+"ZOI/");
+	ZoiSettingDir = settingDir+"ZOI/"+drawer+"/";
 	
 	//Select/Define channel for ROI segmentation
-	runMacro(library+"makeTableIf.ijm", "useChannel||"+ZoiDir);
-	runMacro(library+"openTableIf.ijm", "useChannel||"+ZoiDir);
-	selectWindow("useChannel.csv");
+	runMacro(library+"makeTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
+	runMacro(library+"openTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
+	selectWindow("usedChannels.csv");
 	sizeTable = Table.size();
 	
 	if (sizeTable == 0) {
@@ -130,15 +133,15 @@ if (action == "Define new Zone of Interest") {
 				notUseCount++;
 			}
 		}
-		selectWindow("useChannel.csv");
+		selectWindow("usedChannels.csv");
 		Table.setColumn("nameChannelUse", nameChannelUseArray);
 		Table.setColumn("indexChannelUse", indexChannelUseArray);
 		Table.setColumn("nameChannelNotUse", nameChannelNotUseArray);
 		Table.setColumn("indexChannelNotUse", indexChannelNotUseArray);
 		Table.update();
-		Table.save(ZoiDir+"useChannel.csv");
+		Table.save(ZoiSettingDir+"usedChannels.csv");
 	} else {
-		selectWindow("useChannel.csv");
+		selectWindow("usedChannels.csv");
 		indexChannelUseArray = Table.getColumn("indexChannelUse");
 		indexChannelUseArray = Array.deleteValue(indexChannelUseArray, "");
 		indexChannelNotUseArray = Table.getColumn("indexChannelNotUse");
@@ -146,28 +149,29 @@ if (action == "Define new Zone of Interest") {
 	}
 	
 	// Get array for image that have to be segmented
-	toBeAnalyzed = runMacro(library+"tracking_overcheck.ijm", inputDir+"||"+ZoiDir);
+	toBeAnalyzed = runMacro(library+"find_unprocessed_images.ijm", inputDir+"||"+ZoiDir);
 	toBeAnalyzed = split(toBeAnalyzed, "||");
 	imgCountDown = toBeAnalyzed.length;
 	print("Number of image to segment: " + imgCountDown);
+	print("-------------------------------------------");
 	
 	// Start segmentation
 	if (imgCountDown > 0 && sizeTable != 0) {
 		Dialog.create("Segmentation");
 		setLocation_Dialog();
 		Dialog.addMessage(imgCountDown + " images left to segment (out of " + imgArray.length + ") with " + properDrawer);
-			Dialog.addCheckbox("Do you want to continue?", true);
-			Dialog.show();
-			if (Dialog.getCheckbox() != 1) {
-				runMacro(library+"closeAllWindows.ijm");
-				exit();
-			}
-		}
-
-		if (imgCountDown == 0) {
+		Dialog.addCheckbox("Do you want to continue?", true);
+		Dialog.show();
+		if (Dialog.getCheckbox() != 1) {
 			runMacro(library+"closeAllWindows.ijm");
-			exit("All images were segmented with this drawer.\nTo redefine ZOI, delete ZOI in ZOI folder.");
+			exit();
 		}
+	}
+
+	if (imgCountDown == 0) {
+		runMacro(library+"closeAllWindows.ijm");
+		exit("All images were segmented with this drawer.\nTo redefine ZOI, delete ZOI in ZOI folder.");
+	}
 	
 		for (img = 0; img < toBeAnalyzed.length; img++) {
 	
@@ -195,10 +199,10 @@ if (action == "Define new Zone of Interest") {
 				selectImage("Composite-1");
 				close("\\Others");
 				rename(imgTitle);
-				}
-			runMacro(drawerDir + drawer +".ijm", ZoiDir);
+			}
+			action = runMacro(drawerDir + drawer +".ijm", ZoiDir);
 			run("Close All");
-			
+			if (action == "Stop Segmentation") exit("Macro stopped");
 			imgCountDown--;
 		}
 	waitForUser("Congrat ! All images were segmented !");
@@ -266,7 +270,7 @@ if (action == "Define new Zone of Interest") {
 		}
 	}
 	
-	actionStr = "Continue/Open next image||Redraw manually||Combine||Substract||Delete||Open previous image");
+	actionStr = "Continue/Open next image||Redraw manually||Combine||Substract||Delete||Open previous image||Stop Segmentation";
 	for (img = 0; img < toBeAnalyzed.length; img) {
 		action = "Continue/Open next image";
 		
@@ -289,8 +293,10 @@ if (action == "Define new Zone of Interest") {
 			
 			if (action == "Open previous image") {
 				img--;
-			} else  {
+			} else if (action == "Continue/Open next image") {
 				img++;
+			} else if (action == "Stop Segmentation") {
+				exit;
 			}
 		} else {
 			print("ZOI not found for this images");
@@ -300,6 +306,7 @@ if (action == "Define new Zone of Interest") {
 				img++;
 			} 
 		}
+		
 		checkedImageArray[checkedImageArray.length] = imgTitle;
 		selectWindow(drawer+"_checkImg.csv");
 		Table.setColumn("checkedImage", checkedImageArray);
