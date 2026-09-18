@@ -10,8 +10,8 @@ macro "openTableIf" {
 	path = arg[1];
 	
 	if(!isOpen(tableName)) {
-		if(File.exists(path+tableName+".csv")) {
-			Table.open(path+tableName+".csv");
+		if(File.exists(path+tableName)) {
+			Table.open(path+tableName);
 		} else {
 			print("ERROR: " + tableName + " not open in ImageJ neither present in " + path);
 		}
