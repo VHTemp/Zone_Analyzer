@@ -5,6 +5,8 @@
 library = getDirectory("macros") + "czaLibrary/function/";
 runMacro(library+"closeAllWindows.ijm");
 run("Set Measurements...", "  redirect=None decimal=0");
+setOption("BlackBackground", true);
+
 var nameChannelUseArray, indexChannelUseArray, nameChannelNotUseArray, indexChannelNotUseArray;
 
 // Start the plugin 
@@ -18,6 +20,9 @@ Dialog.create("Choose Directory");
 Dialog.addDirectory("Indicate the folder containing the images","");
 Dialog.addCheckbox("Check the box if you want to open a specific image to set up threshold: ", false);
 Dialog.addMessage("If not checked, the first image present on the folder will be used to set up threshold");
+Dialog.addMessage("");
+Dialog.addCheckbox("Start with setup section: ", true);
+Dialog.addMessage("Set up section is to try different setting for segmentation without saving SOI");
 Dialog.show();
 
 print("Get input file names");
@@ -25,21 +30,18 @@ inputDir = Dialog.getString();
 print("Directory containing the images: " + inputDir);
 
 useRefImg = Dialog.getCheckbox();
+doSetupSection = Dialog.getCheckbox();
 
 imgArray = getFileList(inputDir);
 print("Number of images detected: " + imgArray.length);
 
-//Check whether required folder are present, creat them if not.
-runMacro(library + "czaSettingCreator.ijm", inputDir);
-
-//
 parentDir = File.getParent(inputDir);
+fileArray = getFileList(parentDir);
+ // List of files in the parent directory
 settingDir = parentDir+"/CZA_setting/";
+segImgDir = parentDir + "/SOI/";
 
-// Set up soiDir subfolder
-soiDir = parentDir + "/SOI/";
-print("Directory where Particule of Interest will be saved: " + soiDir);
-soiArray = getFileList(soiDir);
+runMacro(library + "czaSettingCreator.ijm", inputDir);
 
 // Load general setting
 open(settingDir+"/genSetting.csv");
@@ -67,33 +69,19 @@ if (Table.columnExists("positionChannel")) {
 }
 
 // Check whether SOI folder in empty or not, check for which image which segmentation was done
-/// Create segmentation_track table to know which channels and images were segmented
+/// Creation of segmentation_track table. One column per nameChannel. Each line per image
 Table.create("segmentation_track");
+Table.set("image", 0, 0);
 for (channel = 0; channel < nameChannel.length; channel++) {
 	Table.set(nameChannel[channel], 0, 0);
 }
-imgCountDownArray = newArray(nameChannel.length);
+Table.update();
 
-if (soiArray.length > 0) {
-	for (soi = 0; soi < soiArray.length; soi++) {
-		nameSoiDir = soiArray[soi];
-		nameSoi = replace(nameSoiDir, ".zip", "");
-		print("Check segmentation for: " + nameSoi);
-		toBeAnalyzed = runMacro(library+"tracking_overcheck.ijm", inputDir+"||"+soiDir+nameSoiDir);
-		toBeAnalyzed = split(toBeAnalyzed, "||");
-		imgCountDownArray[soi] = toBeAnalyzed.length;
-		print("Number of image to segment: " + imgCountDownArray[soi]);
-		
-		selectWindow("segmentation_track");
-		Table.setColumn(nameSoi, toBeAnalyzed);
-	}
-} 
-
-/// If no segmentation found, direct ask which channel want to segment
+segImgArray = getFileList(segImgDir);
 trueArray = newArray(nameChannel.length);
 for (t = 0; t < nameChannel.length; t++) trueArray[t] = true;
 
-if (soiArray.length == 0) {
+if (segImgArray.length == 0) {
 	print("");
 	print("Segmentation have not been initiated");
 	Dialog.create("Segmentation");
@@ -103,26 +91,11 @@ if (soiArray.length == 0) {
 	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
 	Dialog.show();
 	defineUseChannel();
+	
 } else {
-	/// If segmentation found, check in each subfolder (named by image name) in SOI, which channels was segmented
 	print("");
 	print("Segmentation have been initiated");
-	Dialog.create("Segmentation");
-	Dialog.addMessage("Segmentation of SOI already initiated: ");
-	for (channel = 0; channel < nameChannel.length; channel++) {
-		Dialog.addMessage(nameChannel[channel] + ": " + imgCountDownArray[channel] + " out of " + imgArray.length);
-	}
-	Dialog.addMessage("");
-	Dialog.addMessage("Choose the channel you want to segment: ");
-	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
-	Dialog.show();
-	defineUseChannel();
-}
-	
-	
-	
-	
-	for (img = 0; img < segImgArray.length; img++) { /// Dans SOIDir, sous dossier par SOI, dans lesquelles il y'a image.zip.
+	for (img = 0; img < segImgArray.length; img++) { /// Dans SOIDir, sous dossier par image, dans lesquelles il y'a soi.zip. PB additional for loop doit etre ajouté pour rentrer dans sous dossier + besoin d'enlever de .zip pour avoir le nom du canal
 		nameImg = segImgArray[img];
 		if (endsWith(nameImg, "/")) nameImg = replace(nameImg, "/", ""); // Required because file path finish with / or \\
 		if (endsWith(nameImg, "\\")) nameImg = replace(nameImg, "\\", "");
@@ -144,38 +117,147 @@ if (soiArray.length == 0) {
 		}
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 	}
-
-// Creation of SOI segmentation table in CZA_setting 
-runMacro(library+"makeTableIf.ijm", "useChannelforSOI.csv||"+settingDir);
-runMacro(library+"openTableIf.ijm", "useChannelforSOI.csv||"+settingDir);
-selectWindow("useChannelforSOI.csv");	
-
-
+	selectWindow("segmentation_track");
+	Table.update();
+	
+	countArray = newArray(nameChannel.length);
+	for(channel = 0; channel < nameChannel.length; channel++) {
+		array = Table.getColumn(nameChannel[channel]);
+		count=0;
+		for (i = 0; i < array.length; i++) {
+			if (array[i]) {
+				count++;
+				print(count);
+			}
+		}
+		countArray[channel] = count;
+	}
+	Array.print(countArray);
+	
+	Dialog.create("Segmentation");
+	Dialog.addMessage("Segmentation of SOI already initiated: ");
+	for (channel = 0; channel < nameChannel.length; channel++) {
+		Dialog.addMessage(nameChannel[channel] + ": " + countArray[channel] + " out of " + imgArray.length);
+	}
+	Dialog.addMessage("");
+	Dialog.addMessage("Choose the channel you want to segment: ");
+	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
+	Dialog.show();
+	defineUseChannel();
+}
 
 // Select/Define channel for SOI segmentation
-	runMacro(library+"makeTableIf.ijm", "useChannel||"+soiDir);
-	runMacro(library+"openTableIf.ijm", "useChannel||"+soiDir);
-	selectWindow("useChannel.csv");
-	sizeTable = Table.size();
+runMacro(library+"makeTableIf.ijm", "manualThresholdingSoi.csv||"+ settingDir);
+runMacro(library+"openTableIf.ijm", "manualThresholdingSoi.csv||"+ settingDir);
+selectWindow("manualThresholdingSoi.csv");
 
-// Check whether SOI folder in empty or not
+// Ask user to enter setting and test one several images
 
+countTraining = 0;
+imgUseForTraining = newArray();
 
+blurSigmaArray = createArray(nameChannelUseArray.length, 0);
+subtBackgroundArray = createArray(nameChannelUseArray.length, 0);
+minThresholdArray = createArray(nameChannelUseArray.length, 0);
+maxThresholdArray = createArray(nameChannelUseArray.length, 0);
+watersheldFillHoleArray = createArray(nameChannelUseArray.length, "None");
+keepGoingArray = createArray(nameChannelUseArray.length, true);
 
-
-
-
-
-
-
-
-
-
+while(doSetupSection) {
+	
+	if (countTraining==0 && useRefImg) {
+		imgName = File.openDialog("Select image to set up threshold: ");
+		imgUseForTraining[countTraining] = imgName;
+	} else {
+		isUsed = true;
+		while (isUsed) {
+			isUsed = false;
+			imgName = Math.floor(random*imgArray.length);
+			for (i = 0; i < imgUseForTraining.length; i++) {
+				if (imgName == imgUseForTraining[i]) {
+					isUsed = true;
+					break;
+				}
+			}
+		}
+		imgUseForTraining[countTraining] = imgName;
+	}
+	
+	if (nameChannel.length > 1) {
+		run("Split Channels");
+		for (channel = 0; channel < nameChannel.length; channel++) {
+			selectImage("C"+channel+"-"+imgName);
+			rename(nameChannel[channel]);
+		}
+	}	
+	
+	for (channel = 0; channel < nameChannelUseArray.length; channel++) {
+		if (keepGoingArray[channel]) {
+			while (true) {
+				selectImage(nameChannel[channel]);
+				setLocation_img();
+				run("Duplicate...","title="+nameChannel[channel]+"_test");
+				setLocation_img();
+				if (countTraining > 0) 	{
+					makeMask(subtBackgroundArray[channel], blurSigmaArray[channel], minThresholdArray[channel], maxThresholdArray[channel],watersheldFillHoleArray[channel]);
+					selectImage(nameChannel[channel]+"_test");
+					setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+					selectImage("Mask");
+					setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+				}
+				selectImage(nameChannel[channel]+"_test");
+				
+				setLocation_Threshold();
+				setAutoThreshold("Default dark");
+				Dialog.createNonBlocking("Enter setting for " + nameChannelUseArray[channel]);
+				setLocation_Dialog();
+				Dialog.addMessage("Training: ");
+				Dialog.addMessage("The aim of the first step is to segment several images using different setting");
+				Dialog.addMessage("This is for training : SOI is not save");
+				Dialog.addMessage("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+				Dialog.addMessage("Define manual thresholding setting for : " + markerName);
+				Dialog.addMessage("");
+				Dialog.addMessage("Substract background: open it in Press>Filters>Gaussian");
+				Dialog.addNumber("Substract background: ", subtBackgroundArray[channel]);
+				Dialog.addMessage("Blur or remove blackground");
+				Dialog.addMessage("Gaussian blur: open it in Press>Filters>Gaussian");
+				Dialog.addNumber("Sigma (blur): ", blurSigmaArray[channel]);
+				Dialog.addMessage("Note: substract background performed before blurring");
+				Dialog.addMessage("");
+				Dialog.addMessage("In Threshold window: define min and max but do not click on apply");
+				Dialog.addMessage("");
+				Dialog.addChoice("For mask creation, do you want to fill hole and perform watersheld", newArray("None", "Watersheld", "Fill hole", "Watersheld and then fill hole", "Fill hole and then watersheld");
+				Dialog.addMessage("");
+				Dialog.addMessage("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+				Dialog.addMessage("");
+				Dialog.addChoice("What do you want to do?", newArray("Test setting", "Continue", "Continue without asking again for this channel");
+				Dialog.show();
+				
+				getThreshold(maxThresholdArray[channel], minThresholdArray[channel]);
+				subtBackgroundArray[channel] = Dialog.getNumber();
+				blurSigmaArray[channel] = Dialog.getNumber();
+				watersheldFillHoleArray[channel] = Dialog.getChoice();
+				choice = Dialog.getChoice();
+				if(choice=="Continue without asking again for this channel") {
+					keepGoingArray[channel]=false;
+					break;
+				} else if (choice=="Continue") {
+					break;
+				}
+			}
+		}
+	}
+	
+	doSetupSection = false;
+	for (keepGoing = 0; keepGoing < keepGoingArray.length; keepGoing++) {
+		if (keepGoingArray[keepGoing]==true) doSetupSection = true;
+	}
+}
 
 
 //// FUNCTION
 
-function defineUseChannel() {
+function defineUseChannel(nameTable) {
 	// allow to define whether a channel is used for segmentation and create useChannel.csv
 		useCount=0;
 		notUseCount=0;
@@ -183,7 +265,7 @@ function defineUseChannel() {
 		indexChannelUseArray = newArray();
 		nameChannelNotUseArray = newArray();
 		indexChannelNotUseArray = newArray();
-		Table.create("useChannel.csv");
+		Table.create(nameTable);
 		for (cb = 0; cb < nameChannel.length; cb++) {
 			if (Dialog.getCheckbox()) {
 				print(nameChannel[cb]+ " chosen for segmentation");
@@ -199,6 +281,43 @@ function defineUseChannel() {
 		}
 }
 
+function makeMask(subtBackground, blurSigma, minThreshold, maxThreshold, watersheldFillHole) { 
+	// function description
+	if (subtBackground>0) {
+		run("Subtract Background...", "rolling="+subtBackground);
+	}
+	
+	if(blurSigma>0) {
+		run("Gaussian Blur...", "sigma="+blurSigma);
+		
+	}
+	
+	setThreshold(minThreshold, maxThreshold);
+	run("Convert to Mask");
+
+	if (watersheldFillHole=="Watersheld"){
+		run("Watershed");	
+	} else if(watersheldFillHole=="Fill hole") {
+		run("Fill Holes");
+	} else if (watersheldFillHole=="Watersheld and then fill hole") {
+		run("Watershed");
+		run("Fill Holes");		
+	} else if (watersheldFillHole=="Fill hole and then watersheld") {
+		run("Fill Holes");
+		run("Watershed");		
+	}
+	rename("Mask");
+}
+
+
+function createArray(lengthArray, value) { 
+	// retrun an array of a specific length, each index filled with value
+	array = newArray(lengthArray);
+	for (i = 0; i < lengthArray; i++) {
+		array[i] = value;
+	} 
+	return array;
+}
 
 function getScreenSize() {
 	//get width and height of the screen
@@ -229,9 +348,9 @@ function setLocation_multipleImg() {
 	}
 }
 
-function setLocation_BCThreshold() {
-	run("Brightness/Contrast...");
-	selectWindow("B&C");
+function setLocation_Threshold() {
+	run("Threshold...");
+	selectWindow("Threshold");
 	setLocation(0.67*screenWidth(), 0.60*screenHeight());		
 }
 
