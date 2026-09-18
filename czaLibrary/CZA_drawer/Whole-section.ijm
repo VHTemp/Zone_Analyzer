@@ -4,6 +4,7 @@
 // Initialization
 macro "Whole-section" {
 	
+	print("Start segmenter to define Whole-section");
 	
 ZoiDir = getArgument();
 
@@ -44,7 +45,7 @@ if (max < 124) {
 close("Histogram of Mask");
 
 // Start segmentation of the section
-print("Define the whole section");
+print("Segmentation whole section...");
 
 /// First, get approximativelt the section of interet within mutliple ROI
 selectImage("Mask");
@@ -85,7 +86,6 @@ if(roiManager("count")<25) {
 			}
 		}
 		
-		run("Tile");
 		selectImage(imgTitle);
 		setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
 
@@ -230,8 +230,13 @@ setLocation_img();
 roiManager("select", 0);
 roiManager("rename", "section");
 
-actionStr = "Continue/Open next image||Redraw manually||Combine||Substract";
+actionStr = "Continue/Open next image||Redraw manually||Combine||Substract||Delete||Open previous image||Stop Segmentation";
 action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
+
+if (action=="Stop Segmentation") {
+	runMacro(library+"closeAllWindows.ijm");
+	exit("Macro stopped");
+}
 
 close("Mask");
 close("Summary");
