@@ -10,10 +10,11 @@ setLocation_BCThreshold();
 inputDir = getArgument();
 parentDir = File.getParent(inputDir);
 runMacro(library+"makeMutlipleDirectoryIf.ijm","CZA_setting,SOI,ZOI,Quantification||"+parentDir);
+settingDir = = parentDir+"/CZA_setting/";
+runMacro(library+"makeMutlipleDirectoryIf.ijm","SOI,ZOI,Quantification||"+settingDir);
 
 imgArray = getFileList(inputDir);
-settingDir = parentDir+"/CZA_setting";
-genSettingTable = settingDir+"/genSetting.csv";
+genSettingTable = settingDir+"genSetting.csv";
 
 print("Look for Custome Zone Analyzer Setting...");
 print("Setting should be in: " + settingDir);
@@ -129,7 +130,7 @@ if (File.exists(genSettingTable)) {
 		Table.setColumn("sigmaChannel", sigmaChannel);
 		Table.setColumn("ftSbBgChannel", ftSbBgChannel);
 		Table.update;
-		Table.save(settingDir+"/genSetting.csv");
+		Table.save(settingDir+"genSetting.csv");
 	}
 	
 	if (bitDepth() == 24) {
@@ -138,7 +139,7 @@ if (File.exists(genSettingTable)) {
 		Table.set("nameChannel", 0, "RGB");
 		Table.update;
 		File.makeDirectory(settingDir);
-		Table.save(settingDir+"/genSetting.csv");
+		Table.save(settingDir+"genSetting.csv");
 	}
 	
 	close(imgTitle);
