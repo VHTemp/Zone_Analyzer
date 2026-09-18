@@ -13,12 +13,12 @@ macro "makeTableIf" {
 	path = arg[1];
 
 	if(!isOpen(tableName)) {
-		if (File.exists(path+tableName+".csv")) {
+		if (File.exists(path+tableName)) {
 			 print(tableName + " already present in " + path);
 		} else {
 			Table.create(tableName);
-		Table.save(path+tableName+".csv");
-		print(tableName + " created and saved in " + path);	
+			Table.save(path+tableName);
+			print(tableName + " created and saved in " + path);	
 		}
 	} else {
 		print(tableName + " already open in " + path);

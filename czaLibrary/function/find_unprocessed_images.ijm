@@ -3,23 +3,30 @@
 /// - second : zoiDirectory 
 /// all separated with ||
 
-macro "tracking_overcheck" {
+macro "find_unprocessed_images" {
+	print("");
+	print("Start finding unprocessed images");
+	print("");
 	arg = getArgument();
 	arg = split(arg, "||");
 	
 	imageDirectory = arg[0];
-	zoiDirectory = arg[1];
-	
-	zoiArray = getFileList(zoiDirectory);
-	for (i = 0; i < zoiArray.length; i++) {
-		zoiArray[i] = replace(zoiArray[i], ".zip", "");
-	}
-	
+	print("Image folder: " + imageDirectory);
 	imgArray = getFileList(imageDirectory);
-	nbrImg = imgArray.length;
+	print(imgArray.length + " images found");
 		
-	toBeAnalyzed = newArray();
+	zoiDirectory = arg[1];
+	print("ZOI folder: " + zoiDirectory);
+	zoiArray = getFileList(zoiDirectory);
+	print(zoiArray.length + " ZOI found");
 	
+	/// Remove the .zip extension so that the image name and the name zoi match
+	for (i = 0; i < zoiArray.length; i++) {
+			zoiArray[i] = replace(zoiArray[i], ".zip", "");
+	}
+		
+	/// Creation of array of image to analyze
+	toBeAnalyzed = newArray();
 	if (zoiArray.length != 0) {
 		n = 0;
 		for (img = 0; img < imgArray.length; img++) {
@@ -38,9 +45,9 @@ macro "tracking_overcheck" {
 		toBeAnalyzed = imgArray;
 	}
 	nbrImgToAnalyzed = toBeAnalyzed.length;
-	toBeAnalyzed = String.join(toBeAnalyzed);
+	toBeAnalyzed = String.join(toBeAnalyzed, "||");
 	
-	print(nbrImgToAnalyzed + " out of " + nbrImg + " images analyzed");
+	print(nbrImgToAnalyzed + "image(s) out of " + imgArray.length + " image(s) need to be processed");
 	
 	return toBeAnalyzed;
 }
