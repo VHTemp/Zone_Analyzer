@@ -16,9 +16,9 @@ macro "find_unprocessed_images" {
 	print(imgArray.length + " images found");
 		
 	zoiDirectory = arg[1];
-	print("ZOI folder: " + zoiDirectory);
+	print("output folder: " + zoiDirectory);
 	zoiArray = getFileList(zoiDirectory);
-	print(zoiArray.length + " ZOI found");
+	print(zoiArray.length + " zip found");
 	
 	/// Remove the .zip extension so that the image name and the name zoi match
 	for (i = 0; i < zoiArray.length; i++) {
