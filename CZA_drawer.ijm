@@ -196,9 +196,9 @@ if (action == "Define new Zone of Interest") {
 				run("Merge Channels...", "c1=["+merge[0]+"] c2=["+merge[1]+"] c3=["+merge[2]+"] c4=["+merge[3]+"] c5=["+merge[4]+"] c6=["+merge[5]+"] c7=["+merge[6]+"] create");
 				setLocation_img();
 				run("Flatten");
-				selectImage("Composite-1");
 				close("\\Others");
 				rename(imgTitle);
+				setLocation_img();
 			}
 			action = runMacro(drawerDir + drawer +".ijm", ZoiDir);
 			run("Close All");
