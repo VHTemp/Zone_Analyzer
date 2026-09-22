@@ -90,7 +90,7 @@ if (segImgArray.length == 0) {
 	Dialog.addMessage("Choose the channel you want to segment: ");
 	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
 	Dialog.show();
-	defineUseChannel();
+	defineUseChannel("manualThresholdingSoi");
 	
 } else {
 	print("");
@@ -143,7 +143,7 @@ if (segImgArray.length == 0) {
 	Dialog.addMessage("Choose the channel you want to segment: ");
 	Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
 	Dialog.show();
-	defineUseChannel();
+	defineUseChannel(manualThresholdingSoi);
 }
 
 // Select/Define channel for SOI segmentation
