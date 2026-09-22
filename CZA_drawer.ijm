@@ -28,13 +28,12 @@ parentDir = File.getParent(inputDir);
 fileArray = getFileList(parentDir);
  // List of files in the parent directory
 settingDir = parentDir+"/CZA_setting/";
-ZoiDir = parentDir+"/ZOI/";
 
 runMacro(library + "czaSettingCreator.ijm", inputDir); // Check whether the parent directory contains already all folder required for CZA plugin.
 
 // Load general setting
 open(settingDir+"/genSetting.csv");
-
+print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 if (Table.columnExists("nameChannel")) {
 	nameChannel = Table.getColumn("nameChannel");
 	nameChannel = Array.deleteValue(nameChannel, "");
@@ -72,109 +71,113 @@ if (Table.columnExists("ftSbBgChannel")) {
 }
 
 if (action == "Define new Zone of Interest") {
-	drawerDir = getDirectory("macros") + "czaLibrary/CZA_drawer/";
-	drawerArray = getFileList(drawerDir);
-	properDrawerArray = drawerArrayToDrawerList(drawerArray);
-
-	// Select a drawer and if already exist, ask the user what he/she wants to do
-	Dialog.create("Choose a drawer & channels");
-	setLocation_Dialog();
-	Dialog.addMessage("Choose one of the drawer available");
-	Dialog.addChoice("Drawer: ", properDrawerArray);
-	Dialog.addMessage("");
-	Dialog.show();
+	while (true) {
+		//Rese tDirectory
+		ZoiSettingDir = settingDir+"ZOI/";
+		ZoiDir = parentDir+"/ZOI/";
+		drawerDir = getDirectory("macros") + "czaLibrary/CZA_drawer/";
+		drawerArray = getFileList(drawerDir);
+		properDrawerArray = drawerArrayToDrawerList(drawerArray);
 	
-	properDrawer = Dialog.getChoice();
-	drawer = replace(List.get(properDrawer), ".ijm", "");
-	
-
-	// Check whether this drawer was already used to segment these images
-	runMacro(library+"makeDirectoryIf.ijm", drawer+"||"+ZoiDir);
-	ZoiDir = ZoiDir+drawer+"/";
-	
-	runMacro(library+"makeDirectoryIf.ijm", drawer+"||"+ settingDir+"ZOI/");
-	ZoiSettingDir = settingDir+"ZOI/"+drawer+"/";
-	
-	//Select/Define channel for ROI segmentation
-	runMacro(library+"makeTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
-	runMacro(library+"openTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
-	selectWindow("usedChannels.csv");
-	sizeTable = Table.size();
-	
-	if (sizeTable == 0) {
-		nameChannelUseArray = newArray();
-		indexChannelUseArray = newArray();
-		nameChannelNotUseArray = newArray();
-		indexChannelNotUseArray = newArray();
-		
-		trueArray = newArray(nameChannel.length);
-		for (t = 0; t < nameChannel.length; t++) {
-			trueArray[t] = true;
-		}
-		Dialog.create("Segmentation");
+		// Select a drawer and if already exist, ask the user what he/she wants to do
+		Dialog.create("Choose a drawer & channels");
 		setLocation_Dialog();
-		Dialog.addMessage("Segmentation has not yet been started for this ROI segmenter ");
-		Dialog.addMessage("Choose channel to use to define the Zone Of Interest");
-		Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
+		Dialog.addMessage("Choose one of the drawer available");
+		Dialog.addChoice("Drawer: ", properDrawerArray);
+		Dialog.addMessage("");
 		Dialog.show();
 		
-		useCount=0;
-		notUseCount=0;
-		for (cb = 0; cb < nameChannel.length; cb++) {
-			if (Dialog.getCheckbox()) {
-				print(nameChannel[cb]+ " chosen for segmentation");
-				nameChannelUseArray[useCount] = nameChannel[cb];
-				indexChannelUseArray[useCount] = cb;
-				useCount++;
-			} else {
-				print(nameChannel[cb]+ " won't be used for segmentation");
-				nameChannelNotUseArray[notUseCount] = nameChannel[cb];
-				indexChannelNotUseArray[notUseCount] = cb;
-				notUseCount++;
+		properDrawer = Dialog.getChoice();
+		drawer = replace(List.get(properDrawer), ".ijm", "");
+		
+	
+		// Check whether this drawer was already used to segment these images
+		runMacro(library+"makeDirectoryIf.ijm", drawer+"||"+ZoiDir);
+		ZoiDir = ZoiDir+drawer+"/";
+		
+		runMacro(library+"makeDirectoryIf.ijm", drawer+"||"+ settingDir+"ZOI/");
+		ZoiSettingDir = ZoiSettingDir+drawer+"/";
+		
+		//Select/Define channel for ROI segmentation
+		runMacro(library+"makeTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
+		runMacro(library+"openTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
+		selectWindow("usedChannels.csv");
+		sizeTable = Table.size();
+		
+		if (sizeTable == 0) {
+			nameChannelUseArray = newArray();
+			indexChannelUseArray = newArray();
+			nameChannelNotUseArray = newArray();
+			indexChannelNotUseArray = newArray();
+			
+			trueArray = newArray(nameChannel.length);
+			for (t = 0; t < nameChannel.length; t++) {
+				trueArray[t] = true;
+			}
+			Dialog.create("Segmentation");
+			setLocation_Dialog();
+			Dialog.addMessage("Segmentation has not yet been started for this ROI segmenter ");
+			Dialog.addMessage("Choose channel to use to define the Zone Of Interest");
+			Dialog.addCheckboxGroup(nameChannel.length, 1, nameChannel, trueArray);
+			Dialog.show();
+			
+			useCount=0;
+			notUseCount=0;
+			for (cb = 0; cb < nameChannel.length; cb++) {
+				if (Dialog.getCheckbox()) {
+					print(nameChannel[cb]+ " chosen for segmentation");
+					nameChannelUseArray[useCount] = nameChannel[cb];
+					indexChannelUseArray[useCount] = cb;
+					useCount++;
+				} else {
+					print(nameChannel[cb]+ " won't be used for segmentation");
+					nameChannelNotUseArray[notUseCount] = nameChannel[cb];
+					indexChannelNotUseArray[notUseCount] = cb;
+					notUseCount++;
+				}
+			}
+			selectWindow("usedChannels.csv");
+			Table.setColumn("nameChannelUse", nameChannelUseArray);
+			Table.setColumn("indexChannelUse", indexChannelUseArray);
+			Table.setColumn("nameChannelNotUse", nameChannelNotUseArray);
+			Table.setColumn("indexChannelNotUse", indexChannelNotUseArray);
+			Table.update();
+			Table.save(ZoiSettingDir+"usedChannels.csv");
+		} else {
+			selectWindow("usedChannels.csv");
+			indexChannelUseArray = Table.getColumn("indexChannelUse");
+			indexChannelUseArray = Array.deleteValue(indexChannelUseArray, "");
+			indexChannelNotUseArray = Table.getColumn("indexChannelNotUse");
+			indexChannelNotUseArray = Array.deleteValue(indexChannelNotUseArray, "");
+		}
+		
+		// Get array for image that have to be segmented
+		toBeAnalyzed = runMacro(library+"find_unprocessed_images.ijm", inputDir+"||"+ZoiDir);
+		toBeAnalyzed = split(toBeAnalyzed, "||");
+		imgCountDown = toBeAnalyzed.length;
+		print("Number of image to segment: " + imgCountDown);
+		print("-------------------------------------------");
+	
+		// Start segmentation
+		if (imgCountDown > 0 && sizeTable != 0) {
+			Dialog.create("Segmentation");
+			setLocation_Dialog();
+			Dialog.addMessage(imgCountDown + " images left to segment (out of " + imgArray.length + ") with " + properDrawer);
+			Dialog.addCheckbox("Do you want to continue?", true);
+			Dialog.show();
+			if (Dialog.getCheckbox() != 1) {
+				runMacro(library+"closeAllWindows.ijm");
+				exit();
 			}
 		}
-		selectWindow("usedChannels.csv");
-		Table.setColumn("nameChannelUse", nameChannelUseArray);
-		Table.setColumn("indexChannelUse", indexChannelUseArray);
-		Table.setColumn("nameChannelNotUse", nameChannelNotUseArray);
-		Table.setColumn("indexChannelNotUse", indexChannelNotUseArray);
-		Table.update();
-		Table.save(ZoiSettingDir+"usedChannels.csv");
-	} else {
-		selectWindow("usedChannels.csv");
-		indexChannelUseArray = Table.getColumn("indexChannelUse");
-		indexChannelUseArray = Array.deleteValue(indexChannelUseArray, "");
-		indexChannelNotUseArray = Table.getColumn("indexChannelNotUse");
-		indexChannelNotUseArray = Array.deleteValue(indexChannelNotUseArray, "");
-	}
 	
-	// Get array for image that have to be segmented
-	toBeAnalyzed = runMacro(library+"find_unprocessed_images.ijm", inputDir+"||"+ZoiDir);
-	toBeAnalyzed = split(toBeAnalyzed, "||");
-	imgCountDown = toBeAnalyzed.length;
-	print("Number of image to segment: " + imgCountDown);
-	print("-------------------------------------------");
-	
-	// Start segmentation
-	if (imgCountDown > 0 && sizeTable != 0) {
-		Dialog.create("Segmentation");
-		setLocation_Dialog();
-		Dialog.addMessage(imgCountDown + " images left to segment (out of " + imgArray.length + ") with " + properDrawer);
-		Dialog.addCheckbox("Do you want to continue?", true);
-		Dialog.show();
-		if (Dialog.getCheckbox() != 1) {
+		if (imgCountDown == 0) {
 			runMacro(library+"closeAllWindows.ijm");
-			exit();
+			exit("All images were segmented with this drawer.\nTo redefine ZOI, delete ZOI in ZOI folder.");
 		}
-	}
-
-	if (imgCountDown == 0) {
-		runMacro(library+"closeAllWindows.ijm");
-		exit("All images were segmented with this drawer.\nTo redefine ZOI, delete ZOI in ZOI folder.");
-	}
-	
+		
 		for (img = 0; img < toBeAnalyzed.length; img++) {
-	
+		
 			imgTitle = toBeAnalyzed[img];
 			print(imgCountDown + " images left to segment (out of " + imgArray.length + ")");
 			open(inputDir+"/"+imgTitle);
@@ -205,18 +208,43 @@ if (action == "Define new Zone of Interest") {
 			if (action == "Stop Segmentation") exit("Macro stopped");
 			imgCountDown--;
 		}
-	waitForUser("Congrat ! All images were segmented !");
+			
+		Dialog.create("All images were segmented !");
+		Dialog.addMessage("Congrat ! All images were segmented !");
+		Dialog.addChoice("What do you want to do?", newArray("Continue with another segmentation", "Check and correct Zone of Interest previously defined", "Stop segmentation"));
+		Dialog.show();
+			
+		action = Dialog.getChoice();
+		if (action == "Check and correct Zone of Interest previously defined") {
+			break;
+		} else if (action == "Stop segmentation") {
+			runMacro(library+"closeAllWindows.ijm");
+			exit("Stop macro");
+		} else {
+			print("Continue with another segmentation");
+		}
+	}
 }
 
 if (action == "Check and correct Zone of Interest previously defined") {
+	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 	print("Start macro : checking and correct ZOI");
+	
+	//Reset
+	ZoiSettingDir = settingDir+"ZOI/";
+	ZoiDir = parentDir+"/ZOI/";
+	roiManager("reset");
 	
 	// See which segmentation were performed and ask to select one
 	zoiArray = getFileList(ZoiDir);	
 	if (zoiArray.length == 0) {
 		exit("No ZOI found in " + ZoiDir);
+		
 	} else if (zoiArray.length == 1) {
 		drawer = zoiArray[0];
+		drawer = removeFileSeparator(drawer);
+		print("Only single ZOI found: " + drawer);
+		
 	} else if (zoiArray.length > 1) {
 		properDrawerArray = drawerArrayToDrawerList(zoiArray);
 		
@@ -230,95 +258,119 @@ if (action == "Define new Zone of Interest") {
 		useSameChannel = Dialog.getChoice();
 		
 		drawer = List.get(properDrawer);
-		if (endsWith(drawer, "/")) drawer = replace(drawer, "/", ""); // Required because file path finish with / or \\
-		if (endsWith(drawer, "\\")) drawer = replace(drawer, "\\", "");
+		drawer = removeFileSeparator(drawer); // Required because file path finish with / or \\
+		print("User chose: " + drawer);
 	}
+	
+	// Add drawer name to directory
+	ZoiDir = ZoiDir + drawer + "/";
+	print("ZOI will be opened from and saved in ");
+	print(ZoiDir);
+	
+	ZoiSettingDir = ZoiSettingDir+drawer+"/";
+	print("ZOI setting are in  ");
+	print(ZoiSettingDir);
 	
 	// Check whether correction where already started
-	if(File.exists(settingDir+drawer+"_checkImg.csv")) {
-		Table.open(settingDir+drawer+"_checkImg.csv");
-		checkedImageArray = Table.getColumn(checkedImage);
-	}
+	/// This information is found in lastCheckedImgIndex.txt where the index of the last image checked is saved.
+	print("");
+	print("Check whether the user has started verifying/correcting the ZOI");
 	
-	if (checkedImageArray.length > 0) {
+	if(File.exists(ZoiSettingDir+"lastCheckedImgIndex.txt")) {
+		lastCheckedImgIndex = parseInt(File.openAsRawString(ZoiSettingDir+"lastCheckedImgIndex.txt"));
 		Dialog.create("Restart or continue");
 		setLocation_Dialog();
-		Dialog.addMessage("You already start to check those zones");
-		Dialog.addMessage("Imaged checked: " + checkedImageArray.length + " out of " + imgArray.length);
+		Dialog.addMessage("A previous session intended for verifying and correcting the ZOIs has been detected.");
+		Dialog.addMessage("Imaged checked: " + lastCheckedImgIndex+1 + " out of " + imgArray.length);
 		Dialog.addChoice("What do you want to do?", newArray("Continue", "Restart"));
 		Dialog.show();
 		
 		if(Dialog.getChoice() == "Restart") {
-			toBeAnalyzed = imgArray;
-		
+			lastCheckedImgIndex = 0;
+			print("Verification restart from beginning");
 		} else {
-			// Get image name that need to be checked
-			t=0;
-			for (img = 0; img < imgArray.length; img++) {
-				wasChecked = false; 
-				for (checked = 0; checked < checkedImageArray.length; checked++) {
-					if (checkedImageArray[checked] == imgArray[img]) {
-						wasChecked = true;
-						break;
-					}
-				}
-				if (!wasChecked) {
-					toBeAnalyzed[t] = imgArray[img];
-					t++
-				}
-			}
-		}
+			print("Last imaged checked was index " + lastCheckedImgIndex);
+			lastCheckedImgIndex = lastCheckedImgIndex+1;
+			print("Continue from Image index" + lastCheckedImgIndex);
+		}		
+	} else {
+		lastCheckedImgIndex = 0;
+		File.saveString(lastCheckedImgIndex, ZoiSettingDir+"lastCheckedImgIndex.txt");
 	}
 	
-	actionStr = "Continue/Open next image||Redraw manually||Combine||Substract||Delete||Open previous image||Stop Segmentation";
-	for (img = 0; img < toBeAnalyzed.length; img) {
-		action = "Continue/Open next image";
+	print("");
+	print("Start verification / correction");
+	
+	action = "Continue/Open next image";
+	while (action == "Continue/Open next image" || action == "Open previous image") {		
 		
-		if (File.exists(ZoiDir+imgArray[img]+".zip")) {
+		//Ask user what to do if last images reached
+		if (lastCheckedImgIndex==imgArray.length) {
+			Dialog.create("Last image");
+			Dialog.addMessage("You have checked the last image?");
+			Dialog.addChoice("What would you like to do?", newArray("Restart with the first image", "Open previous image", "Stop"));
+			Dialog.show();
 			
+			choice = Dialog.getChoice();
+			if (choice == "Restart with the first image") {
+				lastCheckedImgIndex = 0;
+			} else if (choice == "Open previous image") {
+				lastCheckedImgIndex--;
+			} else {
+				runMacro(library+"closeAllWindows.ijm");
+				exit("Exit Macro");
+			}
+		}
+			
+		imgTitle = imgArray[lastCheckedImgIndex];
+		
+		if (File.exists(ZoiDir+imgTitle+".zip")) {
 			print("");
 			print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-			print("Image "+ img + "/"+ imgArray.length);
+			print("Image "+ lastCheckedImgIndex + "/"+ imgArray.length);
 			
-			imgTitle = imgArray[img];
 			print("Open image " + imgTitle);
 			open(inputDir+"/"+imgTitle);
 			setLocation_img();
 			
 			print("Open Zone... ");
-			roiManager("open", ZoiDir+imgArray[img]+".zip");
-			roiManager("show all with labels");
+			roiManager("open", ZoiDir+imgTitle+".zip");
+			roiManager("Show None");
 			
-			action = runMacro(library+"zoiCorrection.ijm", actionStr);
+			action = runMacro(library+"zoiCorrection.ijm", "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation||"+imgTitle+"||"+ZoiDir);
+			File.saveString(lastCheckedImgIndex, ZoiSettingDir+"lastCheckedImgIndex.txt");
+			close("*");
+			roiManager("reset");
 			
+			// update index for the next image to open
 			if (action == "Open previous image") {
-				img--;
+				lastCheckedImgIndex--;
 			} else if (action == "Continue/Open next image") {
-				img++;
+				lastCheckedImgIndex++;
 			} else if (action == "Stop Segmentation") {
 				exit;
 			}
 		} else {
 			print("ZOI not found for this images");
 			if (action == "Open previous image") {
-				img--;
+				lastCheckedImgIndex--;
 			} else  {
-				img++;
-			} 
+				lastCheckedImgIndex++;
+			}
 		}
-		
-		checkedImageArray[checkedImageArray.length] = imgTitle;
-		selectWindow(drawer+"_checkImg.csv");
-		Table.setColumn("checkedImage", checkedImageArray);
-		Table.save(settingDir+drawer+"_checkImg.csv");
-		
-		close("*");
-		roiManager("reset");
 	}
 }
 
 
-// Function
+//// FUNCTION
+
+function removeFileSeparator(str) {
+	// Function to remove "/" or "\\"
+	if (endsWith(str, "/")) str = replace(str, "/", ""); // Required because file path finish with / or \\
+	if (endsWith(str, "\\")) str = replace(str, "\\", "");
+	return str;
+}
+
 function drawerArrayToDrawerList(inputArray) {
 	List.clear();
 	outputArray = newArray(inputArray.length);
@@ -365,9 +417,6 @@ function ROIkeep(array) {
 	roiManager("delete");
 }
 
-
-
-//// FUNCTION
 function getScreenSize() {
 	//get width and height of the screen
 	sizeScreenHeight = screenHeight;
@@ -382,7 +431,7 @@ function setLocation_ROIManager() {
 
 function setLocation_Log() {
 	print("");
-	setLocationAndSizeWindows("Log", 0, 0, 20, 90);
+	setLocationAndSizeWindows("Log", 0, 0, 25, 50);
 }
 
 function setLocation_img() {
