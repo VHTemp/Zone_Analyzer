@@ -230,7 +230,7 @@ setLocation_img();
 roiManager("select", 0);
 roiManager("rename", "section");
 
-actionStr = "Continue/Open next image||Redraw manually||Combine||Substract||Delete||Open previous image||Stop Segmentation";
+actionStr = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation";
 action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
 
 if (action=="Stop Segmentation") {
