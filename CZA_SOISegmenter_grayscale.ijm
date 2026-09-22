@@ -10,9 +10,9 @@ setOption("BlackBackground", true);
 var nameChannelUseArray, indexChannelUseArray, nameChannelNotUseArray, indexChannelNotUseArray;
 
 // Start the plugin 
-print("#################################################");
+print("############################################################################");
 print("#### Start define Signal Of Interest (SOI) from Gray Scale Image images ####");
-print("#################################################");
+print("############################################################################");
 setLocation_Log();
 setLocation_ROIManager();
 
@@ -21,8 +21,8 @@ Dialog.addDirectory("Indicate the folder containing the images","");
 Dialog.addCheckbox("Check the box if you want to open a specific image to set up threshold: ", false);
 Dialog.addMessage("If not checked, the first image present on the folder will be used to set up threshold");
 Dialog.addMessage("");
-Dialog.addCheckbox("Start with setup section: ", true);
-Dialog.addMessage("Set up section is to try different setting for segmentation without saving SOI");
+Dialog.addCheckbox("Start with the testing mode: ", true);
+Dialog.addMessage("The testing mode is to fine-tune segmentation setting on different images without saving SOI");
 Dialog.show();
 
 print("Get input file names");
@@ -45,7 +45,8 @@ runMacro(library + "czaSettingCreator.ijm", inputDir);
 
 // Load general setting
 open(settingDir+"/genSetting.csv");
-
+print("");
+print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 if (Table.columnExists("nameChannel")) {
 	nameChannel = Table.getColumn("nameChannel");
 	nameChannel = Array.deleteValue(nameChannel, "");
@@ -163,7 +164,11 @@ maxThresholdArray = createArray(nameChannelUseArray.length, 0);
 watersheldFillHoleArray = createArray(nameChannelUseArray.length, "None");
 keepGoingArray = createArray(nameChannelUseArray.length, true);
 
+
+setBatchMode(true);
 while(doSetupSection) {
+	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+	print("Total number of attempts: " + countTraining);
 	
 	if (countTraining==0 && useRefImg) {
 		imgName = File.openDialog("Select image to set up threshold: ");
@@ -172,7 +177,8 @@ while(doSetupSection) {
 		isUsed = true;
 		while (isUsed) {
 			isUsed = false;
-			imgName = Math.floor(random*imgArray.length);
+			imgIndex = Math.floor(random*imgArray.length);
+			imgName = imgArray[imgIndex];
 			for (i = 0; i < imgUseForTraining.length; i++) {
 				if (imgName == imgUseForTraining[i]) {
 					isUsed = true;
@@ -183,33 +189,49 @@ while(doSetupSection) {
 		imgUseForTraining[countTraining] = imgName;
 	}
 	
+	print("Open the image: " + imgName);
+	open(inputDir+imgName);
+	
 	if (nameChannel.length > 1) {
 		run("Split Channels");
 		for (channel = 0; channel < nameChannel.length; channel++) {
-			selectImage("C"+channel+"-"+imgName);
+			selectImage("C"+ channel+1 +"-"+imgName);
 			rename(nameChannel[channel]);
 		}
 	}	
 	
 	for (channel = 0; channel < nameChannelUseArray.length; channel++) {
+		markerName = nameChannelUseArray[channel];
+		print("Fine-tune setting for channel: " + markerName);
+		
 		if (keepGoingArray[channel]) {
+			isFirstRound = true;
 			while (true) {
-				selectImage(nameChannel[channel]);
-				setLocation_img();
-				run("Duplicate...","title="+nameChannel[channel]+"_test");
-				setLocation_img();
-				if (countTraining > 0) 	{
+				selectImage(markerName);
+				duplicateIf(markerName, markerName+"_test");
+				setLocation_multipleImg();
+				selectImage(markerName+"_test");
+				
+				if (countTraining > 0 || !isFirstRound) {
+					close("Mask");
+					selectImage(markerName+"_test");
+					run("Duplicate...");
 					makeMask(subtBackgroundArray[channel], blurSigmaArray[channel], minThresholdArray[channel], maxThresholdArray[channel],watersheldFillHoleArray[channel]);
-					selectImage(nameChannel[channel]+"_test");
+					selectImage(markerName+"_test");
 					setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+					setBatchMode("show");
 					selectImage("Mask");
 					setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+					setBatchMode("show");
+				} else {
+					selectImage(markerName+"_test");
+					setLocation_img();
+					setBatchMode("show");
 				}
-				selectImage(nameChannel[channel]+"_test");
 				
 				setLocation_Threshold();
 				setAutoThreshold("Default dark");
-				Dialog.createNonBlocking("Enter setting for " + nameChannelUseArray[channel]);
+				Dialog.createNonBlocking("Enter setting for " + markerName);
 				setLocation_Dialog();
 				Dialog.addMessage("Training: ");
 				Dialog.addMessage("The aim of the first step is to segment several images using different setting");
@@ -226,11 +248,11 @@ while(doSetupSection) {
 				Dialog.addMessage("");
 				Dialog.addMessage("In Threshold window: define min and max but do not click on apply");
 				Dialog.addMessage("");
-				Dialog.addChoice("For mask creation, do you want to fill hole and perform watersheld", newArray("None", "Watersheld", "Fill hole", "Watersheld and then fill hole", "Fill hole and then watersheld");
+				Dialog.addChoice("For mask creation, do you want to fill hole and perform watersheld", newArray("None", "Watersheld", "Fill hole", "Watersheld and then fill hole", "Fill hole and then watersheld"));
 				Dialog.addMessage("");
 				Dialog.addMessage("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 				Dialog.addMessage("");
-				Dialog.addChoice("What do you want to do?", newArray("Test setting", "Continue", "Continue without asking again for this channel");
+				Dialog.addChoice("What do you want to do?", newArray("Try segmentation", "Save and open the next image/channel", "Save, stop fine-tuning and open next", "Exit and Start true segmentation"));
 				Dialog.show();
 				
 				getThreshold(maxThresholdArray[channel], minThresholdArray[channel]);
@@ -238,24 +260,45 @@ while(doSetupSection) {
 				blurSigmaArray[channel] = Dialog.getNumber();
 				watersheldFillHoleArray[channel] = Dialog.getChoice();
 				choice = Dialog.getChoice();
-				if(choice=="Continue without asking again for this channel") {
+				
+				if(choice=="Save, stop fine-tuning and open next") {
 					keepGoingArray[channel]=false;
 					break;
-				} else if (choice=="Continue") {
+				} else if (choice=="Save and open the next image/channel") {
 					break;
+				} else if (choice=="Exit and Start true segmentation"){
+					print("Exit testing mode");
+					doSetupSection = false;
+				} else {
+					print("Test segmentation");
+					isFirstRound = false;
 				}
 			}
 		}
 	}
-	
-	doSetupSection = false;
-	for (keepGoing = 0; keepGoing < keepGoingArray.length; keepGoing++) {
-		if (keepGoingArray[keepGoing]==true) doSetupSection = true;
-	}
+	countTraining++;
 }
 
 
 //// FUNCTION
+
+function duplicateIf(imageName, duplicatedName) { 
+	// Duplicate the image only is not yet duplicated (with name duplicated name)
+	wdArray = getList("image.titles");
+	isDuplicated = false;
+	for (wd = 0; wd < wdArray.length; wd++) {
+		if (wdArray[wd] == duplicatedName) {
+			isDuplicated = true;
+			break;
+		}	
+	}
+	
+	if(!isDuplicated) {
+		selectImage(imageName);
+		run("Duplicate...","title="+duplicatedName);
+	}
+	setLocation_multipleImg();
+}
 
 function defineUseChannel(nameTable) {
 	// allow to define whether a channel is used for segmentation and create useChannel.csv
@@ -289,10 +332,10 @@ function makeMask(subtBackground, blurSigma, minThreshold, maxThreshold, watersh
 	
 	if(blurSigma>0) {
 		run("Gaussian Blur...", "sigma="+blurSigma);
-		
 	}
 	
 	setThreshold(minThreshold, maxThreshold);
+	setOption("BlackBackground", true);
 	run("Convert to Mask");
 
 	if (watersheldFillHole=="Watersheld"){
