@@ -1,84 +1,113 @@
 // Macro to setup threshold-base segmentation from gray scale image
 
 ///Macro needs the following variable
-/// - name of the image. This image should one chonnel, one slice
-/// - output is the directory to czaSetting/SOI or ZOI, 
-/// - mode is either setup or segmentation
+/// name of the image. This image should one chonnel, one slice. The title should be the name of the marker/channel
+/// output is the directory to czaSetting/SOI or ZOI, 
+/// mode is either setup or segmentation
 
-
-macro "setUp_manualThresholdSegmentation" {
-	library = getDirectory("macros") + "czaLibrary/function/"
-	var mode = "test";
+var mode, testMode, channelName, needConversion, minBrightness, maxBrightness, subtBackgroundSigma, subtBackgroundOptStr, subtBackgroundOptArray;
+var blurSigma, thresholdMethodArray, thresholdMethod, minThreshold, maxThreshold, darkBackground, watersheldFillHole, minSize, maxSize;
+var minCircularity, maxCircularity, edgesExclusion, holesInclusion;
 	
+macro "setUp_manualThresholdSegmentation" {
+
 	setLocation_Log();
 	print("####################################################");
 	print("############ Start Manual segmentation #############");
 	print("####################################################");
 	
-	/// Test script
+	// Initialisation
+	library = getDirectory("macros") + "czaLibrary/function/";
+	roiManager("reset");
+	close("thresholdSetting.csv");
+	thresholdMethodArray = getList("threshold.methods");
+	thresholdMethodArray[thresholdMethodArray.length] = "Manual";
 	testMode = true;
-	
+
+	/// Test script
 	if (testMode) {
+		print("## Test mode activated ##");
 		close("*");
-		open("/home/vincent/code/CustomZoneAnalyzer/imgTest/img/VH31-CB-14dpt-bottom.tif_HeartB2.tiff");
+		open("C:/Users/HislerV/Desktop/code/CustomZoneAnalyzer/imgTest/img/VH31-CB-14dpt-bottom.tif_HeartB2.tiff");
 		imgTitle = getTitle();
 		channelArray = newArray("marker1","marker2","marker3");
 		output = getDirectory("temp");
 		mode = "setup";
+		Table.create("thresholdSetting.csv");
+		Table.update();
+		setUpVariable();
 		
-		print("Test mode activated");
 		run("Split Channels");
+		setLocation_multipleImg();
 		
 		for (channel = 0; channel < channelArray.length; channel++) {
+			selectImage("C"+ channel+1 + "-" + imgTitle);
 			rename(channelArray[channel]);
-			setUp_manualThresholdSegmentation(channel);
+			setUp_manualThresholdSegmentation(channelArray[channel]);
 		}
 		
+	////////////////////////////////
+	/// Script used outside testMode 
 	} else {	
 		arg = getArgument();
 		arg=split(string, "||");
 		imgTitle = arg[1];
 		output = arg[3];
 		mode = arg[4];
-	}
 	
-	// Check whether a thresholdSetting.csv is present in output 
-	// Load variable is present, otherwise create it
-	runMacro(library+"makeTableIf.ijm", "thresholdSetting.csv||"+output);
-	runMacro(library+"openTableIf.ijm", "thresholdSetting.csv||"+output);
-	
-	// Start segmentation by the number of row found in thresholdSetting
-	/// Find appropriate setting if exists
-	if (Table.size>0) {
+		// Check whether a thresholdSetting.csv is present in output 
+		// Load variable is present, otherwise create it
+		runMacro(library+"makeTableIf.ijm", "thresholdSetting.csv||"+output);
+		runMacro(library+"openTableIf.ijm", "thresholdSetting.csv||"+output);
+		
+		// Start segmentation by the number of row found in thresholdSetting
+		/// Find appropriate setting if exists
 		isFound = false;
-		nameChannelArray = Table.getColumn(nameChannel);
-		for (channel = 0; channel < nameChannelArray; channel++) {
-			if (imgTitle == nameChannelArray[channel]) {
-				channelName = Table.get("channelName", channel);
-				needConversion = Table.get("needConversion", channel);
-				minBrightness = Table.get("minBrightness", channel);
-				maxBrightness = Table.get("maxBrightness", channel);
-				subtBackgroundSigma = Table.get("subtBackgroundSigma", channel);
-				subtBackgroundOptStr = Table.get("subtBackgroundOptStr", channel);
-				blurSigma = Table.get("blurSigma", channel);
-				minThreshold = Table.get("minThreshold", channel);
-				maxThreshold = Table.get("maxThreshold", channel);
-				darkBackground = Table.get("darkBackground", channel);
-				watersheldFillHole = Table.get("watersheldFillHole", channel);
-				minSize = Table.get("minSize", channel);
-				maxSize = Table.get("maxSize", channel);
-				minCircularity = Table.get("minCircularity", channel);
-				maxCircularity = Table.get("maxCircularity", channel);
-				edgesExclusion = Table.get("edgesExclusion", channel);
-				holesInclusion = Table.get("holesInclusion", channel);
-				break;
-				isFound = true;
+		if (Table.size>0) {
+			nameChannelArray = Table.getColumn(nameChannel);
+			for (channel = 0; channel < nameChannelArray.length; channel++) {
+				if (imgTitle == nameChannelArray[channel]) {
+					selectWindow("thresholdSetting.csv");
+					channelName = Table.get("channelName", channel);
+					needConversion = Table.get("needConversion", channel);
+					minBrightness = Table.get("minBrightness", channel);
+					maxBrightness = Table.get("maxBrightness", channel);
+					subtBackgroundSigma = Table.get("subtBackgroundSigma", channel);
+					subtBackgroundOptStr = Table.get("subtBackgroundOptStr", channel);
+					
+					subtBackgroundOptArray = newArray(false,false,false,false);
+					if (subtBackgroundOptStr.contains("light")) subtBackgroundOptArray[0] = true;
+					if (subtBackgroundOptStr.contains("create")) subtBackgroundOptArray[1] = true;
+					if (subtBackgroundOptStr.contains("sliding")) subtBackgroundOptArray[2] = true;
+					if (subtBackgroundOptStr.contains("disable")) subtBackgroundOptArray[3] = true;
+	
+					blurSigma = Table.get("blurSigma", channel);
+					minThreshold = Table.get("minThreshold", channel);
+					maxThreshold = Table.get("maxThreshold", channel);
+					thresholdMethod = Table.get("thresholdMethod", channel);
+					darkBackground = Table.get("darkBackground", channel);
+					watersheldFillHole = Table.get("watersheldFillHole", channel);
+					minSize = Table.get("minSize", channel);
+					maxSize = Table.get("maxSize", channel);
+					minCircularity = Table.get("minCircularity", channel);
+					maxCircularity = Table.get("maxCircularity", channel);
+					edgesExclusion = Table.get("edgesExclusion", channel);
+					holesInclusion = Table.get("holesInclusion", channel);
+					isFound = true;
+					break;
+				}
 			}
 		}
+		
+		/// If not exit, setup required variable
+		if(!isFound) setUpVariable();
 	}
-	
-	if(!isFound) {
+		
+	///////FUNCTION	
+	function setUpVariable() {
 		// Setup variable
+		if(testMode) print("Initiale variables");
+		
 		channelName = imgTitle;
 		if (bitDepth() == 24 ) {
 			Dialog.create("RGB image");
@@ -95,23 +124,23 @@ macro "setUp_manualThresholdSegmentation" {
 		if(bitDepth() == 8 ) {
 			maxBrightness = 255;
 			maxThreshold = 255;
-			msg = "between 0 and 255";
+			msg = "(between 0 and 255)";
 		} else if(bitDepth() == 16 ) {
 			maxBrightness = 68535;
 			maxThreshold = 68535;
-			msg = "between 0 and 68'535";
+			msg = "(between 0 and 68'535)";
 		} else if(bitDepth() == 32 ) {
 			maxBrightness = 2147483647;
 			maxThreshold = 2147483647;
-			msg = "between 0 and 2'147'483'647";
+			msg = "(between 0 and 2'147'483'647)";
 		}
 		
 		minBrightness = 0;
 		minThreshold = 0;
-		darkBackground = true; // à changer en fonction font de l'image
+		darkBackground = false;
 		blurSigma = 0;
 		subtBackgroundSigma = 0;
-		subtBackgroundOptArray = newArray(false,false,false, false);
+		subtBackgroundOptArray = newArray(false,false,false,false);
 		subtBackgroundOptStr = "";
 		watersheldFillHole = "None";
 		minSize = 0;
@@ -120,50 +149,29 @@ macro "setUp_manualThresholdSegmentation" {
 		maxCircularity = 1.00;
 		edgesExclusion = false;
 		holesInclusion = false;
-	}
-
-	setUpThresholdingSetting = true;
+	}	
 
 	function setUp_manualThresholdSegmentation(channelName) {
 		// Main macro 
-		close("thresholdSetting.csv");
+		
+		// Initialisation
+		close("Mask");
+		close("*_BrightnessStep");
+		close("*_BRBStep");
+		close("*_ThresholdStep");
+		close("*_AnalyseParticleStep");
+		roiManager("reset");
+		resetMinAndMax;
+		resetThreshold;
+		
 		selectImage(channelName);
-		duplicateIf(channelName, channelName+"_Initial");
-		
-		
-		// Setup variable
-		if (bitDepth() == 24 ) {
-			Dialog.create("RGB image");
-			setLocation_Dialog();
-			Dialog.addMessage("The image is in RGB format");
-			Dialog.addMessage("The image will be converted to 8 bits");
-			Dialog.show();
-			run("8-bit");
-			needConversion = true;
-		} else {
-			needConversion = false;
-		}
-
-		if(bitDepth() == 8 ) {
-			maxBrightness = 255;
-			maxThreshold = 255;
-			msg = "between 0 and 255";
-		} else if(bitDepth() == 16 ) {
-			maxBrightness = 68535;
-			maxThreshold = 68535;
-			msg = "between 0 and 68'535";
-		} else if(bitDepth() == 32 ) {
-			maxBrightness = 2147483647;
-			maxThreshold = 2147483647;
-			msg = "between 0 and 2'147'483'647";
-		}
-		
-		
-		step = "brightness";
-		
+		duplicateIf(channelName, channelName+"_Initial");		
+		setUpThresholdingSetting = true;
+		step = "brightness";		
 		
 		while (setUpThresholdingSetting) {
-			// Enhance contrast
+			
+			//STEP1: Enhance contrast / Brightness
 			/////////////////////
 			if (step == "brightness") {
 				print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
@@ -173,6 +181,7 @@ macro "setUp_manualThresholdSegmentation" {
 				selectImage(channelName+"_Initial");
 				run("Duplicate...", "title="+channelName+"_BrightnessStep");
 				setLocation_multipleImg();
+				selectImage(channelName+"_BrightnessStep");
 			
 				setLocation_BC();
 			
@@ -186,7 +195,9 @@ macro "setUp_manualThresholdSegmentation" {
 				getMinAndMax(minBrightness, maxBrightness);
 				print("Minimal Brightness: " + minBrightness);
 				print("Maximal Brightness: " + maxBrightness);
+				resetMinAndMax;
 				
+				selectImage(channelName+"_BrightnessStep");
 				setMinAndMax(minBrightness, maxBrightness);
 				run("Apply LUT");
 				step = "brb";
@@ -199,7 +210,7 @@ macro "setUp_manualThresholdSegmentation" {
 		
 			/////////////////////
 			
-			// Blur or Remove background from the image
+			//STEP2: Blur or Remove background from the image
 			/////////////////////
 			if (step == "brb") {
 				print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
@@ -207,8 +218,8 @@ macro "setUp_manualThresholdSegmentation" {
 				close(channelName+"_BRBStep");
 				selectImage(channelName+"_BrightnessStep");
 				run("Duplicate...", "title="+channelName+"_BRBStep");
-				selectImage(channelName+"_BrightnessStep");
 				setLocation_multipleImg();
+				selectImage(channelName+"_BRBStep");
 			
 				Dialog.createNonBlocking("BRB step");
 				setLocation_Dialog();
@@ -228,14 +239,14 @@ macro "setUp_manualThresholdSegmentation" {
 				Dialog.show();
 			
 				subtBackgroundSigma = Dialog.getNumber();				
-				for (cb = 0; cb < 3; cb++) {
-					subtBackgroundOptStr = "";
+				subtBackgroundOptStr = "";
+				for (cb = 0; cb < 4; cb++) {
 					if (Dialog.getCheckbox()) {
 						subtBackgroundOptArray[cb] = true;
-						if (cb == 0) subtBackgroundOptStr = " light";
-						if (cb == 1) subtBackgroundOptStr = " create";
-						if (cb == 2) subtBackgroundOptStr = " sliding";
-						if (cb == 3) subtBackgroundOptStr = " disable";
+						if (cb == 0) subtBackgroundOptStr = subtBackgroundOptStr + " light";
+						if (cb == 1) subtBackgroundOptStr = subtBackgroundOptStr + " create";
+						if (cb == 2) subtBackgroundOptStr = subtBackgroundOptStr + " sliding";
+						if (cb == 3) subtBackgroundOptStr = subtBackgroundOptStr + " disable";
 					}
 				}
 				blurSigma = Dialog.getNumber();
@@ -249,9 +260,12 @@ macro "setUp_manualThresholdSegmentation" {
 				if (choice == "Go to next step: set up thresholding") {
 					print("Go to the next step");
 					step = "threshold";
+					
+					//Process images
 					close(channelName+"_BRBStep");
 					selectImage(channelName+"_BrightnessStep");
 					run("Duplicate...", "title="+channelName+"_BRBStep");
+					selectImage(channelName+"_BRBStep");
 					if (subtBackgroundSigma>0) run("Subtract Background...", "rolling="+subtBackgroundSigma+subtBackgroundOptStr);
 					if (blurSigma>0) run("Gaussian Blur...", "sigma="+blurSigma);
 				
@@ -271,7 +285,7 @@ macro "setUp_manualThresholdSegmentation" {
 			
 			/////////////////////
 				
-			// Define Thresholding
+			//STEP3: Define Thresholding
 			/////////////////////
 			if(step == "threshold") {
 				print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
@@ -279,18 +293,24 @@ macro "setUp_manualThresholdSegmentation" {
 				
 				close(channelName+"_ThresholdStep");
 				close("Mask");
-				setLocation_ROIManager();
-			
 				selectImage(channelName+"_BRBStep");
 				run("Duplicate...", "title="+channelName+"_ThresholdStep");
 				setLocation_multipleImg();
-				selectImage(channelName+"_BRBStep");
+				selectImage(channelName+"_ThresholdStep");
+				
+				//To detect automatically whether the background is dark or light
+				darkBackground = runMacro(library+"isDarkBackground.ijm");
+				if(testMode) print("Is dark Background? " + darkBackground);
+				
+				setLocation_ROIManager();
 				setLocation_Threshold();
 		
 				Dialog.createNonBlocking("Threshold step");
 				setLocation_Dialog();
 				Dialog.addMessage("Threshold: open it in Image>Adjust>Threshold...");
-				Dialog.addMessage("In Threshold window: define min and max");
+				Dialog.addChoice("Choose a threshold method: ", thresholdMethodArray, "Manual");
+				Dialog.addMessage("If you are using “Manual” mode, fine-tune the threshold setting in the “Threshold” window.");
+				Dialog.addMessage("");
 				Dialog.addCheckbox("Dark background", darkBackground);
 				Dialog.addMessage("Note: do not click on Apply");
 				Dialog.addMessage("");
@@ -300,6 +320,7 @@ macro "setUp_manualThresholdSegmentation" {
 				Dialog.show();
 				
 				getThreshold(minThreshold, maxThreshold);
+				thresholdMethod = Dialog.getChoice();
 				darkBackground = Dialog.getCheckbox();
 				watersheldFillHole = Dialog.getChoice();
 				print("Minimal Threshold: " + minThreshold);
@@ -314,7 +335,6 @@ macro "setUp_manualThresholdSegmentation" {
 					selectImage(channelName+"_ThresholdStep");
 					run("Duplicate...", "title=Mask");
 					
-					setLocation_Threshold();
 					if (darkBackground) {
 						setAutoThreshold("Default dark");
 					} else {
@@ -360,6 +380,7 @@ macro "setUp_manualThresholdSegmentation" {
 						step = "analyseParticle";
 					} else if (choice ==  "Go to previous step: set up Blur and Remove Background") {
 						print("Go to the previous step");
+						close("Mask");
 						step = "brb";
 					} else {
 						print("Reset image");
@@ -379,7 +400,7 @@ macro "setUp_manualThresholdSegmentation" {
 			
 			/////////////////////
 			
-			// Define parameter for analyse particle
+			// STEP4: Define parameter for analyse particle
 			/////////////////////
 			if (step == "analyseParticle") {
 				print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
@@ -398,6 +419,9 @@ macro "setUp_manualThresholdSegmentation" {
 				
 				Dialog.createNonBlocking("Analyse particle step");
 				setLocation_Dialog();
+				Dialog.addMessage("The front-most windows is the image from the step 'Blur and/or remove blackground'");
+				Dialog.addMessage("You can use it to measure the size of the particles you are interested in");
+				Dialog.addMessage("");
 				Dialog.addString("Minimal Size (µm^2): ", minSize);
 				Dialog.addString("Maximal Size (µm^2): ", maxSize);
 				Dialog.addString("Minimal Circulariy: ", minCircularity);
@@ -442,7 +466,8 @@ macro "setUp_manualThresholdSegmentation" {
 				
 				Dialog.createNonBlocking("Check Analyse particle step");
 				setLocation_Dialog();
-				Dialog.addMessage("Check the ROI on the image " + channelName+"_BrightnessStep");
+				Dialog.addMessage("The front-most windows is the image from the step 'Adjust brightness'");
+				Dialog.addMessage("Check whether the particles of interest are correctly segmented");
 				Dialog.addMessage("");
 				Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open next Image/channel", "Go to previous step: set up Thresholding", "Reset"), 3, 1, "Open next Image/channel");
 				Dialog.show();
@@ -454,7 +479,7 @@ macro "setUp_manualThresholdSegmentation" {
 					setUpThresholdingSetting = false;
 				} else if (choice ==  "Go to previous step: set up Thresholding") {
 					print("Go to the previous step");
-					step = "brightness";
+					step = "threshold";
 				} else {
 					print("Reset image");
 				}
@@ -467,7 +492,6 @@ macro "setUp_manualThresholdSegmentation" {
 		}
 		
 		/////////////////////
-			
 		
 		// Save data in table
 		/////////////////////
@@ -481,6 +505,7 @@ macro "setUp_manualThresholdSegmentation" {
 		Table.set("subtBackgroundSigma", n, subtBackgroundSigma);
 		Table.set("subtBackgroundOptStr", n, subtBackgroundOptStr);
 		Table.set("blurSigma", n, blurSigma);
+		Table.set("thresholdMethod", n, thresholdMethod);
 		Table.set("minThreshold", n, minThreshold);
 		Table.set("maxThreshold", n, maxThreshold);
 		Table.set("darkBackground", n, darkBackground);
