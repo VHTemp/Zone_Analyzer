@@ -178,20 +178,15 @@ macro "setUp_manualThresholdSegmentation" {
 
 		if(bitDepth() == 8 ) {
 			maxBrightness = 255;
-			maxThreshold = 255;
-			msg = "(between 0 and 255)";
 		} else if(bitDepth() == 16 ) {
 			maxBrightness = 68535;
-			maxThreshold = 68535;
-			msg = "(between 0 and 68'535)";
 		} else if(bitDepth() == 32 ) {
 			maxBrightness = 2147483647;
-			maxThreshold = 2147483647;
-			msg = "(between 0 and 2'147'483'647)";
 		}
 		
 		minBrightness = 0;
 		minThreshold = 0;
+		maxThreshold = 0;
 		darkBackground = false;
 		blurSigma = 0;
 		subtBackgroundSigma = 0;
@@ -352,7 +347,7 @@ macro "setUp_manualThresholdSegmentation" {
 				
 				//To detect automatically whether the background is dark or light
 				darkBackground = runMacro(library+"isDarkBackground.ijm");
-				if(testMode) print("Is dark Background? " + darkBackground);
+				setUpThreshold(); // This function is just bellow in the step 3 block
 				
 				setLocation_ROIManager();
 				setLocation_Threshold();
@@ -395,20 +390,28 @@ macro "setUp_manualThresholdSegmentation" {
 					run("Duplicate...", "title=Mask");
 					
 					// set autoThresholding option
-					if (thresholdMethod != "Manual") {
-						if (darkBackground) {
-							setAutoThreshold(thresholdMethod+" dark");
+					
+					//// Function setUpThreshold ////
+					function setUpThreshold() { 
+						// function description
+						if (thresholdMethod != "Manual") {
+							if (darkBackground) {
+								setAutoThreshold(thresholdMethod+" dark");
+							} else {
+								setAutoThreshold(thresholdMethod);
+							}
 						} else {
-							setAutoThreshold(thresholdMethod);
+							if (darkBackground) {
+								setAutoThreshold("dark");
+							} else {
+								setAutoThreshold();
+							}
+							setThreshold(minThreshold, maxThreshold);
 						}
-					} else {
-						if (darkBackground) {
-							setAutoThreshold("dark");
-						} else {
-							setAutoThreshold();
-						}
-						setThreshold(minThreshold, maxThreshold);
 					}
+					/////////////////////////////////
+					
+					setUpThreshold();
 					run("Convert to Mask");
 					
 					// Performing watersheld Fill hole according user input
@@ -567,8 +570,9 @@ macro "setUp_manualThresholdSegmentation" {
 		/////////////////////
 				
 		selectWindow("thresholdSetting.csv");
-		for (n = 0; n < Table.size(); n++) {
-			channelName = Table.get("channel", n);
+		size = Table.size();
+		for (n = 0; n < size; n++) {
+			channelName = Table.getString("channel", n);
 			if (imgTitle == channelName) {
 				print("Reset setting for " + imgTitle);
 				break;
