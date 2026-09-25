@@ -239,22 +239,24 @@ function performSegmentation(img, imgTitle, mode) {
 	if (initChannels>1) run("Split Channels");
 	
 	for (c = 0; c < nameChannelArray.length; c++) {
+		isUsed = false;
 		for (usedC = 0; usedC < nameChannelUseArray.length; usedC++) {
-			isUsed = false;
 			if (nameChannelArray[c] == nameChannelUseArray[usedC]) {
 				isUsed = true;
+				break;
 			}
 		}
 		
 		if (isUsed) {
+			print(nameChannelArray[c] + " was selected for segmentation");
 			selectImage("C"+ c+1 +"-"+imgTitle);
 			rename(nameChannelArray[c]);
+			runMacro(library+"setUp_manualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||"+mode);
+			print(nameChannelArray[c] + " processed");
 		} else {
+			print(nameChannelArray[c] + " was NOT selected for segmentation");
 			close("C"+ c+1 +"-"+imgTitle);
 		}
-		
-		runMacro(library+"setUp_manualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||" + mode);
-		print(nameChannelArray[c] + "processed");
 	}
 }
 
