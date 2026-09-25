@@ -171,16 +171,16 @@ if (doSetupSession) {
 	while (doSetupSession) {
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("");
-		print("Open image" img+1);
+		print("Open image n°" + img+1);
 		if (img == 0 && useRefImg) {
 			print("Open a specific reference image");
-			open(File.openDialog("Select image : "));
+			open(File.openDialog("Select image: "));
 			refImgTitle = getTitle();
 			imgTitle = getTitle();
 			img--; // In case ref image used, substract one to index img to start again from the same image of the folder containing image
 		} else {
 			randomImg = floor(random() * imgArray.length);
-			open(inputDir+File.separator+imgTitle);
+			open(inputDir+File.separator+imgArray[randomImg]);
 			imgTitle = getTitle();
 			if (img == 0) {
 				print("Open a random image as reference image");
@@ -217,7 +217,7 @@ if(!doSetupSession) {
 	for (img = 0; img < imgArray.length; img++) {
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("");
-		print("Open image" img+1);
+		print("Open image n°" + img+1);
 		open(open(inputDir+File.separator+imgArray[img]);
 		imgTitle = getTitle();
 		
