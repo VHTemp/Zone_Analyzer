@@ -169,6 +169,7 @@ if (doSetupSession) {
 	imgUseForTraining = newArray();
 	
 	while (doSetupSession) {
+		close("*");
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("");
 		print("Open image n°" + img+1);
@@ -215,6 +216,7 @@ if(!doSetupSession) {
 	print("Start segmentation");
 	
 	for (img = 0; img < imgArray.length; img++) {
+		close("*");
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("");
 		print("Open image n°" + img+1);
@@ -253,6 +255,7 @@ function performSegmentation(img, imgTitle, mode) {
 			rename(nameChannelArray[c]);
 			runMacro(library+"setUp_manualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||"+mode);
 			print(nameChannelArray[c] + " processed");
+			close(nameChannelArray[c]);
 		} else {
 			print(nameChannelArray[c] + " was NOT selected for segmentation");
 			close("C"+ c+1 +"-"+imgTitle);
