@@ -136,7 +136,8 @@ macro "setUp_manualThresholdSegmentation" {
 		
 		/// If not exit, setup required variable
 		if(!alreadySet) {
-			print("Threshold setting for " + imgTitle + " found");
+			if (mode == "segmentation") exit("Error in manual segmentation macro: setting for" + imgTitle + "NOT found.\nYou need to first set up the threshold setting before performing segmentation");
+			print("Threshold setting for " + imgTitle + " NOT found");
 			print("Initiate Threshold Setting for " + imgTitle);
 			selectImage(imgTitle);
 			setUpVariable();
@@ -187,6 +188,7 @@ macro "setUp_manualThresholdSegmentation" {
 		minBrightness = 0;
 		minThreshold = 0;
 		maxThreshold = 0;
+		thresholdMethod = "Manual";
 		darkBackground = false;
 		blurSigma = 0;
 		subtBackgroundSigma = 0;
@@ -215,7 +217,7 @@ macro "setUp_manualThresholdSegmentation" {
 		resetThreshold;
 		
 		selectImage(imgTitle);
-		duplicateIf(imgTitle, imgTitle+"_Initial");		
+		if (mode == "setup") duplicateIf(imgTitle, imgTitle+"_Initial");		
 		setUpThresholdingSetting = true;
 		step = "brightness";		
 		
@@ -224,30 +226,36 @@ macro "setUp_manualThresholdSegmentation" {
 			//STEP1: Enhance contrast / Brightness
 			/////////////////////
 			if (step == "brightness") {
-				print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-				print("Step: Adjust brightness");
+				if (mode == "setup") {
+					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+					print("Step: Adjust brightness");
+					
+					close(imgTitle+"_BrightnessStep");
+					selectImage(imgTitle+"_Initial");
+					run("Duplicate...", "title="+imgTitle+"_BrightnessStep");
+					setLocation_multipleImg();
+					selectImage(imgTitle+"_BrightnessStep");
+					setMinAndMax(minBrightness, maxBrightness);
+					setLocation_BC();
+					
+					Dialog.createNonBlocking("Brightness step");
+					setLocation_Dialog();
+					Dialog.addMessage("Brightness: open it in Image>Adjust>Brightness/Contrast...");
+					Dialog.addMessage("In B&C windows: choose the min and max.");
+					Dialog.addMessage("Note: do not click on Apply");
+					Dialog.show();
+					
+					getMinAndMax(minBrightness, maxBrightness);
+					print("Minimal Brightness: " + minBrightness);
+					print("Maximal Brightness: " + maxBrightness);
+					resetMinAndMax;
+					
+					selectImage(imgTitle+"_BrightnessStep");
 				
-				close(imgTitle+"_BrightnessStep");
-				selectImage(imgTitle+"_Initial");
-				run("Duplicate...", "title="+imgTitle+"_BrightnessStep");
-				setLocation_multipleImg();
-				selectImage(imgTitle+"_BrightnessStep");
-				setMinAndMax(minBrightness, maxBrightness);
-				setLocation_BC();
+				} else if (mode == "segmentation") {
+					selectImage(imgTitle);
+				}
 				
-				Dialog.createNonBlocking("Brightness step");
-				setLocation_Dialog();
-				Dialog.addMessage("Brightness: open it in Image>Adjust>Brightness/Contrast...");
-				Dialog.addMessage("In B&C windows: choose the min and max.");
-				Dialog.addMessage("Note: do not click on Apply");
-				Dialog.show();
-				
-				getMinAndMax(minBrightness, maxBrightness);
-				print("Minimal Brightness: " + minBrightness);
-				print("Maximal Brightness: " + maxBrightness);
-				resetMinAndMax;
-				
-				selectImage(imgTitle+"_BrightnessStep");
 				setMinAndMax(minBrightness, maxBrightness);
 				run("Apply LUT");
 				step = "brb";
@@ -263,46 +271,52 @@ macro "setUp_manualThresholdSegmentation" {
 			//STEP2: Blur or Remove background from the image
 			/////////////////////
 			if (step == "brb") {
-				print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-				print("Step: Add Blur / Remove Background");
-				close(imgTitle+"_BRBStep");
-				selectImage(imgTitle+"_BrightnessStep");
-				run("Duplicate...", "title="+imgTitle+"_BRBStep");
-				setLocation_multipleImg();
-				selectImage(imgTitle+"_BRBStep");
-			
-				Dialog.createNonBlocking("BRB step");
-				setLocation_Dialog();
-				Dialog.addMessage("Blur and/or remove blackground");
-				Dialog.addMessage("Try to blur or substract the background and note option you used");
-				Dialog.addMessage("----------------------------------------------------------------");
-				Dialog.addMessage("Subtract background: open it in Process>Subtract background");
-				Dialog.addNumber("Subtract background: ", subtBackgroundSigma);
-				Dialog.addCheckboxGroup(2, 2, newArray("Light background", "Create background", "Sliding paraboloid", "Disable smoothing"), subtBackgroundOptArray);
-				Dialog.addMessage("----------------------------------------------------------------");
-				Dialog.addMessage("Gaussian blur: open it in Process>Filters>Gaussian");
-				Dialog.addNumber("Rolling ball radius (pixel): ", blurSigma);
-				Dialog.addMessage("----------------------------------------------------------------");
-				Dialog.addMessage("Note: substract background performed before blurring");
-				Dialog.addMessage("");
-				Dialog.addRadioButtonGroup("What do you want to do?", newArray("Go to next step: set up thresholding", "Go to previous step: set up brightness", "Reset"), 3, 1, "Go to next step: set up thresholding");
-				Dialog.show();
+				if (mode == "setup") {
+					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+					print("Step: Add Blur / Remove Background");
+					close(imgTitle+"_BRBStep");
+					selectImage(imgTitle+"_BrightnessStep");
+					run("Duplicate...", "title="+imgTitle+"_BRBStep");
+					setLocation_multipleImg();
+					selectImage(imgTitle+"_BRBStep");
 				
-				print("Substract background: ");
-				subtBackgroundSigma = Dialog.getNumber();
-				print("Sigma: " + subtBackgroundSigma);
-				subtBackgroundOptStr = "";
-				if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " light";
-				if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " create";
-				if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " sliding";
-				if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " disable";
-				print("Option: " + subtBackgroundOptStr);
+					Dialog.createNonBlocking("BRB step");
+					setLocation_Dialog();
+					Dialog.addMessage("Blur and/or remove blackground");
+					Dialog.addMessage("Try to blur or substract the background and note option you used");
+					Dialog.addMessage("----------------------------------------------------------------");
+					Dialog.addMessage("Subtract background: open it in Process>Subtract background");
+					Dialog.addNumber("Subtract background: ", subtBackgroundSigma);
+					Dialog.addCheckboxGroup(2, 2, newArray("Light background", "Create background", "Sliding paraboloid", "Disable smoothing"), subtBackgroundOptArray);
+					Dialog.addMessage("----------------------------------------------------------------");
+					Dialog.addMessage("Gaussian blur: open it in Process>Filters>Gaussian");
+					Dialog.addNumber("Rolling ball radius (pixel): ", blurSigma);
+					Dialog.addMessage("----------------------------------------------------------------");
+					Dialog.addMessage("Note: substract background performed before blurring");
+					Dialog.addMessage("");
+					Dialog.addRadioButtonGroup("What do you want to do?", newArray("Go to next step: set up thresholding", "Go to previous step: set up brightness", "Reset"), 3, 1, "Go to next step: set up thresholding");
+					Dialog.show();
+					
+					print("Substract background: ");
+					subtBackgroundSigma = Dialog.getNumber();
+					print("Sigma: " + subtBackgroundSigma);
+					subtBackgroundOptStr = "";
+					if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " light";
+					if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " create";
+					if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " sliding";
+					if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " disable";
+					print("Option: " + subtBackgroundOptStr);
+					
+					print("Add blur: ");
+					blurSigma = Dialog.getNumber();
+					print("Gaussian blur - sigma: " + blurSigma);
+					
+					choice = Dialog.getRadioButton();
+					
+				} else if (mode == "segmentation") {
+					choice = "Go to next step: set up thresholding";
+				}
 				
-				print("Add blur: ");
-				blurSigma = Dialog.getNumber();
-				print("Gaussian blur - sigma: " + blurSigma);
-				
-				choice = Dialog.getRadioButton();
 				if (choice == "Go to next step: set up thresholding") {
 					print("Go to the next step");
 					step = "threshold";
@@ -334,52 +348,10 @@ macro "setUp_manualThresholdSegmentation" {
 			//STEP3: Define Thresholding
 			/////////////////////
 			if(step == "threshold") {
-				print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-				print("Step: Adjust Threshold");
-				
-				close(imgTitle+"_ThresholdStep");
-				close("Mask");
-				selectImage(imgTitle+"_BRBStep");
-				run("Duplicate...", "title="+imgTitle+"_ThresholdStep");
-				setLocation_multipleImg();
-				selectImage(imgTitle+"_ThresholdStep");
-				setThreshold(minThreshold, maxThreshold);
-				
-				//To detect automatically whether the background is dark or light
-				darkBackground = runMacro(library+"isDarkBackground.ijm");
-				setUpThreshold(); // This function is just bellow in the step 3 block
-				
-				setLocation_ROIManager();
-				setLocation_Threshold();
-		
-				Dialog.createNonBlocking("Threshold step");
-				setLocation_Dialog();
-				Dialog.addMessage("Threshold: open it in Image>Adjust>Threshold...");
-				Dialog.addChoice("Choose a threshold method: ", thresholdMethodArray, thresholdMethod);
-				Dialog.addMessage("If you are using 'Manual' mode, fine-tune the threshold setting in the 'Threshold' window.");
-				Dialog.addMessage("");
-				Dialog.addCheckbox("Dark background", darkBackground);
-				Dialog.addMessage("Note: do not click on Apply");
-				Dialog.addMessage("");
-				Dialog.addChoice("For mask creation, do you want to fill hole and perform watersheld", newArray("None", "Watersheld", "Fill hole", "Watersheld and then fill hole", "Fill hole and then watersheld"), watersheldFillHole);
-				Dialog.addMessage("");
-				Dialog.addRadioButtonGroup("What do you want to do?", newArray("Try segmentation", "Go to previous step: set up Blur and Remove Background"), 2, 1, "Try segmentation");
-				Dialog.show();
-				
-				getThreshold(minThreshold, maxThreshold);
-				thresholdMethod = Dialog.getChoice();
-				darkBackground = Dialog.getCheckbox();
-				watersheldFillHole = Dialog.getChoice();
-				
-				print("Threshold Method: " + thresholdMethod);
-				print("Minimal Threshold: " + minThreshold);
-				print("Maximal Threshold: " + maxThreshold);
-				print("Dark background: " + darkBackground);				
-				choice = Dialog.getRadioButton();
-				resetThreshold;
-				
-				if (choice=="Try segmentation") {
-					print("Try segmentation");
+				waitForUser(thresholdMethod);
+				if (mode == "setup") {
+					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+					print("Step: Adjust Threshold");
 					
 					close(imgTitle+"_ThresholdStep");
 					close("Mask");
@@ -387,36 +359,132 @@ macro "setUp_manualThresholdSegmentation" {
 					run("Duplicate...", "title="+imgTitle+"_ThresholdStep");
 					setLocation_multipleImg();
 					selectImage(imgTitle+"_ThresholdStep");
-					run("Duplicate...", "title=Mask");
+					setThreshold(minThreshold, maxThreshold);
 					
-					// set autoThresholding option
+					//To detect automatically whether the background is dark or light
+					darkBackground = runMacro(library+"isDarkBackground.ijm");
+					setUpThreshold(); // This function is just bellow in the step 3 block
 					
-					//// Function setUpThreshold ////
-					function setUpThreshold() { 
-						// function description
-						if (thresholdMethod != "Manual") {
-							if (darkBackground) {
-								setAutoThreshold(thresholdMethod+" dark");
-							} else {
-								setAutoThreshold(thresholdMethod);
-							}
+					setLocation_ROIManager();
+					setLocation_Threshold();
+			
+					Dialog.createNonBlocking("Threshold step");
+					setLocation_Dialog();
+					Dialog.addMessage("Threshold: open it in Image>Adjust>Threshold...");
+					Dialog.addChoice("Choose a threshold method: ", thresholdMethodArray, thresholdMethod);
+					Dialog.addMessage("If you are using 'Manual' mode, fine-tune the threshold setting in the 'Threshold' window.");
+					Dialog.addMessage("");
+					Dialog.addCheckbox("Dark background", darkBackground);
+					Dialog.addMessage("Note: do not click on Apply");
+					Dialog.addMessage("");
+					Dialog.addChoice("For mask creation, do you want to fill hole and perform watersheld", newArray("None", "Watersheld", "Fill hole", "Watersheld and then fill hole", "Fill hole and then watersheld"), watersheldFillHole);
+					Dialog.addMessage("");
+					Dialog.addRadioButtonGroup("What do you want to do?", newArray("Try segmentation", "Go to previous step: set up Blur and Remove Background"), 2, 1, "Try segmentation");
+					Dialog.show();
+					
+					getThreshold(minThreshold, maxThreshold);
+					thresholdMethod = Dialog.getChoice();
+					darkBackground = Dialog.getCheckbox();
+					watersheldFillHole = Dialog.getChoice();
+					
+					print("Threshold Method: " + thresholdMethod);
+					print("Minimal Threshold: " + minThreshold);
+					print("Maximal Threshold: " + maxThreshold);
+					print("Dark background: " + darkBackground);				
+					choice = Dialog.getRadioButton();
+					resetThreshold;
+				
+					if (choice=="Try segmentation") {
+						print("Try segmentation");
+						
+						close(imgTitle+"_ThresholdStep");
+						close("Mask");
+						selectImage(imgTitle+"_BRBStep");
+						run("Duplicate...", "title="+imgTitle+"_ThresholdStep");
+						setLocation_multipleImg();
+						selectImage(imgTitle+"_ThresholdStep");
+						run("Duplicate...", "title=Mask");
+						
+						// set autoThresholding option				
+						setUpThreshold();
+						doWatersheldFillHole();
+						run("Convert to Mask");
+	
+						// Perform an analyse particle to get them all to show to user what are selected.
+						run("Analyze Particles...", "  show=Overlay add");
+						print("Number of ROI detected (Analyzed particle select all): " + roiManager("count"));
+						setLocation_multipleImg();
+						selectImage(imgTitle+"_BrightnessStep");
+						roiManager("Show All without labels");
+						setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+						selectImage("Mask");
+						setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+						
+						Dialog.createNonBlocking("Check Thresholding");
+						setLocation_Dialog();
+						Dialog.addMessage("Check the thresholding on the image " + imgTitle+"_ThresholdStep");
+						Dialog.addMessage("Please note that particle may be more precisely defined with the next step");
+						Dialog.addMessage("");
+						Dialog.addRadioButtonGroup("What do you want to do?", newArray("Go to next step: set up Analyse Particle", "Go to previous step: set up Blur and Remove Background", "Reset"), 3, 1, "Go to next step: set up Analyse Particle");
+						Dialog.show();
+						
+						choice = Dialog.getRadioButton();
+					
+						if (choice == "Go to next step: set up Analyse Particle") {
+							print("Go to the next step");
+							roiManager("save", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
+							step = "analyseParticle";
+						} else if (choice ==  "Go to previous step: set up Blur and Remove Background") {
+							print("Go to the previous step");
+							close("Mask");
+							step = "brb";
 						} else {
-							if (darkBackground) {
-								setAutoThreshold("dark");
-							} else {
-								setAutoThreshold();
-							}
-							setThreshold(minThreshold, maxThreshold);
+							print("Reset image");
 						}
+					
+					} else if (choice ==  "Go to previous step: set up Blur and Remove Background") {
+						print("Go to the previous step");
+						close("Mask");
+						step = "brb";
 					}
-					/////////////////////////////////
-					
+				
+				} else if (mode == "segmentation") {
+					selectImage(imgTitle);
 					setUpThreshold();
+					doWatersheldFillHole();
 					run("Convert to Mask");
-					
+					step = "analyseParticle";
+				}
+				
+				if (testMode) {
+					waitForUser("Is " + imgTitle+"_ThresholdStep and mask open ?");
+					print("step: "+ step);
+				}
+			
+				//// Function setUpThreshold and watersheld ////
+				function setUpThreshold() { 
+					waitForUser(thresholdMethod);
+					// function description
+					if (thresholdMethod != "Manual") {
+						if (darkBackground) {
+							setAutoThreshold(thresholdMethod + " dark");
+						} else {
+							setAutoThreshold(thresholdMethod);
+						}
+					} else {
+						if (darkBackground) {
+							setAutoThreshold("dark");
+						} else {
+							setAutoThreshold();
+						}
+						setThreshold(minThreshold, maxThreshold);
+					}
+				}
+				
+				function doWatersheldFillHole() { 
 					// Performing watersheld Fill hole according user input
 					if (watersheldFillHole=="Watersheld"){
-						run("Watershed");	
+					run("Watershed");	
 					} else if(watersheldFillHole=="Fill hole") {
 						run("Fill Holes");
 					} else if (watersheldFillHole=="Watersheld and then fill hole") {
@@ -426,49 +494,8 @@ macro "setUp_manualThresholdSegmentation" {
 						run("Fill Holes");
 						run("Watershed");		
 					}
-					
-					// Perform an analyse particle to get them all to show to user what are selected.
-					run("Analyze Particles...", "  show=Overlay add");
-					print("Number of ROI detected (Analyzed particle select all): " + roiManager("count"));
-					setLocation_multipleImg();
-					selectImage(imgTitle+"_BrightnessStep");
-					roiManager("Show All without labels");
-					setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-					selectImage("Mask");
-					setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-					
-					Dialog.createNonBlocking("Check Thresholding");
-					setLocation_Dialog();
-					Dialog.addMessage("Check the thresholding on the image " + imgTitle+"_ThresholdStep");
-					Dialog.addMessage("Please note that particle may be more precisely defined with the next step");
-					Dialog.addMessage("");
-					Dialog.addRadioButtonGroup("What do you want to do?", newArray("Go to next step: set up Analyse Particle", "Go to previous step: set up Blur and Remove Background", "Reset"), 3, 1, "Go to next step: set up Analyse Particle");
-					Dialog.show();
-					
-					choice = Dialog.getRadioButton();
-					
-					if (choice == "Go to next step: set up Analyse Particle") {
-						print("Go to the next step");
-						roiManager("save", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
-						step = "analyseParticle";
-					} else if (choice ==  "Go to previous step: set up Blur and Remove Background") {
-						print("Go to the previous step");
-						close("Mask");
-						step = "brb";
-					} else {
-						print("Reset image");
-					}
-				
-				} else if (choice ==  "Go to previous step: set up Blur and Remove Background") {
-					print("Go to the previous step");
-					close("Mask");
-					step = "brb";
 				}
-				
-				if (testMode) {
-					waitForUser("Is " + imgTitle+"_ThresholdStep and mask open ?");
-					print("step: "+ step);
-				}
+				///////////////////////////////////////////////
 			}
 			
 			/////////////////////
@@ -476,49 +503,93 @@ macro "setUp_manualThresholdSegmentation" {
 			// STEP4: Define parameter for analyse particle
 			/////////////////////
 			if (step == "analyseParticle") {
-				print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-				print("Step: Set up Analyse Particles");
+				if (mode == "setup") {
+					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+					print("Step: Set up Analyse Particles");
+					
+					close(imgTitle+"_AnalyseParticleStep");
+					selectImage("Mask");
+					run("Duplicate...", "title="+imgTitle+"_AnalyseParticleStep");
+					setLocation_multipleImg();
+					selectImage(imgTitle+"_BrightnessStep");
+					
+					//Reset roiManager and reload ROI from previous step to visualized them
+					roiManager("reset");
+					roiManager("open", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
+					roiManager("Show All without labels");
+					
+					Dialog.createNonBlocking("Analyse particle step");
+					setLocation_Dialog();
+					Dialog.addMessage("The front-most windows is the image from the step 'Blur and/or remove blackground'");
+					Dialog.addMessage("You can use it to measure the size of the particles you are interested in");
+					Dialog.addMessage("");
+					Dialog.addString("Minimal Size (µm^2): ", minSize);
+					Dialog.addString("Maximal Size (µm^2): ", maxSize);
+					Dialog.addString("Minimal Circulariy: ", minCircularity);
+					Dialog.addString("Maximal Circulariy: ", maxCircularity);
+					Dialog.addCheckbox("Exclude on edges during Analyze Particles", edgesExclusion);
+					Dialog.addCheckbox("Include holes during Analyze Particles", holesInclusion);
+					Dialog.show();
 				
-				close(imgTitle+"_AnalyseParticleStep");
-				selectImage("Mask");
-				run("Duplicate...", "title="+imgTitle+"_AnalyseParticleStep");
-				setLocation_multipleImg();
-				selectImage(imgTitle+"_BrightnessStep");
+					minSize = Dialog.getString();
+					maxSize = Dialog.getString();
+					minCircularity = Dialog.getString();
+					maxCircularity = Dialog.getString();
+					edgesExclusion = Dialog.getCheckbox();
+					holesInclusion = Dialog.getCheckbox();
+					
+					print("Minimal size: " + minSize);
+					print("Maximal size: " + maxSize);
+					print("Minimal circularity: " + minCircularity);
+					print("Maximal circularity: " + maxCircularity);
+					print("Exclude ROI on edge: " + edgesExclusion);
+					print("Include holes in ROI: " + holesInclusion);
+					
+					roiManager("reset");
+					selectImage(imgTitle+"_AnalyseParticleStep");
+					doAnalyzeParticle();
+					print("Number of ROI detected (with personal setting): " + roiManager("count"));
+					
+					selectImage(imgTitle+"_BrightnessStep");
+					roiManager("show none");
+					roiManager("Show All without labels");
+					setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+					selectImage(imgTitle+"_AnalyseParticleStep");
+					setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+					
+					Dialog.createNonBlocking("Check Analyse particle step");
+					setLocation_Dialog();
+					Dialog.addMessage("The front-most windows is the image from the step 'Adjust brightness'");
+					Dialog.addMessage("Check whether the particles of interest are correctly segmented");
+					Dialog.addMessage("");
+					Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open next Image/channel", "Go to previous step: set up Thresholding", "Reset"), 3, 1, "Open next Image/channel");
+					Dialog.show();
+					
+					choice = Dialog.getRadioButton();
+					
+					if (choice == "Open next Image/channel") {
+						print("Open next Image/channel");
+						setUpThresholdingSetting = false;
+					} else if (choice ==  "Go to previous step: set up Thresholding") {
+						print("Go to the previous step");
+						step = "threshold";
+					} else {
+						print("Reset image");
+					}
+				} else if (mode == "segmentation") {	
+					selectImage(imgTitle);
+					doAnalyzeParticle()
+					setUpThresholdingSetting = false;
+				}
 				
-				//Reset roiManager and reload ROI from previous step to visualized them
-				roiManager("reset");
-				roiManager("open", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
-				roiManager("Show All without labels");
+				if (testMode) {
+					waitForUser("Is " + imgTitle+"_AnalyseParticleStep ? Is ROI added ?");
+					print("step: "+ step);
+				}
 				
-				Dialog.createNonBlocking("Analyse particle step");
-				setLocation_Dialog();
-				Dialog.addMessage("The front-most windows is the image from the step 'Blur and/or remove blackground'");
-				Dialog.addMessage("You can use it to measure the size of the particles you are interested in");
-				Dialog.addMessage("");
-				Dialog.addString("Minimal Size (µm^2): ", minSize);
-				Dialog.addString("Maximal Size (µm^2): ", maxSize);
-				Dialog.addString("Minimal Circulariy: ", minCircularity);
-				Dialog.addString("Maximal Circulariy: ", maxCircularity);
-				Dialog.addCheckbox("Exclude on edges during Analyze Particles", edgesExclusion);
-				Dialog.addCheckbox("Include holes during Analyze Particles", holesInclusion);
-				Dialog.show();
-			
-				minSize = Dialog.getString();
-				maxSize = Dialog.getString();
-				minCircularity = Dialog.getString();
-				maxCircularity = Dialog.getString();
-				edgesExclusion = Dialog.getCheckbox();
-				holesInclusion = Dialog.getCheckbox();
-				
-				print("Minimal size: " + minSize);
-				print("Maximal size: " + maxSize);
-				print("Minimal circularity: " + minCircularity);
-				print("Maximal circularity: " + maxCircularity);
-				print("Exclude ROI on edge: " + edgesExclusion);
-				print("Include holes in ROI: " + holesInclusion);
-				
-				roiManager("reset");
-				selectImage(imgTitle+"_AnalyseParticleStep");
+			///// Function doAnalyzeParticle/////
+			function doAnalyzeParticle() { 
+				// Perform analyze particle according user input
 				if (edgesExclusion && holesInclusion) {
 					run("Analyze Particles...", "size="+minSize+"-"+maxSize+" circularity="+minCircularity+"-"+maxCircularity+" exclude clear include add");
 				} else if (edgesExclusion && !holesInclusion) {
@@ -528,80 +599,48 @@ macro "setUp_manualThresholdSegmentation" {
 				} else if (!edgesExclusion && !holesInclusion) {
 					run("Analyze Particles...", "size="+minSize+"-"+maxSize+" circularity="+minCircularity+"-"+maxCircularity+" clear add");
 				}
-				print("Number of ROI detected (with personal setting): " + roiManager("count"));
-				
-				selectImage(imgTitle+"_BrightnessStep");
-				roiManager("show none");
-				roiManager("Show All without labels");
-				setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-				selectImage(imgTitle+"_AnalyseParticleStep");
-				setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-				
-				Dialog.createNonBlocking("Check Analyse particle step");
-				setLocation_Dialog();
-				Dialog.addMessage("The front-most windows is the image from the step 'Adjust brightness'");
-				Dialog.addMessage("Check whether the particles of interest are correctly segmented");
-				Dialog.addMessage("");
-				Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open next Image/channel", "Go to previous step: set up Thresholding", "Reset"), 3, 1, "Open next Image/channel");
-				Dialog.show();
-				
-				choice = Dialog.getRadioButton();
-				
-				if (choice == "Open next Image/channel") {
-					print("Open next Image/channel");
-					setUpThresholdingSetting = false;
-				} else if (choice ==  "Go to previous step: set up Thresholding") {
-					print("Go to the previous step");
-					step = "threshold";
-				} else {
-					print("Reset image");
-				}
-				
-				if (testMode) {
-					waitForUser("Is " + imgTitle+"_AnalyseParticleStep ? Is ROI added ?");
-					print("step: "+ step);
-				}
 			}
 		}
+	}
 		
 		/////////////////////
 		
 		// Save data in table
 		/////////////////////
-				
-		selectWindow("thresholdSetting.csv");
-		size = Table.size();
-		for (n = 0; n < size; n++) {
-			channelName = Table.getString("channel", n);
-			if (imgTitle == channelName) {
-				print("Reset setting for " + imgTitle);
-				break;
+		if (mode == "setup") {	
+			selectWindow("thresholdSetting.csv");
+			size = Table.size();
+			for (n = 0; n < size; n++) {
+				channelName = Table.getString("channel", n);
+				if (imgTitle == channelName) {
+					print("Reset setting for " + imgTitle);
+					break;
+				}
 			}
+			Table.set("channel", n, imgTitle);
+			Table.set("needConversion", n, needConversion);
+			Table.set("minBrightness", n, minBrightness);
+			Table.set("maxBrightness", n, maxBrightness);
+			Table.set("subtBackgroundSigma", n, subtBackgroundSigma);
+			Table.set("subtBackgroundOptStr", n, subtBackgroundOptStr);
+			Table.set("blurSigma", n, blurSigma);
+			Table.set("thresholdMethod", n, thresholdMethod);
+			Table.set("minThreshold", n, minThreshold);
+			Table.set("maxThreshold", n, maxThreshold);
+			Table.set("darkBackground", n, darkBackground);
+			Table.set("watersheldFillHole", n, watersheldFillHole);
+			Table.set("minSize", n, minSize);
+			Table.set("maxSize", n, maxSize);
+			Table.set("minCircularity", n, minCircularity);
+			Table.set("maxCircularity", n, maxCircularity);
+			Table.set("edgesExclusion", n, edgesExclusion);
+			Table.set("holesInclusion", n, holesInclusion);
+			Table.update();
+			Table.save(output+"thresholdSetting.csv");
+			
+			print("Threshold Setting saved in " + output);
+			print("Configuration done for " + imgTitle);
 		}
-		Table.set("channel", n, imgTitle);
-		Table.set("needConversion", n, needConversion);
-		Table.set("minBrightness", n, minBrightness);
-		Table.set("maxBrightness", n, maxBrightness);
-		Table.set("subtBackgroundSigma", n, subtBackgroundSigma);
-		Table.set("subtBackgroundOptStr", n, subtBackgroundOptStr);
-		Table.set("blurSigma", n, blurSigma);
-		Table.set("thresholdMethod", n, thresholdMethod);
-		Table.set("minThreshold", n, minThreshold);
-		Table.set("maxThreshold", n, maxThreshold);
-		Table.set("darkBackground", n, darkBackground);
-		Table.set("watersheldFillHole", n, watersheldFillHole);
-		Table.set("minSize", n, minSize);
-		Table.set("maxSize", n, maxSize);
-		Table.set("minCircularity", n, minCircularity);
-		Table.set("maxCircularity", n, maxCircularity);
-		Table.set("edgesExclusion", n, edgesExclusion);
-		Table.set("holesInclusion", n, holesInclusion);
-		Table.update();
-		Table.save(output+"thresholdSetting.csv");
-		
-		print("Threshold Setting saved in " + output);
-		print("Configuration done for " + imgTitle);
-	}
 	
 	//Related function
 	function setLocation_BC() {

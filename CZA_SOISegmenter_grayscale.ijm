@@ -107,6 +107,7 @@ if (segImgArray.length == 0) {
 } else {
 	print("");
 	print("Segmentation have been initiated");
+	
 	// Check which images were segmented for which markers
 	// Note: SOI Folder > one subfolder per image > one .zip per signal
 	for (img = 0; img < segImgArray.length; img++) {
@@ -123,7 +124,8 @@ if (segImgArray.length == 0) {
 		for (soi = 0; soi < soiArray.length; soi++) {
 			nameSOI = soiArray[soi];
 			print("Name POI file: " + nameSOI);
-			nameSOI = replace(nameSOI, ".zip", "");
+			nameSOI = replace(nameSOI, ".zip", ""); // presence of ROI
+			nameSOI = replace(nameSOI, "_abs.txt", ""); // absence of ROI
 			print("For channel: "+nameSOI);
 			selectWindow("segmentation_track");
 			Table.set(nameSOI, img, true);
@@ -210,7 +212,7 @@ if (doSetupSession) {
 		}
 	}
 }
-
+//// Script for segmentation
 if(!doSetupSession) {
 	print("~~~~~~~~~~~~~~~~~~~~~");
 	print("Start segmentation");
@@ -220,19 +222,19 @@ if(!doSetupSession) {
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("");
 		print("Open image n°" + img+1);
-		open(open(inputDir+File.separator+imgArray[img]);
+		open(inputDir+File.separator+imgArray[img]);
 		imgTitle = getTitle();
-		
+		runMacro(library+"makeDirectoryIf.ijm", imgTitle+"||"+segImgDir);
 		performSegmentation(img, imgTitle, "segmentation");
-		print(img+1 "out of " + imgArray.length + "processed");
+		print(img+1 +" out of " + imgArray.length + " segmented");
 	}
 	print("Al images were processed");
-	runMacro(library+"closeAllWindows.ijm");
+	close("*");
 	exit("Congrat! all images were segmented");
 }
 
 function performSegmentation(img, imgTitle, mode) { 
-// Segmentation
+	// Main Segmentation that split channel and called Threshold
 
 	//Function to check whether all images are similar in term of dimension
 	checkDimensionImg(img);
@@ -254,6 +256,15 @@ function performSegmentation(img, imgTitle, mode) {
 			selectImage("C"+ c+1 +"-"+imgTitle);
 			rename(nameChannelArray[c]);
 			runMacro(library+"setUp_manualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||"+mode);
+			if(mode == "segmentation") {
+				if (roiManager("count") == 0) {
+					roi = File.open(segImgDir+imgTitle+"/"+nameChannelArray[c]+"_abs.txt"); // ROI manager can not save if empty. Workaround : save txt indicate the absence of signal
+					File.close(roi);
+				} else {
+					roiManager("save", segImgDir+imgTitle+"/"+nameChannelArray[c]+".zip");
+				}
+				print("ROI saved in "+ segImgDir+imgTitle);
+			}
 			print(nameChannelArray[c] + " processed");
 			close(nameChannelArray[c]);
 		} else {
