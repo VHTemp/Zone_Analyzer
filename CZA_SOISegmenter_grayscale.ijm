@@ -180,7 +180,6 @@ if (doSetupSession) {
 			open(File.openDialog("Select image: "));
 			refImgTitle = getTitle();
 			imgTitle = getTitle();
-			img--; // In case ref image used, substract one to index img to start again from the same image of the folder containing image
 		} else {
 			randomImg = floor(random() * imgArray.length);
 			open(inputDir+File.separator+imgArray[randomImg]);
