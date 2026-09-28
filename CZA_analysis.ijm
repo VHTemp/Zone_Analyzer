@@ -74,12 +74,12 @@ if (drawerArray.length > 1) {
 if (endsWith(drawer, "/")) drawer = replace(drawer, "/", "");
 if (endsWith(drawer, "\\")) drawer = replace(drawer, "\\", "");
 
-drawer = replace(drawerArray[0], "/", ""); // To avoid problem between linux and windows
+drawer = replace(drawer, "/", ""); // To avoid problem between linux and windows
 
 zoiDir = drawerDir + File.separator + drawer;
-zoiArray = getFileList(zoiDir);
-if (zoiArray.length == 0) exit(drawer + " folder in " +parentDir+ " is empty");
-if (imgArray.length != zoiArray.length) {
+imgSegArray = getFileList(zoiDir);
+if (imgSegArray.length == 0) exit(drawer + " folder in " +parentDir+ " is empty");
+if (imgArray.length != imgSegArray.length) {
 	Dialog.create("WARNING");
 	Dialog.addMessage("The number of images and folders of Zone of Interest (within ZOI folder) are different.");
 	Dialog.addChoice("What do you want to do?", newArray("Continue", "Cancel"));
@@ -92,11 +92,11 @@ if (imgArray.length != zoiArray.length) {
 print("");
 print("Zone of Interest chosen: " + drawer);
 print("Directory of ZOI folder: " + zoiDir);
-print("Number of folder: " + zoiArray.length);
+print("Number of folder: " + imgSegArray.length);
 print("");
 
 /// Check whether SOI folder and ZOI folder has the same number of folders
-if (soiArray.length != zoiArray.length) {
+if (soiArray.length != imgSegArray.length) {
 	Dialog.create("WARNING");
 	Dialog.addMessage("The number of folders of Particule of Interest (within SOI folder)\nand folders of Zone of Interest (within ZOI folder) are different.");
 	Dialog.addChoice("What do you want to do?", newArray("Continue", "Cancel"));
@@ -182,14 +182,15 @@ if (typeAnalysis == "Perc_Area_stained") {
 				
 					close(imgArray[img]);
 					print("Close image...");
-				
+					Table.create("tempTable");
+					tempMeasureCount = 0; // count measure to fill temp table
 					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each signal of interest will be open one by one
 					
 						// First create a black image of the same size than the initial image with name composed of image name and markers/SOI
 						markerZIP = soiImgArray[soi];
 					
 						if (endsWith(markerZIP, ".zip")) {
-							marker = substring(soiImgArray[soi], indexOf(soiImgArray[soi], "__") + 2, lastIndexOf(soiImgArray[soi], ".zip"));
+							marker = replace(markerZIP, ".zip", "");
 							print("Presence of " +marker+ " in " + imgArray[img]);
 							maskImgTitle = imgArray[img] + "__" + marker + "__";
 							newImage(maskImgTitle, "8-bit black", width, height, 1);
@@ -212,42 +213,124 @@ if (typeAnalysis == "Perc_Area_stained") {
 						roiManager("Fill"); // On a black image, SOI is fill in white
 						roiManager("reset");	
 						roiManager("open", zoiImgZIP);
+						
+						/// Get name ZOI for the first image
+						if (img==0 && soi == 0) {
+							nZOI = roiManager("count");
+							zoiArray = newArray(nZOI);
+							for (zoi = 0; zoi < nZOI; zoi++) {
+								roiManager("select", zoi);
+								zoiArray[zoi] =  Roi.getName();
+							}
+							print("The measurements are taken for "+nZOI+" ROI: ");
+							Array.print(zoiArray); // required for to calculate per SOI arez relative to whole stained area
+						}
+						///
+						
 						roiManager("deselect");
 						selectImage(maskImgTitle);
-						roiManager("Measure"); /// Note here's taht there is one measure per Zone of Interest
-						areaZOIArray = Table.getColumn("Area");
-						percZOIArray = Table.getColumn("%Area");
 						
-						for (measure = 0; measure < nResults; measure++) {
+						// roiManager Measure allow to get one measure for a single SOI for all Zone of Interest
+						roiManager("Measure");
+						selectWindow("Results");
+						areaZOIArray = Table.getColumn("Area");
+						percSOIperZOIArray = Table.getColumn("%Area");
+						areaSOIArray = newArray(zoiArray.length);
+						for (zoi = 0; zoi < areaZOIArray.length; zoi++) {
+							areaSOIArray[zoi] = areaZOIArray[zoi] * percSOIperZOIArray[zoi];
+						}
+						close("Results");
+						
+						print("Length of areaZOIArray: " + areaZOIArray.length );
+						
+						// Temporarily store the measurements in a temporary table until all SOI measurements from all ZOIs have been retrieved
+						for (measure = 0; measure < areaZOIArray.length; measure++) {
 							// Get results and name of ZOI
-							roiManager("select", measure);
-							zone = Roi.getName();
-
+							zone = zoiArray[measure];
+							
+							// Fill temp table
+							selectWindow("tempTable");
+							Table.set("Image", tempMeasureCount, imgTitle);
+							Table.set("Marker", tempMeasureCount, marker);
+							Table.set("Zone", tempMeasureCount, zone);
+							Table.set("Area_ZOI", tempMeasureCount, areaZOIArray[measure]);
+							Table.set("perc_SOI_relativeto_ZOI", tempMeasureCount, percSOIperZOIArray[measure]);
+							Table.set("Area_SOI", tempMeasureCount, areaSOIArray[measure]);
+							Table.update;
+							print("Size Table: " + Table.size());
+							tempMeasureCount++;
+						}
+						nZOI = roiManager("count");
+						roiManager("reset");
+					}
+						
+					// Now that all the measurements have been collected, calculate for each ZOI the total area stained for each SOI,
+					// and then the percentage of the area corresponding to a specific SOI out of the total stained area.
+					selectWindow("tempTable");
+					zoneArray = Table.getColumn("Zone");
+					areaSOIArray = Table.getColumn("Area_SOI");
+					totSOIAreaArray = newArray(zoneArray.length);
+					percSOIperTotSOIArray = newArray(zoneArray.length);
+					
+					for (zoi = 0; zoi < zoiArray.length; zoi++) {
+						totSOIArea = 0;
+						zoiName = zoiArray[zoi];
+						
+						for (row = 0; row < zoneArray.length; row++) {
+							if (zoneArray[row] == zoiName) {
+								totSOIArea = totSOIArea + areaSOIArray[row];
+							}
+						}
+						for (row = 0; row < zoneArray.length; row++) {
+							if (zoneArray[row] == zoiName) {
+								percSOIperTotSOIArray[row] = (areaSOIArray[row] / totSOIArea) * 100;
+								selectWindow("tempTable");
+								Table.set("totArea_SOI", row, totSOIArea);
+								Table.set("perc_SOI_relativeto_totSOI", row, percSOIperTotSOIArray[row]);
+							}
+						}
+						print("For ZOI n°" + zoi + ": " + zoiName);
+					}
+					
+					selectWindow("tempTable");
+					tempMarkerArray = Table.getColumn("Marker");
+					tempZoneArray = Table.getColumn("Zone");
+					tempAreaZOIArray = Table.getColumn("Area_ZOI");
+					tempperc_SOI_relativeto_ZOIArray = Table.getColumn("perc_SOI_relativeto_ZOI");
+					tempArea_SOIArray = Table.getColumn("Area_SOI");
+					temptotArea_SOIArray = Table.getColumn("totArea_SOI");
+					tempperc_SOI_relativeto_totSOIArray = Table.getColumn("perc_SOI_relativeto_totSOI");
+					
+					
+					for (measure = 0; measure < tempMarkerArray.length; measure++) {
 							// Fill Measure table
 							selectWindow("Measure");
 							Table.set("Image", measureCount, imgTitle);
-							Table.set("Marker", measureCount, marker);
-							Table.set("Zone", measureCount, zone);
-							Table.set("Area_ZOI", measureCount, areaZOIArray[measure]);
-							Table.set("perc_SOI", measureCount, percZOIArray[measure]);
+							Table.set("Marker", measureCount, tempMarkerArray[measure]);
+							Table.set("Zone", measureCount, tempZoneArray[measure]);
+							Table.set("Area_ZOI", measureCount, tempAreaZOIArray[measure]);
+							Table.set("perc_SOI_relativeto_ZOI", measureCount, tempperc_SOI_relativeto_ZOIArray[measure]);
+							Table.set("Area_SOI", measureCount, tempArea_SOIArray[measure]);
+							Table.set("totArea_SOI", measureCount, temptotArea_SOIArray[measure]);
+							Table.set("perc_SOI_relativeto_totSOI", measureCount, tempperc_SOI_relativeto_totSOIArray[measure]);
 							Table.update;
 							measureCount++;
 						
-						close("Results");
-						roiManager("reset");
+							close("tempTable");
+							roiManager("reset");
 						}
-					}
-					
-					Table.save(outputDir + File.separator + drawer + ".csv");
-					run("Close All");
+						selectWindow("Measure");
+						Table.save(outputDir + File.separator + drawer + ".csv");
+						run("Close All");
 				} else {
-					print("Related ZOI or SOI folder not found");
+					print("No corresponding ZOI or SOI file found");
 				}
 			} else {
 				print("Data already exist for this image");
 			}
 		}
 	}
+	close("Measure");
 	setBatchMode("exit and display");
 	print("Analysis done !");
 }
