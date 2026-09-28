@@ -20,7 +20,7 @@ macro "setUp_manualThresholdSegmentation" {
 	close("thresholdSetting.csv");
 	thresholdMethodArray = getList("threshold.methods");
 	thresholdMethodArray[thresholdMethodArray.length] = "Manual";
-	testMode = true;
+	testMode = false;
 	usedTestImage = false;
 
 	/// Test script
@@ -179,15 +179,19 @@ macro "setUp_manualThresholdSegmentation" {
 
 		if(bitDepth() == 8 ) {
 			maxBrightness = 255;
+			minThreshold = 255;
+			maxThreshold = 255;
 		} else if(bitDepth() == 16 ) {
 			maxBrightness = 68535;
+			minThreshold = 68535;
+			maxThreshold = 68535;
 		} else if(bitDepth() == 32 ) {
 			maxBrightness = 2147483647;
+			minThreshold = 2147483647;
+			maxThreshold = 2147483647;
 		}
 		
 		minBrightness = 0;
-		minThreshold = 0;
-		maxThreshold = 0;
 		thresholdMethod = "Manual";
 		darkBackground = false;
 		blurSigma = 0;
@@ -207,6 +211,7 @@ macro "setUp_manualThresholdSegmentation" {
 		// Main macro 
 		
 		// Initialisation
+		if (mode == "segmentation" && testMode == false) setBatchMode(true); 
 		close("Mask");
 		close("*_BrightnessStep");
 		close("*_BRBStep");
@@ -253,6 +258,7 @@ macro "setUp_manualThresholdSegmentation" {
 					selectImage(imgTitle+"_BrightnessStep");
 				
 				} else if (mode == "segmentation") {
+					print("Adjust brightness...");
 					selectImage(imgTitle);
 				}
 				
@@ -312,29 +318,33 @@ macro "setUp_manualThresholdSegmentation" {
 					print("Gaussian blur - sigma: " + blurSigma);
 					
 					choice = Dialog.getRadioButton();
-					
-				} else if (mode == "segmentation") {
-					choice = "Go to next step: set up thresholding";
-				}
 				
-				if (choice == "Go to next step: set up thresholding") {
-					print("Go to the next step");
-					step = "threshold";
+					if (choice == "Go to next step: set up thresholding") {
+						print("Go to the next step");
+						step = "threshold";
+						
+						//Process images
+						close(imgTitle+"_BRBStep");
+						selectImage(imgTitle+"_BrightnessStep");
+						run("Duplicate...", "title="+imgTitle+"_BRBStep");
+						selectImage(imgTitle+"_BRBStep");
+						if (subtBackgroundSigma>0) run("Subtract Background...", "rolling="+subtBackgroundSigma+subtBackgroundOptStr);
+						if (blurSigma>0) run("Gaussian Blur...", "sigma="+blurSigma);
 					
-					//Process images
-					close(imgTitle+"_BRBStep");
-					selectImage(imgTitle+"_BrightnessStep");
-					run("Duplicate...", "title="+imgTitle+"_BRBStep");
-					selectImage(imgTitle+"_BRBStep");
+					} else if (choice ==  "Go to previous step: set up brightness") {
+						print("Go to the previous step");
+						step = "brightness";
+						
+					} else {
+						print("Reset image");
+					}
+				} else if (mode == "segmentation") {
+					print("Perform subtract background/blurring...");
+					selectImage(imgTitle);
+					step = "threshold";
 					if (subtBackgroundSigma>0) run("Subtract Background...", "rolling="+subtBackgroundSigma+subtBackgroundOptStr);
 					if (blurSigma>0) run("Gaussian Blur...", "sigma="+blurSigma);
-				
-				} else if (choice ==  "Go to previous step: set up brightness") {
-					print("Go to the previous step");
-					step = "brightness";
-					
-				} else {
-					print("Reset image");
+
 				}
 				
 				if (testMode) {
@@ -348,7 +358,6 @@ macro "setUp_manualThresholdSegmentation" {
 			//STEP3: Define Thresholding
 			/////////////////////
 			if(step == "threshold") {
-				waitForUser(thresholdMethod);
 				if (mode == "setup") {
 					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 					print("Step: Adjust Threshold");
@@ -405,14 +414,15 @@ macro "setUp_manualThresholdSegmentation" {
 						selectImage(imgTitle+"_ThresholdStep");
 						run("Duplicate...", "title=Mask");
 						
-						// set autoThresholding option				
+						// set autoThresholding option
 						setUpThreshold();
-						doWatersheldFillHole();
 						run("Convert to Mask");
+						doWatersheldFillHole();
 	
 						// Perform an analyse particle to get them all to show to user what are selected.
 						run("Analyze Particles...", "  show=Overlay add");
-						print("Number of ROI detected (Analyzed particle select all): " + roiManager("count"));
+						nROIa = roiManager("count");
+						print("Number of ROI detected (Analyzed particle select all): " + nROIa);
 						setLocation_multipleImg();
 						selectImage(imgTitle+"_BrightnessStep");
 						roiManager("Show All without labels");
@@ -449,10 +459,11 @@ macro "setUp_manualThresholdSegmentation" {
 					}
 				
 				} else if (mode == "segmentation") {
+					print("Thresholding...");
 					selectImage(imgTitle);
 					setUpThreshold();
-					doWatersheldFillHole();
 					run("Convert to Mask");
+					doWatersheldFillHole();
 					step = "analyseParticle";
 				}
 				
@@ -463,7 +474,6 @@ macro "setUp_manualThresholdSegmentation" {
 			
 				//// Function setUpThreshold and watersheld ////
 				function setUpThreshold() { 
-					waitForUser(thresholdMethod);
 					// function description
 					if (thresholdMethod != "Manual") {
 						if (darkBackground) {
@@ -484,7 +494,7 @@ macro "setUp_manualThresholdSegmentation" {
 				function doWatersheldFillHole() { 
 					// Performing watersheld Fill hole according user input
 					if (watersheldFillHole=="Watersheld"){
-					run("Watershed");	
+						run("Watershed");	
 					} else if(watersheldFillHole=="Fill hole") {
 						run("Fill Holes");
 					} else if (watersheldFillHole=="Watersheld and then fill hole") {
@@ -548,7 +558,8 @@ macro "setUp_manualThresholdSegmentation" {
 					roiManager("reset");
 					selectImage(imgTitle+"_AnalyseParticleStep");
 					doAnalyzeParticle();
-					print("Number of ROI detected (with personal setting): " + roiManager("count"));
+					nROIb = roiManager("count");
+					print("Number of ROI detected (Analyzed particle select all): " + nROIb);
 					
 					selectImage(imgTitle+"_BrightnessStep");
 					roiManager("show none");
@@ -561,6 +572,9 @@ macro "setUp_manualThresholdSegmentation" {
 					setLocation_Dialog();
 					Dialog.addMessage("The front-most windows is the image from the step 'Adjust brightness'");
 					Dialog.addMessage("Check whether the particles of interest are correctly segmented");
+					Dialog.addMessage("");
+					Dialog.addMessage("The previous Analyze Particle segmented " + nROIa + " ROI");
+					Dialog.addMessage("This new one segmented " + nROIb + " ROI");
 					Dialog.addMessage("");
 					Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open next Image/channel", "Go to previous step: set up Thresholding", "Reset"), 3, 1, "Open next Image/channel");
 					Dialog.show();
@@ -576,9 +590,10 @@ macro "setUp_manualThresholdSegmentation" {
 					} else {
 						print("Reset image");
 					}
-				} else if (mode == "segmentation") {	
+				} else if (mode == "segmentation") {
+					print("Analyze particle...");
 					selectImage(imgTitle);
-					doAnalyzeParticle()
+					doAnalyzeParticle();
 					setUpThresholdingSetting = false;
 				}
 				
@@ -607,7 +622,8 @@ macro "setUp_manualThresholdSegmentation" {
 		
 		// Save data in table
 		/////////////////////
-		if (mode == "setup") {	
+		if (mode == "setup") {
+			print("Saving threshold setting...");
 			selectWindow("thresholdSetting.csv");
 			size = Table.size();
 			for (n = 0; n < size; n++) {
@@ -641,6 +657,9 @@ macro "setUp_manualThresholdSegmentation" {
 			print("Threshold Setting saved in " + output);
 			print("Configuration done for " + imgTitle);
 		}
+		
+		if (mode == "segmentation" && testMode == false) setBatchMode(false);
+	}
 	
 	//Related function
 	function setLocation_BC() {
@@ -726,5 +745,6 @@ macro "setUp_manualThresholdSegmentation" {
 			 "}\n";
 		eval("script", script);
 	}
-
 }
+
+
