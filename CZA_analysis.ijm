@@ -155,7 +155,18 @@ if (typeAnalysis == "Perc_Area_stained") {
 	setBackgroundColor(0, 0, 0);
 	
 	measureCount=0;
-	Table.create("Measure");
+	
+	//Create all array that will be used to create the final table
+	// each array will be one column
+	// the array will be updated after each image by concatenate temp array to final arrat
+	finalImgArray = newArray();
+	finalMarkerArray = newArray();
+	finalZoneArray = newArray();
+	finalAreaZOIArray = newArray();
+	finalPercSOIperZOIArray = newArray();	
+	finalAreaSOIArray = newArray();
+	finalTotAreaSOIArray = newArray();
+	finalPercSOIperTotSOIArray = newArray();
 	
 	for (img = 0; img < imgArray.length; img++) {
 		if (endsWith(imgArray[img], ".tif") || endsWith(imgArray[img], ".tiff")) {
@@ -182,10 +193,19 @@ if (typeAnalysis == "Perc_Area_stained") {
 				
 					close(imgArray[img]);
 					print("Close image...");
-					Table.create("tempTable");
-					tempMeasureCount = 0; // count measure to fill temp table
-					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each signal of interest will be open one by one
 					
+					// create array that will temporarly saved the information prior adding them to the final array
+					tempImgArray = newArray();
+					tempMarkerArray = newArray();
+					tempZoneArray = newArray();
+					tempAreaZOIArray = newArray();
+					tempPercSOIperZOIArray = newArray();	
+					tempAreaSOIArray = newArray();
+					tempTotAreaSOIArray = newArray();
+					tempPercSOIperTotSOIArray = newArray();
+					tempMeasureCount = 0; // count measure to fill temp table
+					
+					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each signal of interest will be open one by one
 						// First create a black image of the same size than the initial image with name composed of image name and markers/SOI
 						markerZIP = soiImgArray[soi];
 					
@@ -236,6 +256,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 						areaZOIArray = Table.getColumn("Area");
 						percSOIperZOIArray = Table.getColumn("%Area");
 						areaSOIArray = newArray(zoiArray.length);
+						
 						for (zoi = 0; zoi < areaZOIArray.length; zoi++) {
 							areaSOIArray[zoi] = areaZOIArray[zoi] * percSOIperZOIArray[zoi];
 						}
@@ -246,82 +267,54 @@ if (typeAnalysis == "Perc_Area_stained") {
 						// Temporarily store the measurements in a temporary table until all SOI measurements from all ZOIs have been retrieved
 						for (measure = 0; measure < areaZOIArray.length; measure++) {
 							// Get results and name of ZOI
-							zone = zoiArray[measure];
-							
-							// Fill temp table
-							selectWindow("tempTable");
-							Table.set("Image", tempMeasureCount, imgTitle);
-							Table.set("Marker", tempMeasureCount, marker);
-							Table.set("Zone", tempMeasureCount, zone);
-							Table.set("Area_ZOI", tempMeasureCount, areaZOIArray[measure]);
-							Table.set("perc_SOI_relativeto_ZOI", tempMeasureCount, percSOIperZOIArray[measure]);
-							Table.set("Area_SOI", tempMeasureCount, areaSOIArray[measure]);
-							Table.update;
-							print("Size Table: " + Table.size());
+							tempImgArray[tempMeasureCount] = imgTitle;
+							tempMarkerArray[tempMeasureCount] = marker;
+							tempZoneArray[tempMeasureCount] = zoiArray[measure];
+							tempAreaZOIArray[tempMeasureCount] = areaZOIArray[measure];
+							tempPercSOIperZOIArray[tempMeasureCount] = percSOIperZOIArray[measure];
+							tempAreaSOIArray[tempMeasureCount] = areaSOIArray[measure];
 							tempMeasureCount++;
 						}
 						nZOI = roiManager("count");
 						roiManager("reset");
+						
+						/// At the end of each soi, there are 6 array updated
+						/// - imgArray = name of the image analyzed
+						/// - markerArray = name of the marker analyzed
+						/// - zoneArray = name of the zone in which the marker was analyzed
 					}
 						
 					// Now that all the measurements have been collected, calculate for each ZOI the total area stained for each SOI,
 					// and then the percentage of the area corresponding to a specific SOI out of the total stained area.
-					selectWindow("tempTable");
-					zoneArray = Table.getColumn("Zone");
-					areaSOIArray = Table.getColumn("Area_SOI");
-					totSOIAreaArray = newArray(zoneArray.length);
-					percSOIperTotSOIArray = newArray(zoneArray.length);
+					tempTotAreaSOIArray = newArray(tempZoneArray.length);
+					tempPercSOIperTotSOIArray = newArray(tempZoneArray.length);
 					
 					for (zoi = 0; zoi < zoiArray.length; zoi++) {
 						totSOIArea = 0;
 						zoiName = zoiArray[zoi];
 						
-						for (row = 0; row < zoneArray.length; row++) {
-							if (zoneArray[row] == zoiName) {
-								totSOIArea = totSOIArea + areaSOIArray[row];
+						for (tempZone = 0; tempZone < tempZoneArray.length; tempZone++) {
+							if (tempZoneArray[tempZone] == zoiName) {
+								totSOIArea = totSOIArea + tempAreaSOIArray[tempZone];
 							}
 						}
-						for (row = 0; row < zoneArray.length; row++) {
-							if (zoneArray[row] == zoiName) {
-								percSOIperTotSOIArray[row] = (areaSOIArray[row] / totSOIArea) * 100;
-								selectWindow("tempTable");
-								Table.set("totArea_SOI", row, totSOIArea);
-								Table.set("perc_SOI_relativeto_totSOI", row, percSOIperTotSOIArray[row]);
+						for (tempZone = 0; tempZone < tempZoneArray.length; tempZone++) {
+							if (tempZoneArray[tempZone] == zoiName) {
+								tempTotAreaSOIArray[tempZone] = totSOIArea;
+								tempPercSOIperTotSOIArray[tempZone] = (tempAreaSOIArray[tempZone] / totSOIArea) * 100;
 							}
 						}
 						print("For ZOI n°" + zoi + ": " + zoiName);
 					}
 					
-					selectWindow("tempTable");
-					tempMarkerArray = Table.getColumn("Marker");
-					tempZoneArray = Table.getColumn("Zone");
-					tempAreaZOIArray = Table.getColumn("Area_ZOI");
-					tempperc_SOI_relativeto_ZOIArray = Table.getColumn("perc_SOI_relativeto_ZOI");
-					tempArea_SOIArray = Table.getColumn("Area_SOI");
-					temptotArea_SOIArray = Table.getColumn("totArea_SOI");
-					tempperc_SOI_relativeto_totSOIArray = Table.getColumn("perc_SOI_relativeto_totSOI");
-					
-					
-					for (measure = 0; measure < tempMarkerArray.length; measure++) {
-							// Fill Measure table
-							selectWindow("Measure");
-							Table.set("Image", measureCount, imgTitle);
-							Table.set("Marker", measureCount, tempMarkerArray[measure]);
-							Table.set("Zone", measureCount, tempZoneArray[measure]);
-							Table.set("Area_ZOI", measureCount, tempAreaZOIArray[measure]);
-							Table.set("perc_SOI_relativeto_ZOI", measureCount, tempperc_SOI_relativeto_ZOIArray[measure]);
-							Table.set("Area_SOI", measureCount, tempArea_SOIArray[measure]);
-							Table.set("totArea_SOI", measureCount, temptotArea_SOIArray[measure]);
-							Table.set("perc_SOI_relativeto_totSOI", measureCount, tempperc_SOI_relativeto_totSOIArray[measure]);
-							Table.update;
-							measureCount++;
-						
-							close("tempTable");
-							roiManager("reset");
-						}
-						selectWindow("Measure");
-						Table.save(outputDir + File.separator + drawer + ".csv");
-						run("Close All");
+					finalImgArray = Array.concat(finalImgArray, tempImgArray);
+					finalMarkerArray = Array.concat(finalMarkerArray, tempMarkerArray);
+					finalZoneArray = Array.concat(finalZoneArray, tempZoneArray);
+					finalAreaZOIArray = Array.concat(finalAreaZOIArray, tempAreaZOIArray);
+					finalPercSOIperZOIArray = Array.concat(finalPercSOIperZOIArray, tempPercSOIperZOIArray);		
+					finalAreaSOIArray = Array.concat(finalAreaSOIArray, tempAreaSOIArray);
+					finalTotAreaSOIArray = Array.concat(finalTotAreaSOIArray, tempTotAreaSOIArray);
+					finalPercSOIperTotSOIArray = Array.concat(finalPercSOIperTotSOIArray, tempPercSOIperTotSOIArray);
 				} else {
 					print("No corresponding ZOI or SOI file found");
 				}
@@ -330,6 +323,20 @@ if (typeAnalysis == "Perc_Area_stained") {
 			}
 		}
 	}
+	
+	Table.create("Measure");
+	Table.setColumn("Image", finalImgArray);
+	Table.setColumn("Marker", finalMarkerArray);
+	Table.setColumn("Zone", finalZoneArray);
+	Table.setColumn("Area_ZOI", finalAreaZOIArray);
+	Table.setColumn("perc_SOI_relativeto_ZOI", finalPercSOIperZOIArray);
+	Table.setColumn("Area_SOI", finalAreaSOIArray);
+	Table.setColumn("totArea_SOI", finalTotAreaSOIArray);
+	Table.setColumn("perc_SOI_relativeto_totSOI", finalPercSOIperTotSOIArray);
+	Table.update;
+	Table.save(outputDir + File.separator + drawer + ".csv");
+	
+	run("Close All");
 	close("Measure");
 	setBatchMode("exit and display");
 	print("Analysis done !");
