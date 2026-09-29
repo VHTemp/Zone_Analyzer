@@ -167,6 +167,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 	finalAreaSOIArray = newArray();
 	finalTotAreaSOIArray = newArray();
 	finalPercSOIperTotSOIArray = newArray();
+	firstImg = true;
 	
 	for (img = 0; img < imgArray.length; img++) {
 		if (endsWith(imgArray[img], ".tif") || endsWith(imgArray[img], ".tiff")) {
@@ -235,7 +236,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 						roiManager("open", zoiImgZIP);
 						
 						/// Get name ZOI for the first image
-						if (img==0 && soi == 0) {
+						if (firstImg) {
 							nZOI = roiManager("count");
 							zoiArray = newArray(nZOI);
 							for (zoi = 0; zoi < nZOI; zoi++) {
@@ -244,6 +245,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 							}
 							print("The measurements are taken for "+nZOI+" ROI: ");
 							Array.print(zoiArray); // required for to calculate per SOI arez relative to whole stained area
+							firstImg = false;
 						}
 						///
 						
