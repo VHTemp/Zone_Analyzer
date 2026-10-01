@@ -204,6 +204,7 @@ if (action == "Define new Zone of Interest") {
 				setLocation_img();
 			}
 			action = runMacro(drawerDir + drawer +".ijm", ZoiDir);
+			roiManager("reset");
 			run("Close All");
 			if (action == "Stop Segmentation") exit("Macro stopped");
 			imgCountDown--;
