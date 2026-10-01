@@ -17,7 +17,7 @@ macro "zoiCorrection" {
 		
 		count=0;
 		actionArray = newArray();
-		for (i = 0; i < arrayPossibleAction.length-1; i++) {
+		for (i = 0; i < arrayPossibleAction.length-2; i++) {
 			if (arrayPossibleAction[i] == "Continue/Open next image") {
 				actionArray[count] = "Continue/Open next image";
 			 	keepGoing = true;
@@ -51,6 +51,9 @@ macro "zoiCorrection" {
 		
 		imgTitle = arrayPossibleAction[arrayPossibleAction.length-2];
 		ZoiDir = arrayPossibleAction[arrayPossibleAction.length-1];
+		if (ZoiDir == "") {
+			exit("error message. In zoiCorrection: ZoiDir is empty");
+		}
 		print("Get imgTitle: "+ imgTitle);
 		print("Get ZoiDir: "+ ZoiDir);
 
