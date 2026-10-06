@@ -143,8 +143,17 @@ macro "zoiCorrection" {
 				roiManager("rename", nameZone);	
 				
 			} else if(action == "Delete") {
-				File.delete(ZoiDir+imgTitle+".zip");
-				print("ROI deleted");
+				isDeleted = File.delete(ZoiDir+imgTitle+".zip");
+				if (isDeleted) {
+					print("ROI deleted");
+				} else {
+					if (File.exists(ZoiDir+imgTitle+".zip")) {
+						print("Problem: ROI NOT deleted");
+						waitForUser("Please note that an issue has occurred and the ROI has not been deleted.");
+					} else {
+						print("ROI was not deleted because it does not exist");
+					}
+				}
 				keepGoing = false;
 				
 			} else if (action == "Continue/Open next image" || action == "Open previous image" || action == "Stop Segmentation") {
@@ -153,8 +162,10 @@ macro "zoiCorrection" {
 		}
 		
 		roiManager("deselect");
-		roiManager("save", ZoiDir+imgTitle+".zip");
-		print("Save ROI in: " + ZoiDir);
+		if (action != "Delete") {
+			roiManager("save", ZoiDir+imgTitle+".zip");
+			print("Save ROI in: " + ZoiDir);
+		}
 		return action;
 	
 

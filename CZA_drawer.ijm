@@ -1,4 +1,6 @@
 // Initialization
+var library, lastCheckedImgIndex, imgArray;
+
 /// Install library
 library = getDirectory("macros") + "czaLibrary/function/";
 runMacro(library+"closeAllWindows.ijm");
@@ -291,7 +293,7 @@ if (action == "Define new Zone of Interest") {
 			print("Verification restart from beginning");
 		} else {
 			print("Last imaged checked was index " + lastCheckedImgIndex);
-			lastCheckedImgIndex = lastCheckedImgIndex+1;
+			lastCheckedImgIndex = openNextImg();
 			print("Continue from Image index" + lastCheckedImgIndex);
 		}		
 	} else {
@@ -304,25 +306,7 @@ if (action == "Define new Zone of Interest") {
 	
 	action = "Continue/Open next image";
 	while (action == "Continue/Open next image" || action == "Open previous image") {		
-		
-		//Ask user what to do if last images reached
-		if (lastCheckedImgIndex==imgArray.length) {
-			Dialog.create("Last image");
-			Dialog.addMessage("You have checked the last image?");
-			Dialog.addChoice("What would you like to do?", newArray("Restart with the first image", "Open previous image", "Stop"));
-			Dialog.show();
-			
-			choice = Dialog.getChoice();
-			if (choice == "Restart with the first image") {
-				lastCheckedImgIndex = 0;
-			} else if (choice == "Open previous image") {
-				lastCheckedImgIndex--;
-			} else {
-				runMacro(library+"closeAllWindows.ijm");
-				exit("Exit Macro");
-			}
-		}
-			
+					
 		imgTitle = imgArray[lastCheckedImgIndex];
 		
 		if (File.exists(ZoiDir+imgTitle+".zip")) {
@@ -338,30 +322,33 @@ if (action == "Define new Zone of Interest") {
 			roiManager("open", ZoiDir+imgTitle+".zip");
 			roiManager("Show None");
 			
+			previousAction = action; 
 			action = runMacro(library+"zoiCorrection.ijm", "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation||"+imgTitle+"||"+ZoiDir);
 			File.saveString(lastCheckedImgIndex, ZoiSettingDir+"lastCheckedImgIndex.txt");
 			close("*");
 			roiManager("reset");
 			
 			// update index for the next image to open
+			if (action == "Delete") action = previousAction;
+			
 			if (action == "Open previous image") {
-				lastCheckedImgIndex--;
+				lastCheckedImgIndex = openPreviousImg();
 			} else if (action == "Continue/Open next image") {
-				lastCheckedImgIndex++;
+				lastCheckedImgIndex = openNextImg();	
 			} else if (action == "Stop Segmentation") {
 				exit;
 			}
+			
 		} else {
 			print("ZOI not found for this images");
 			if (action == "Open previous image") {
-				lastCheckedImgIndex--;
+				lastCheckedImgIndex = openPreviousImg();
 			} else  {
-				lastCheckedImgIndex++;
+				lastCheckedImgIndex = openNextImg();
 			}
 		}
 	}
 }
-
 
 //// FUNCTION
 
@@ -384,6 +371,50 @@ function drawerArrayToDrawerList(inputArray) {
 	}
 	List.fromArrays(outputArray, inputArray);
 	return outputArray;
+}
+
+function openNextImg() {
+	// Update lastCheckedImgIndex to open next image and ask the user what to do when the last image has been displayed
+	lastCheckedImgIndex++;
+	if (lastCheckedImgIndex==imgArray.length) {
+		Dialog.create("Last image");
+		Dialog.addMessage("You have checked the last image?");
+		Dialog.addChoice("What would you like to do?", newArray("Restart with the first image", "Open previous image", "Stop"));
+		Dialog.show();
+		
+		choice = Dialog.getChoice();
+		if (choice == "Restart with the first image") {
+			lastCheckedImgIndex = 0;
+		} else if (choice == "Open previous image") {
+			lastCheckedImgIndex--;
+		} else {
+			runMacro(library+"closeAllWindows.ijm");
+			exit("Exit Macro");
+		}
+	}
+	return lastCheckedImgIndex;
+}
+
+function openPreviousImg() {
+	lastCheckedImgIndex--;
+	// Update lastCheckedImgIndex to open previous image and ask the user what to do when the first image has been displayed
+	if(lastCheckedImgIndex < 0) {
+		Dialog.create("First image");
+		Dialog.addMessage("You have checked the very first image?");
+		Dialog.addChoice("What would you like to do?", newArray("Continue with the very last image", "Open the next image", "Stop"));
+		Dialog.show();
+		
+		choice = Dialog.getChoice();
+		if (choice == "Continue with the very last image") {
+			lastCheckedImgIndex=imgArray.length;
+		} else if (choice == "Open previous image") {
+			lastCheckedImgIndex++;
+		} else {
+			runMacro(library+"closeAllWindows.ijm");
+			exit("Exit Macro");
+		}
+	}
+	return lastCheckedImgIndex;
 }
 
 function ROIgetIndex(name) {
