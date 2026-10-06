@@ -99,12 +99,15 @@ totAreaColumn = newArray();
 percTotAreaColumn = newArray();
 
 for (img = 0; img < imgArray.length; img++) {
+	print("-----------------------------------------------------------------");
 	print("Progression... " + img + " out of " + imgArray.length + " done...");
 	imgTitle = imgArray[img];
 	
+	isFound = false;
 	for (segImg = 0; segImg < segImgArray.length; segImg++) {
 		if (imgTitle == segImgNameArray[segImg]) {
 			print("ROI found for image " + imgTitle);
+			isFound = true;
 			
 			//Reinitiatilization of array
 			imgColumn = newArray();
@@ -145,14 +148,15 @@ for (img = 0; img < imgArray.length; img++) {
 			finalUnitColumn = Array.concat(finalUnitColumn,unitColumn);
 			finalTotAreaColumn = Array.concat(finalTotAreaColumn,totAreaColumn);
 			finalPercTotAreaColumn = Array.concat(finalPercTotAreaColumn,percTotAreaColumn);	
-		} else {
-			print("ROI NOT found for image " + imgTitle);
-		}
+			break;
+		} 
 	}
+	if(!isFound) print("ROI NOT found for image " + imgTitle);
 	close("*");
 	roiManager("reset");
 }
 setBatchMode(false);
+print("-----------------------------------------------------------------");
 
 print("");
 print("All ZOI of all images measured");
