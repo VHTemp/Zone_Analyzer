@@ -112,6 +112,38 @@ outputDir = parentDir + File.separator + "Quantification";
 if (!File.exists(outputDir)) File.makeDirectory(outputDir);
 outputDirArray = getFileList(outputDir);
 
+/// Ask which channel should be quantify among those segmented
+soiSetDir = parentDir + File.separator + "CZA_setting" + File.separator + "SOI";
+Table.open(soiSetDir+ File.separator +"thresholdSetting.csv");
+segChannel = Table.getColumn("channel"); // get Channel that were segmented
+trueArray = newArray(segChannel.length);
+for (i = 0; i < segChannel.length; i++) {
+	trueArray[i] = true;
+}
+
+Dialog.create("Choose channel");
+Dialog.addMessage("Indicate the channel you want to use for quantification:");
+Dialog.addCheckboxGroup(segChannel.length, 1, segChannel, trueArray);
+Dialog.show();
+
+channelUsedQuantifArray = newArray();
+count = 0;
+for (i = 0; i < segChannel.length; i++) {
+	if(Dialog.getCheckbox() == 1) {
+		channelUsedQuantifArray[count] = segChannel[i];
+		count++;
+	}
+}
+
+if (channelUsedQuantifArray.length == 0) {
+	exit("error message: You need to choose at least one channel");
+} else {
+	print("User choose " + channelUsedQuantifArray.length + "marker for the quantification");
+	Array.print(channelUsedQuantifArray);
+	channelUsedQuantifStr = String.join(channelUsedQuantifArray, "_");
+}
+
+
 ////////////////////
 ////////////// Here's need to define output directory according type of analysis
 ///////////////////
@@ -175,13 +207,15 @@ if (typeAnalysis == "Perc_Area_stained") {
 			print("Image ID: "+ imgArray[img]);
 			imgTitle = imgArray[img];
 			image = imgDir + File.separator + imgTitle;
-		
+			
+			//zoiImgZIP : the ROI file produce by ROI manager that contains the ROI of the different zones
 			zoiImgZIP = zoiDir + File.separator + imgArray[img] + ".zip";
 			print("ZOI in: " + zoiImgZIP);
 		
+			//soiImgDir : folder contains the different .zip from roi Manager. There are 1 per markers segmented
 			soiImgDir = soiDir + File.separator + imgArray[img];
 			print("SOI in: " + soiImgDir);
-			soiImgArray = getFileList(soiImgDir);
+			soiImgArray = getFileList(soiImgDir); //soiImgArray : array of .zip : one by markers
 			
 			outputImgDir = outputDir + File.separator + imgArray[img]+".csv";
 			print("Save data in: " + outputImgDir);
@@ -207,83 +241,91 @@ if (typeAnalysis == "Perc_Area_stained") {
 					tempMeasureCount = 0; // count measure to fill temp table
 					
 					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each signal of interest will be open one by one
-						// First create a black image of the same size than the initial image with name composed of image name and markers/SOI
 						markerZIP = soiImgArray[soi];
-					
-						if (endsWith(markerZIP, ".zip")) {
-							marker = replace(markerZIP, ".zip", "");
-							print("Presence of " +marker+ " in " + imgArray[img]);
-							maskImgTitle = imgArray[img] + "__" + marker + "__";
-							newImage(maskImgTitle, "8-bit black", width, height, 1);
+						marker = replace(markerZIP, ".zip", "");
 						
-					
-							roiManager("open", soiImgDir + File.separator + markerZIP);	// Open ROI 
-					
-						} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
-							marker = replace(markerZIP, "_abs.txt", "");
-							print("Absence of " +marker+ " in " + imgArray[img]);
-							maskImgTitle = imgArray[img] + "__" + marker + "__";
-							newImage(maskImgTitle, "8-bit black", width, height, 1);
-						
-						
-							makeRectangle(0, 0, 1, 1); // Create a fake ROI
-							roiManager("add");
+						//Check whether the channel was chosen for quantification
+						isChosenForQuantif = false;
+						for (usedI = 0; usedI < channelUsedQuantifArray.length; useI++) {
+							if (soiImgArray[soi] == channelUsedQuantifArray[usedI]+".zip") isChosenForQuantif = true;
 						}
-	
-						selectImage(maskImgTitle);
-						roiManager("Fill"); // On a black image, SOI is fill in white
-						roiManager("reset");	
-						roiManager("open", zoiImgZIP);
 						
-						/// Get name ZOI for the first image
-						if (firstImg) {
-							nZOI = roiManager("count");
-							zoiArray = newArray(nZOI);
-							for (zoi = 0; zoi < nZOI; zoi++) {
-								roiManager("select", zoi);
-								zoiArray[zoi] =  Roi.getName();
+						if (isChosenForQuantif) {
+							// First create a black image of the same size than the initial image with name composed of image name and markers/SOI
+							if (endsWith(markerZIP, ".zip")) {
+								print("Presence of " +marker+ " in " + imgArray[img]);
+								maskImgTitle = imgArray[img] + "__" + marker + "__";
+								newImage(maskImgTitle, "8-bit black", width, height, 1);
+								roiManager("open", soiImgDir + File.separator + markerZIP);	// Open ROI 
+						
+							} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
+								marker = replace(markerZIP, "_abs.txt", "");
+								print("Absence of " +marker+ " in " + imgArray[img]);
+								maskImgTitle = imgArray[img] + "__" + marker + "__";
+								newImage(maskImgTitle, "8-bit black", width, height, 1);
+							
+							
+								makeRectangle(0, 0, 1, 1); // Create a fake ROI
+								roiManager("add");
 							}
-							print("The measurements are taken for "+nZOI+" ROI: ");
-							Array.print(zoiArray); // required for to calculate per SOI arez relative to whole stained area
-							firstImg = false;
+		
+							selectImage(maskImgTitle);
+							roiManager("Fill"); // On a black image, SOI is fill in white
+							roiManager("reset");	
+							roiManager("open", zoiImgZIP);
+							
+							/// Get name ZOI for the first image
+							if (firstImg) {
+								nZOI = roiManager("count");
+								zoiArray = newArray(nZOI);
+								for (zoi = 0; zoi < nZOI; zoi++) {
+									roiManager("select", zoi);
+									zoiArray[zoi] =  Roi.getName();
+								}
+								print("The measurements are taken for "+nZOI+" ROI: ");
+								Array.print(zoiArray); // required for to calculate per SOI arez relative to whole stained area
+								firstImg = false;
+							}
+							///
+							
+							roiManager("deselect");
+							selectImage(maskImgTitle);
+							
+							// roiManager Measure allow to get one measure for a single SOI for all Zone of Interest
+							roiManager("Measure");
+							selectWindow("Results");
+							areaZOIArray = Table.getColumn("Area");
+							percSOIperZOIArray = Table.getColumn("%Area");
+							areaSOIArray = newArray(zoiArray.length);
+							
+							for (zoi = 0; zoi < areaZOIArray.length; zoi++) {
+								areaSOIArray[zoi] = areaZOIArray[zoi] * percSOIperZOIArray[zoi];
+							}
+							close("Results");
+							
+							print("Length of areaZOIArray: " + areaZOIArray.length );
+							
+							// Temporarily store the measurements in a temporary table until all SOI measurements from all ZOIs have been retrieved
+							for (measure = 0; measure < areaZOIArray.length; measure++) {
+								// Get results and name of ZOI
+								tempImgArray[tempMeasureCount] = imgTitle;
+								tempMarkerArray[tempMeasureCount] = marker;
+								tempZoneArray[tempMeasureCount] = zoiArray[measure];
+								tempAreaZOIArray[tempMeasureCount] = areaZOIArray[measure];
+								tempPercSOIperZOIArray[tempMeasureCount] = percSOIperZOIArray[measure];
+								tempAreaSOIArray[tempMeasureCount] = areaSOIArray[measure];
+								tempMeasureCount++;
+							}
+							nZOI = roiManager("count");
+							roiManager("reset");
+							
+							/// At the end of each soi, there are 6 array updated
+							/// - imgArray = name of the image analyzed
+							/// - markerArray = name of the marker analyzed
+							/// - zoneArray = name of the zone in which the marker was analyzed
+						} else {
+							print(marker + " was not chosen for quantification");
 						}
-						///
-						
-						roiManager("deselect");
-						selectImage(maskImgTitle);
-						
-						// roiManager Measure allow to get one measure for a single SOI for all Zone of Interest
-						roiManager("Measure");
-						selectWindow("Results");
-						areaZOIArray = Table.getColumn("Area");
-						percSOIperZOIArray = Table.getColumn("%Area");
-						areaSOIArray = newArray(zoiArray.length);
-						
-						for (zoi = 0; zoi < areaZOIArray.length; zoi++) {
-							areaSOIArray[zoi] = areaZOIArray[zoi] * percSOIperZOIArray[zoi];
-						}
-						close("Results");
-						
-						print("Length of areaZOIArray: " + areaZOIArray.length );
-						
-						// Temporarily store the measurements in a temporary table until all SOI measurements from all ZOIs have been retrieved
-						for (measure = 0; measure < areaZOIArray.length; measure++) {
-							// Get results and name of ZOI
-							tempImgArray[tempMeasureCount] = imgTitle;
-							tempMarkerArray[tempMeasureCount] = marker;
-							tempZoneArray[tempMeasureCount] = zoiArray[measure];
-							tempAreaZOIArray[tempMeasureCount] = areaZOIArray[measure];
-							tempPercSOIperZOIArray[tempMeasureCount] = percSOIperZOIArray[measure];
-							tempAreaSOIArray[tempMeasureCount] = areaSOIArray[measure];
-							tempMeasureCount++;
-						}
-						nZOI = roiManager("count");
-						roiManager("reset");
-						
-						/// At the end of each soi, there are 6 array updated
-						/// - imgArray = name of the image analyzed
-						/// - markerArray = name of the marker analyzed
-						/// - zoneArray = name of the zone in which the marker was analyzed
 					}
 						
 					// Now that all the measurements have been collected, calculate for each ZOI the total area stained for each SOI,
@@ -317,6 +359,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 					finalAreaSOIArray = Array.concat(finalAreaSOIArray, tempAreaSOIArray);
 					finalTotAreaSOIArray = Array.concat(finalTotAreaSOIArray, tempTotAreaSOIArray);
 					finalPercSOIperTotSOIArray = Array.concat(finalPercSOIperTotSOIArray, tempPercSOIperTotSOIArray);
+				
 				} else {
 					print("No corresponding ZOI or SOI file found");
 				}
@@ -336,7 +379,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 	Table.setColumn("totArea_SOI", finalTotAreaSOIArray);
 	Table.setColumn("perc_SOI_relativeto_totSOI", finalPercSOIperTotSOIArray);
 	Table.update;
-	Table.save(outputDir + File.separator + drawer + ".csv");
+	Table.save(outputDir + File.separator + drawer + "_" + channelUsedQuantifStr + ".csv");
 	
 	run("Close All");
 	close("Measure");
