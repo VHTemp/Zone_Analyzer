@@ -7,7 +7,7 @@ macro "Remote-Injury" {
 	ZoiDir = getArgument();
 	library = getDirectory("macros") + "czaLibrary/function/";
 	wholeSectionDirectory = File.getParent(ZoiDir) + "/Whole-section/";
-	drawerDir = getDirectory("macros") + "/czaLibrary/CZA_drawer/";
+	segmenterDir = getDirectory("macros") + "/czaLibrary/CZA_drawer/";
 	
 	imgTitle = getTitle();
 	selectImage(imgTitle);
@@ -28,7 +28,7 @@ macro "Remote-Injury" {
 	}
 	if (!wholeSectionROIpresent) {
 		print("Whole-section ROI NOT found");
-		runMacro(drawerDir + "Whole-section.ijm", ZoiDir);
+		runMacro(segmenterDir + "Whole-section.ijm", ZoiDir);
 	}
 	
 	roiManager("deselect");
