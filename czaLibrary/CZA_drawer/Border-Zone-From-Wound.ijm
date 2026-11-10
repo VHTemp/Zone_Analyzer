@@ -55,7 +55,6 @@ macro "Border-Zone-From-Wound" {
 	remoteInjuryROIpresent = false;
 	if (File.exists(remoteInjuryDirectory)) {
 		array = getFileList(remoteInjuryDirectory);
-		Array.print(array);
 		
 		for (a = 0; a < array.length; a++) {
 			roiName = replace(array[a], ".zip", "");
