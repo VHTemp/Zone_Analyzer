@@ -4,6 +4,7 @@
 macro "Border-Zone-From-Wound" {
 	print("");
 	print("Start segmenter to define border zone from wound");
+	macroName = "Border-Zone-From-Wound"; // Just to find out, in the debug window, which macro has a bug
 	ZoiDir = getArgument();
 	library = getDirectory("macros") + "czaLibrary/function/";
 	remoteInjuryDirectory = File.getParent(ZoiDir) + "/Remote-Injury/";
@@ -65,9 +66,11 @@ macro "Border-Zone-From-Wound" {
 			}
 		}
 	}
+	
 	if (!remoteInjuryROIpresent) {
-		print("Whole-section ROI NOT found");
-		runMacro(segmenterDir + "Remote-Injury.ijm", ZoiDir);
+		print("Remote-Injury ROI NOT found");
+		action = runMacro(segmenterDir + "Remote-Injury.ijm", ZoiDir);
+		if (action == "Delete" || action=="Stop Segmentation" || action=="[aborted]") exit;
 	}
 	
 	// Check whether an wound was detected
@@ -133,6 +136,9 @@ macro "Border-Zone-From-Wound" {
 			runMacro(library+"closeAllWindows.ijm");
 			exit("Macro stopped");
 		}	
+	} else {
+		roiManager("save", ZoiDir+imgTitle+".zip");
+		print("Save ROI in: " + ZoiDir);
 	}
 	
 	close("Mask");

@@ -4,6 +4,7 @@
 macro "Remote-Injury" {
 	print("");
 	print("Start segmenter to define Remote and Injury zone");
+	macroName = "Remote-Injury"; // Just to find out, in the debug window, which macro has a bug
 	ZoiDir = getArgument();
 	library = getDirectory("macros") + "czaLibrary/function/";
 	wholeSectionDirectory = File.getParent(ZoiDir) + "/Whole-section/";
@@ -26,10 +27,11 @@ macro "Remote-Injury" {
 			}
 		}
 	}
+	
 	if (!wholeSectionROIpresent) {
 		print("Whole-section ROI NOT found");
 		action = runMacro(segmenterDir + "Whole-section.ijm", ZoiDir);
-		if (action == "Delete") exit;
+		if (action == "Delete" || action=="Stop Segmentation" || action=="[aborted]") exit;
 	}
 	
 	roiManager("deselect");
@@ -56,6 +58,7 @@ macro "Remote-Injury" {
 	
 	actionStr = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Stop Segmentation";
 	action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
+	return action;
 	
 	if (action=="Stop Segmentation") {
 		runMacro(library+"closeAllWindows.ijm");
@@ -65,8 +68,6 @@ macro "Remote-Injury" {
 	close("Mask");
 	close("Summary");
 	close("Results");
-	
-	return action;
 }
 
 

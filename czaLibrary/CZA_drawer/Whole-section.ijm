@@ -5,9 +5,9 @@
 macro "Whole-section" {
 	
 	print("Start segmenter to define Whole-section");
+	macroName = "Whole-section"; // Just to find out, in the debug window, which macro has a bug
 	
 	ZoiDir = getArgument();
-	
 	requires("1.54j");
 	library = getDirectory("macros") + "czaLibrary/function/";
 	run("Set Measurements...", "area display redirect=None decimal=3");
@@ -66,7 +66,7 @@ macro "Whole-section" {
 	close("Summary");
 	
 		/// Second, remove ROI that does not corresponds to the section of interet
-	if(roiManager("count")<25) {
+	if(roiManager("count")<10) {
 		if(roiManager("count")>1) {
 			n = roiManager("count");
 			columns = 4;
@@ -74,7 +74,7 @@ macro "Whole-section" {
 			roiNameList = newArray(n);
 			checkArray = newArray(n);
 			
-			if (roiManager("count")<10) {
+			if (roiManager("count")<5) {
 				for (i = 0; i < roiNameList.length; i++) {
 					checkArray[i] = false;
 					roiNameList[i] = i+1;
@@ -226,7 +226,13 @@ macro "Whole-section" {
 	selectImage(imgTitle);
 	setForegroundColor(0, 255, 255);
 	setLocation_img();
-		
+	
+	if (roiManager("count") == 0) {
+		setTool("freehand");
+		selectImage(imgTitle);
+		waitForUser("Error during semi-automatic segmentation of the section.\nPlease circle it manually.");
+		roiManager("add");
+	}
 	roiManager("select", 0);
 	roiManager("rename", "section");
 	
