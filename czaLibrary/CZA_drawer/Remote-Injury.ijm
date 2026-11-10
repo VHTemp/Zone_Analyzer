@@ -28,7 +28,8 @@ macro "Remote-Injury" {
 	}
 	if (!wholeSectionROIpresent) {
 		print("Whole-section ROI NOT found");
-		runMacro(segmenterDir + "Whole-section.ijm", ZoiDir);
+		action = runMacro(segmenterDir + "Whole-section.ijm", ZoiDir);
+		if (action == "Delete") exit;
 	}
 	
 	roiManager("deselect");
@@ -64,6 +65,8 @@ macro "Remote-Injury" {
 	close("Mask");
 	close("Summary");
 	close("Results");
+	
+	return action;
 }
 
 

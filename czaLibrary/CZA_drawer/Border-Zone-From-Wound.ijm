@@ -60,17 +60,18 @@ macro "Border-Zone-From-Wound" {
 			roiName = replace(array[a], ".zip", "");
 			if (roiName == imgTitle) {
 				roiManager("open", remoteInjuryDirectory+roiName+".zip");
-				wholeSectionROIpresent = true;
+				remoteInjuryROIpresent = true;
 				print("Whole-section ROI found");
 			}
 		}
 	}
-	if (!remoteInjuryDirectory) {
+	if (!remoteInjuryROIpresent) {
 		print("Whole-section ROI NOT found");
 		runMacro(segmenterDir + "Remote-Injury.ijm", ZoiDir);
 	}
 	
 	// Check whether an wound was detected
+	isBorderZoneDrawn = false;
 	roiManager("Select", 0);
 	if(Roi.getName() == "Uninjured") {
 		print("Section does not contains injury, border zones will not be defined.");
@@ -120,15 +121,18 @@ macro "Border-Zone-From-Wound" {
 			roiManager("Select", roi2);
 			roiManager("Rename", "Remote");
 			}
-		}	
+		}
+		isBorderZoneDrawn = true;
 	}
 	setBatchMode("exit and display");
 	
-	actionStr = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Stop Segmentation";
-	action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
-	if (action=="Stop Segmentation") {
-		runMacro(library+"closeAllWindows.ijm");
-		exit("Macro stopped");
+	if (isBorderZoneDrawn) { // zoiCorrection called only if borderZone drawn
+		actionStr = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Stop Segmentation";
+		action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
+		if (action=="Stop Segmentation") {
+			runMacro(library+"closeAllWindows.ijm");
+			exit("Macro stopped");
+		}	
 	}
 	
 	close("Mask");

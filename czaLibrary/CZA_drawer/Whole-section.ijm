@@ -238,6 +238,8 @@ macro "Whole-section" {
 		exit("Macro stopped");
 	}
 	
+	return action;
+	
 	close("Mask");
 	close("Summary");
 	close("Results");
