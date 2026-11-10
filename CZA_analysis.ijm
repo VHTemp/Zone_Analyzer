@@ -246,7 +246,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 						
 						//Check whether the channel was chosen for quantification
 						isChosenForQuantif = false;
-						for (usedI = 0; usedI < channelUsedQuantifArray.length; useI++) {
+						for (usedI = 0; usedI < channelUsedQuantifArray.length; usedI++) {
 							if (soiImgArray[soi] == channelUsedQuantifArray[usedI]+".zip") isChosenForQuantif = true;
 						}
 						
