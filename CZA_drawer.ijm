@@ -7,31 +7,50 @@ runMacro(library+"closeAllWindows.ijm");
 
 // Start the plugin 
 print("#################################################");
-print("#### Start Drawer from Custome Zone Analyzer ####");
+print("#### Start Segmenter from Custome Zone Analyzer ####");
 print("#################################################");
 setLocation_Log();
 setLocation_ROIManager();
 
 // Ask the input directory
 Dialog.create("Input directory");
-Dialog.addMessage("#### Start CZA Drawer ####");
+Dialog.addMessage("#### Start CZA Segmenter ####");
 Dialog.addMessage("This macro allow you to define Zone of Interest (ZOI).");
 Dialog.addMessage("");
 Dialog.addDirectory("Select folder containing images", "");
+Dialog.addMessage("OR");
+Dialog.addFile("Select a specific image", "");
 Dialog.addChoice("What do you want to do? ", newArray("Define new Zone of Interest", "Check and correct Zone of Interest previously defined"));
-setLocation_Dialog();
 Dialog.show();
 
 // Get inuput path, parent path as well as CZA_setting path + Creation of pathTable (allow to communicate with other macro)
-inputDir = Dialog.getString();
+imgDir = Dialog.getString();
+speImgDir = Dialog.getString();
 action = Dialog.getChoice();
-imgArray = getFileList(inputDir); // List of images
-parentDir = File.getParent(inputDir);
+if (imgDir != "") {
+	parentDir = File.getParent(imgDir);
+	imgArray = getFileList(imgDir); // List of images
+} else {
+	imgDir = File.getParent(speImgDir);
+	parentDir = File.getParent(imgDir);
+	
+	simpleImgDir = replace(imgDir, " ", "_");
+	simpleImgDir = replace(simpleImgDir, "/", "");
+	simpleImgDir = replace(simpleImgDir, "\\", "");
+	simpleSpeImgDir = replace(speImgDir, " ", "_");
+	simpleSpeImgDir = replace(simpleSpeImgDir, "/", "");
+	simpleSpeImgDir = replace(simpleSpeImgDir, "\\", "");
+	print(simpleImgDir);
+	print(simpleSpeImgDir);
+	speImgTitle = replace(simpleSpeImgDir, simpleImgDir, "");
+	imgArray = newArray(speImgTitle);
+}
 fileArray = getFileList(parentDir);
- // List of files in the parent directory
+
+// List of files in the parent directory
 settingDir = parentDir+"/CZA_setting/";
 
-runMacro(library + "czaSettingCreator.ijm", inputDir); // Check whether the parent directory contains already all folder required for CZA plugin.
+runMacro(library + "czaSettingCreator.ijm", imgDir); // Check whether the parent directory contains already all folder required for CZA plugin.
 
 // Load general setting
 open(settingDir+"/genSetting.csv");
@@ -77,28 +96,32 @@ if (action == "Define new Zone of Interest") {
 		//Rese tDirectory
 		ZoiSettingDir = settingDir+"ZOI/";
 		ZoiDir = parentDir+"/ZOI/";
-		drawerDir = getDirectory("macros") + "czaLibrary/CZA_drawer/";
-		drawerArray = getFileList(drawerDir);
-		properDrawerArray = drawerArrayToDrawerList(drawerArray);
+		segmenterDir = getDirectory("macros") + "czaLibrary/CZA_drawer/";
+		segmenterArray = getFileList(segmenterDir);
+		segmenterArray = segmenterArrayToSegmenterList(segmenterArray);
 	
-		// Select a drawer and if already exist, ask the user what he/she wants to do
-		Dialog.create("Choose a drawer & channels");
+		// Select a segmenter and if already exist, ask the user what he/she wants to do
+		Dialog.create("Choose a segmenter & channels");
 		setLocation_Dialog();
-		Dialog.addMessage("Choose one of the drawer available");
-		Dialog.addChoice("Drawer: ", properDrawerArray);
+		Dialog.addMessage("Choose one of the segmenter available");
+		Dialog.addChoice("Segmenter: ", segmenterArray);
+		Dialog.addMessage("");
+		Dialog.addMessage("If segmentation has already begun with this segmenter,");
+		Dialog.addChoice("would you like to use the same settings? ", newArray("Yes", "No"), "Yes");
 		Dialog.addMessage("");
 		Dialog.show();
 		
-		properDrawer = Dialog.getChoice();
-		drawer = replace(List.get(properDrawer), ".ijm", "");
+		cleanSegmenter = Dialog.getChoice();
+		segmenter = replace(List.get(cleanSegmenter), ".ijm", "");
+		useSameSetting = Dialog.getChoice();
 		
 	
-		// Check whether this drawer was already used to segment these images
-		runMacro(library+"makeDirectoryIf.ijm", drawer+"||"+ZoiDir);
-		ZoiDir = ZoiDir+drawer+"/";
+		// Check whether this segmenter was already used to segment these images
+		runMacro(library+"makeDirectoryIf.ijm", segmenter+"||"+ZoiDir);
+		ZoiDir = ZoiDir+segmenter+"/";
 		
-		runMacro(library+"makeDirectoryIf.ijm", drawer+"||"+ settingDir+"ZOI/");
-		ZoiSettingDir = ZoiSettingDir+drawer+"/";
+		runMacro(library+"makeDirectoryIf.ijm", segmenter+"||"+ settingDir+"ZOI/");
+		ZoiSettingDir = ZoiSettingDir+segmenter+"/";
 		
 		//Select/Define channel for ROI segmentation
 		runMacro(library+"makeTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
@@ -106,7 +129,7 @@ if (action == "Define new Zone of Interest") {
 		selectWindow("usedChannels.csv");
 		sizeTable = Table.size();
 		
-		if (sizeTable == 0) {
+		if (sizeTable == 0 || useSameSetting == "No") {
 			nameChannelUseArray = newArray();
 			indexChannelUseArray = newArray();
 			nameChannelNotUseArray = newArray();
@@ -154,7 +177,7 @@ if (action == "Define new Zone of Interest") {
 		}
 		
 		// Get array for image that have to be segmented
-		toBeAnalyzed = runMacro(library+"find_unprocessed_images.ijm", inputDir+"||"+ZoiDir);
+		toBeAnalyzed = runMacro(library+"find_unprocessed_images.ijm", imgDir+"||"+ZoiDir);
 		toBeAnalyzed = split(toBeAnalyzed, "||");
 		imgCountDown = toBeAnalyzed.length;
 		print("Number of image to segment: " + imgCountDown);
@@ -164,7 +187,7 @@ if (action == "Define new Zone of Interest") {
 		if (imgCountDown > 0 && sizeTable != 0) {
 			Dialog.create("Segmentation");
 			setLocation_Dialog();
-			Dialog.addMessage(imgCountDown + " images left to segment (out of " + imgArray.length + ") with " + properDrawer);
+			Dialog.addMessage(imgCountDown + " images left to segment (out of " + imgArray.length + ") with " + cleanSegmenter);
 			Dialog.addCheckbox("Do you want to continue?", true);
 			Dialog.show();
 			if (Dialog.getCheckbox() != 1) {
@@ -175,14 +198,16 @@ if (action == "Define new Zone of Interest") {
 	
 		if (imgCountDown == 0) {
 			runMacro(library+"closeAllWindows.ijm");
-			exit("All images were segmented with this drawer.\nTo redefine ZOI, delete ZOI in ZOI folder.");
+			exit("All images were segmented with this segmenter.\nTo redefine ZOI, delete ZOI in ZOI folder.");
 		}
 		
 		for (img = 0; img < toBeAnalyzed.length; img++) {
-		
-			imgTitle = toBeAnalyzed[img];
+			print("");
+			print("-----------------------------------------------------------------------");
 			print(imgCountDown + " images left to segment (out of " + imgArray.length + ")");
-			open(inputDir+"/"+imgTitle);
+			imgTitle = toBeAnalyzed[img];
+			print("Open image: " + imgTitle);
+			open(imgDir+"/"+imgTitle);
 			setLocation_img();
 			
 			// Select only channel required for the segmentation.
@@ -205,7 +230,7 @@ if (action == "Define new Zone of Interest") {
 				rename(imgTitle);
 				setLocation_img();
 			}
-			action = runMacro(drawerDir + drawer +".ijm", ZoiDir);
+			action = runMacro(segmenterDir + segmenter +".ijm", ZoiDir);
 			roiManager("reset");
 			run("Close All");
 			if (action == "Stop Segmentation") exit("Macro stopped");
@@ -244,33 +269,33 @@ if (action == "Define new Zone of Interest") {
 		exit("No ZOI found in " + ZoiDir);
 		
 	} else if (zoiArray.length == 1) {
-		drawer = zoiArray[0];
-		drawer = removeFileSeparator(drawer);
-		print("Only single ZOI found: " + drawer);
+		segmenter = zoiArray[0];
+		segmenter = removeFileSeparator(segmenter);
+		print("Only single ZOI found: " + segmenter);
 		
 	} else if (zoiArray.length > 1) {
-		properDrawerArray = drawerArrayToDrawerList(zoiArray);
+		segmenterArray = segmenterArrayToSegmenterList(zoiArray);
 		
-		Dialog.create("Choose a Drawer");
+		Dialog.create("Choose a Segmenter");
 		setLocation_Dialog();
 		Dialog.addMessage("Choose the ZOI you want to check and or correct");
-		Dialog.addChoice("Which ZOI: ", properDrawerArray);
+		Dialog.addChoice("Which ZOI: ", segmenterArray);
 		Dialog.addChoice("Do you want to use the same channels you defined previously? ", newArray("yes", "no"), "yes");
 		Dialog.show();
-		properDrawer = Dialog.getChoice();
+		cleanSegmenter = Dialog.getChoice();
 		useSameChannel = Dialog.getChoice();
 		
-		drawer = List.get(properDrawer);
-		drawer = removeFileSeparator(drawer); // Required because file path finish with / or \\
-		print("User chose: " + drawer);
+		segmenter = List.get(cleanSegmenter);
+		segmenter = removeFileSeparator(segmenter); // Required because file path finish with / or \\
+		print("User chose: " + segmenter);
 	}
 	
-	// Add drawer name to directory
-	ZoiDir = ZoiDir + drawer + "/";
+	// Add segmenter name to directory
+	ZoiDir = ZoiDir + segmenter + "/";
 	print("ZOI will be opened from and saved in ");
 	print(ZoiDir);
 	
-	ZoiSettingDir = ZoiSettingDir+drawer+"/";
+	ZoiSettingDir = ZoiSettingDir+segmenter+"/";
 	print("ZOI setting are in  ");
 	print(ZoiSettingDir);
 	
@@ -315,7 +340,7 @@ if (action == "Define new Zone of Interest") {
 			print("Image "+ lastCheckedImgIndex + "/"+ imgArray.length);
 			
 			print("Open image " + imgTitle);
-			open(inputDir+"/"+imgTitle);
+			open(imgDir+"/"+imgTitle);
 			setLocation_img();
 			
 			print("Open Zone... ");
@@ -359,7 +384,7 @@ function removeFileSeparator(str) {
 	return str;
 }
 
-function drawerArrayToDrawerList(inputArray) {
+function segmenterArrayToSegmenterList(inputArray) {
 	List.clear();
 	outputArray = newArray(inputArray.length);
 	for (i = 0; i < inputArray.length; i++) {
