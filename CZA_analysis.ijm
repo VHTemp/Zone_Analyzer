@@ -203,6 +203,8 @@ if (typeAnalysis == "Perc_Area_stained") {
 	
 	for (img = 0; img < imgArray.length; img++) {
 		if (endsWith(imgArray[img], ".tif") || endsWith(imgArray[img], ".tiff")) {
+			print("");
+			print("-----------------------------------------------------");
 			print("Image number "+ img+1 +" (total: "+imgArray.length+")");
 			print("Image ID: "+ imgArray[img]);
 			imgTitle = imgArray[img];
@@ -230,6 +232,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 					print("Close image...");
 					
 					// create array that will temporarly saved the information prior adding them to the final array
+					print("Create temporary arrays...");
 					tempImgArray = newArray();
 					tempMarkerArray = newArray();
 					tempZoneArray = newArray();
@@ -243,6 +246,8 @@ if (typeAnalysis == "Perc_Area_stained") {
 					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each signal of interest will be open one by one
 						markerZIP = soiImgArray[soi];
 						marker = replace(markerZIP, ".zip", "");
+						print("");
+						print("Processing " + marker);
 						
 						//Check whether the channel was chosen for quantification
 						isChosenForQuantif = false;
@@ -257,24 +262,31 @@ if (typeAnalysis == "Perc_Area_stained") {
 								maskImgTitle = imgArray[img] + "__" + marker + "__";
 								newImage(maskImgTitle, "8-bit black", width, height, 1);
 								roiManager("open", soiImgDir + File.separator + markerZIP);	// Open ROI 
+								print("Create black image & Load SOI done...");
 						
 							} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
 								marker = replace(markerZIP, "_abs.txt", "");
 								print("Absence of " +marker+ " in " + imgArray[img]);
 								maskImgTitle = imgArray[img] + "__" + marker + "__";
 								newImage(maskImgTitle, "8-bit black", width, height, 1);
+								print("Create black image done...");
 							
 							
 								makeRectangle(0, 0, 1, 1); // Create a fake ROI
 								roiManager("add");
+								print("Fake ROI done...");
 							}
 		
 							selectImage(maskImgTitle);
 							roiManager("Fill"); // On a black image, SOI is fill in white
+							print("Create mask image done...");
+							
+							print("Open each ZOI now");
 							roiManager("reset");	
 							roiManager("open", zoiImgZIP);
 							
 							/// Get name ZOI for the first image
+							/// Bug: If the first image has fewer ROIs than the subsequent ones
 							if (firstImg) {
 								nZOI = roiManager("count");
 								zoiArray = newArray(nZOI);
