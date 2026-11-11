@@ -3,7 +3,7 @@
 // Initialization
 // General variable
 /// Directory
-var inputDir, settingDir, segImgDir, soiSettingDir; 
+var imgDir, settingDir, segImgDir, soiSettingDir; 
 /// General variable from genSetting
 var nameChannelUseArray, colorChannelArray, positionChannelArray;
 ///Variable of checkDimensionImg
@@ -35,23 +35,23 @@ Dialog.addMessage("After the first image, other image from the same folder will 
 Dialog.show();
 
 print("Get input file names");
-inputDir = Dialog.getString();
-print("Directory containing the images: " + inputDir);
+imgDir = Dialog.getString();
+print("Directory containing the images: " + imgDir);
 
 useRefImg = Dialog.getCheckbox();
 doSetupSession = Dialog.getCheckbox();
 
-imgArray = getFileList(inputDir);
+imgArray = getFileList(imgDir);
 print("Number of images detected: " + imgArray.length);
 
-parentDir = File.getParent(inputDir);
+parentDir = File.getParent(imgDir);
 fileArray = getFileList(parentDir);
  // List of files in the parent directory
 settingDir = parentDir+"/CZA_setting/";
 soiSettingDir = settingDir+"SOI/";
 segImgDir = parentDir + "/SOI/";
 
-runMacro(library + "czaSettingCreator.ijm", inputDir);
+runMacro(library + "czaSettingCreator.ijm", imgDir);
 
 // Load general setting
 open(settingDir+"/genSetting.csv");
@@ -175,14 +175,14 @@ if (doSetupSession) {
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("");
 		print("Open image n°" + img+1);
-		if (img == 0 && useRefImg) {
+		if (useRefImg) {
 			print("Open a specific reference image");
 			open(File.openDialog("Select image: "));
 			refImgTitle = getTitle();
 			imgTitle = getTitle();
 		} else {
 			randomImg = floor(random() * imgArray.length);
-			open(inputDir+File.separator+imgArray[randomImg]);
+			open(imgDir+File.separator+imgArray[randomImg]);
 			imgTitle = getTitle();
 			if (img == 0) {
 				print("Open a random image as reference image");
@@ -195,10 +195,11 @@ if (doSetupSession) {
 		img++;
 		Dialog.create("Image n°" + img + "done");
 		Dialog.addMessage("You have defined the settings for segmenting the " + nameChannelArray.length + "channel(s)");
-		Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open next image", "Stop setup session", "Stop setup session and perform segmentation"), 2, 1, "Open next Image");
+		Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open next image", "Open a specific image", "Stop setup session", "Stop setup session and perform segmentation"), 2, 1, "Open next Image");
 		Dialog.show();
 		
 		choice = Dialog.getRadioButton();
+		useRefImgDir = Dialog.getString();
 		
 		if (choice == "Stop setup session") {
 			runMacro(library+"closeAllWindows.ijm");
@@ -208,9 +209,14 @@ if (doSetupSession) {
 			doSetupSession = false;
 			print("Setup session stopped");
 			break;
+		} else if (choice == "Open a specific image") {
+			useRefImg = true;
+		} else if (choice == "Open next image") {
+			useRefImg = false;
 		}
 	}
 }
+
 //// Script for segmentation
 if(!doSetupSession) {
 	print("~~~~~~~~~~~~~~~~~~~~~");
@@ -221,7 +227,7 @@ if(!doSetupSession) {
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("");
 		print("Open image n°" + img+1);
-		open(inputDir+File.separator+imgArray[img]);
+		open(imgDir+File.separator+imgArray[img]);
 		imgTitle = getTitle();
 		runMacro(library+"makeDirectoryIf.ijm", imgTitle+"||"+segImgDir);
 		performSegmentation(img, imgTitle, "segmentation");
