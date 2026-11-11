@@ -1,5 +1,6 @@
 // Initialization
 var library, lastCheckedImgIndex, imgArray;
+var imgDir, parentDir, simpleImgDir, simpleSpeImgDir, speImgTitle, imgArray;
 
 /// Install library
 library = getDirectory("macros") + "czaLibrary/function/";
@@ -27,23 +28,11 @@ Dialog.show();
 imgDir = Dialog.getString();
 speImgDir = Dialog.getString();
 action = Dialog.getChoice();
-if (imgDir != "") {
+if (speImgDir == "") {
 	parentDir = File.getParent(imgDir);
-	imgArray = getFileList(imgDir); // List of images
+	imgArray = getFileList(imgDir); // Array of images
 } else {
-	imgDir = File.getParent(speImgDir);
-	parentDir = File.getParent(imgDir);
-	
-	simpleImgDir = replace(imgDir, " ", "_");
-	simpleImgDir = replace(simpleImgDir, "/", "");
-	simpleImgDir = replace(simpleImgDir, "\\", "");
-	simpleSpeImgDir = replace(speImgDir, " ", "_");
-	simpleSpeImgDir = replace(simpleSpeImgDir, "/", "");
-	simpleSpeImgDir = replace(simpleSpeImgDir, "\\", "");
-	print(simpleImgDir);
-	print(simpleSpeImgDir);
-	speImgTitle = replace(simpleSpeImgDir, simpleImgDir, "");
-	imgArray = newArray(speImgTitle);
+	processWithspeImfDir(speImgDir);
 }
 fileArray = getFileList(parentDir);
 
@@ -91,6 +80,7 @@ if (Table.columnExists("ftSbBgChannel")) {
 	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 }
 
+keepSameSegmenter = false;
 if (action == "Define new Zone of Interest") {
 	while (true) {
 		//Rese tDirectory
@@ -101,19 +91,21 @@ if (action == "Define new Zone of Interest") {
 		segmenterArray = segmenterArrayToSegmenterList(segmenterArray);
 	
 		// Select a segmenter and if already exist, ask the user what he/she wants to do
-		Dialog.create("Choose a segmenter & channels");
-		setLocation_Dialog();
-		Dialog.addMessage("Choose one of the segmenter available");
-		Dialog.addChoice("Segmenter: ", segmenterArray);
-		Dialog.addMessage("");
-		Dialog.addMessage("If segmentation has already begun with this segmenter,");
-		Dialog.addChoice("would you like to use the same settings? ", newArray("Yes", "No"), "Yes");
-		Dialog.addMessage("");
-		Dialog.show();
-		
-		cleanSegmenter = Dialog.getChoice();
-		segmenter = replace(List.get(cleanSegmenter), ".ijm", "");
-		useSameSetting = Dialog.getChoice();
+		if (!keepSameSegmenter) {
+			Dialog.create("Choose a segmenter & channels");
+			setLocation_Dialog();
+			Dialog.addMessage("Choose one of the segmenter available");
+			Dialog.addChoice("Segmenter: ", segmenterArray);
+			Dialog.addMessage("");
+			Dialog.addMessage("If segmentation has already begun with this segmenter,");
+			Dialog.addChoice("would you like to use the same settings? ", newArray("Yes", "No"), "Yes");
+			Dialog.addMessage("");
+			Dialog.show();
+			
+			cleanSegmenter = Dialog.getChoice();
+			segmenter = replace(List.get(cleanSegmenter), ".ijm", "");
+			useSameSetting = Dialog.getChoice();
+		}
 		
 	
 		// Check whether this segmenter was already used to segment these images
@@ -177,14 +169,31 @@ if (action == "Define new Zone of Interest") {
 		}
 		
 		// Get array for image that have to be segmented
+		toBeAnalyzed = newArray();
+		if (speImgDir == "") {
 		toBeAnalyzed = runMacro(library+"find_unprocessed_images.ijm", imgDir+"||"+ZoiDir);
 		toBeAnalyzed = split(toBeAnalyzed, "||");
+		} else {
+			toBeAnalyzed[0] = imgArray[0];
+			if (File.exists(ZoiDir+toBeAnalyzed[0]+".zip")) {
+				jsDialogCancelCode = "var gd = new Packages.ij.gui.GenericDialog('Warning');" +
+							       "gd.addMessage('The image you want to segment has already been segmented');" +
+							       "gd.addMessage('If you continue, the previous segmentation will be replaced by the new one.');" +
+							       "gd.showDialog();" +
+							       "gd.wasCanceled() ? 'cancel' : 'ok';";
+		       	choice = eval("js", jsDialogCancelCode);
+       			if (choice == "" || choice == "cancel") {
+					run("Close All");
+					exit();
+					}
+			}
+		}
 		imgCountDown = toBeAnalyzed.length;
 		print("Number of image to segment: " + imgCountDown);
 		print("-------------------------------------------");
 	
 		// Start segmentation
-		if (imgCountDown > 0 && sizeTable != 0) {
+		if (imgCountDown > 0 && sizeTable != 0 && speImgDir == "") {
 			Dialog.create("Segmentation");
 			setLocation_Dialog();
 			Dialog.addMessage(imgCountDown + " images left to segment (out of " + imgArray.length + ") with " + cleanSegmenter);
@@ -206,7 +215,11 @@ if (action == "Define new Zone of Interest") {
 			print("-----------------------------------------------------------------------");
 			print(imgCountDown + " images left to segment (out of " + imgArray.length + ")");
 			imgTitle = toBeAnalyzed[img];
+			tmpDir = imgDir+ File.separator() +imgTitle;
 			print("Open image: " + imgTitle);
+			print("From " + tmpDir);
+			print("Is directory exit: " + File.exists(imgDir));
+			print("Is image exit: " + File.exists(tmpDir));
 			open(imgDir+"/"+imgTitle);
 			setLocation_img();
 			
@@ -230,26 +243,65 @@ if (action == "Define new Zone of Interest") {
 				rename(imgTitle);
 				setLocation_img();
 			}
-			action = runMacro(segmenterDir + segmenter +".ijm", ZoiDir);
+			roiManager("Show All");
+			roiManager("Deselect");
+			
+			action = runMacro(segmenterDir + segmenter +".ijm", ZoiDir); /// CALL SEGMENTER
+			
 			roiManager("reset");
 			run("Close All");
 			if (action == "Stop Segmentation") exit("Macro stopped");
 			imgCountDown--;
 		}
+		
+		if (speImgDir == "") {
+			Dialog.create("All images were segmented !");
+			Dialog.addMessage("Congrat ! All images were segmented !");
+			Dialog.addChoice("What do you want to do?", newArray("Continue with another segmentation", "Continue with the same segmentation", "Check and correct Zone of Interest previously defined", "Stop segmentation"));
+			Dialog.show();
+				
+			action = Dialog.getChoice();
+			if (action == "Check and correct Zone of Interest previously defined") {
+				break;
+				
+			} else if (action == "Stop segmentation") {
+				runMacro(library+"closeAllWindows.ijm");
+				exit;
+				
+			} else if (action == "Continue with another segmentation") {
+				print("Continue with another segmentation");
+				keepSameSegmenter = false;
+				
+			} else if (action == "Continue with another segmentation") {
+				print("Continue segmentation with the same segmenter ");
+				keepSameSegmenter = true;
+			}
 			
-		Dialog.create("All images were segmented !");
-		Dialog.addMessage("Congrat ! All images were segmented !");
-		Dialog.addChoice("What do you want to do?", newArray("Continue with another segmentation", "Check and correct Zone of Interest previously defined", "Stop segmentation"));
-		Dialog.show();
-			
-		action = Dialog.getChoice();
-		if (action == "Check and correct Zone of Interest previously defined") {
-			break;
-		} else if (action == "Stop segmentation") {
-			runMacro(library+"closeAllWindows.ijm");
-			exit("Stop macro");
 		} else {
-			print("Continue with another segmentation");
+			Dialog.create("Images segmented !");
+			Dialog.addMessage("Congrat ! The images was segmented !");
+			Dialog.addChoice("What do you want to do?", newArray("Segment with another segmenter", "Segment with the same segmenter", "Stop segmentation"));
+			Dialog.addMessage("");
+			Dialog.addFile("Select a specific image", speImgDir);
+			Dialog.addMessage("Note: The last image is selected by default.");
+			Dialog.show();
+				
+			action = Dialog.getChoice();
+			speImgDir = Dialog.getString();
+			processWithspeImfDir(speImgDir);
+			
+			if (action == "Segment with the same segmenter") {
+				print("Continue segmentation with the same segmenter ");
+				keepSameSegmenter = true;
+				
+			} else if (action == "Segment with another segmenter") {
+				print("Continue segmentation with another segmenter ");
+				keepSameSegmenter = false;
+			
+			} else if (action == "Stop segmentation") {
+				runMacro(library+"closeAllWindows.ijm");
+				exit;
+			}
 		}
 	}
 }
@@ -304,24 +356,30 @@ if (action == "Define new Zone of Interest") {
 	print("");
 	print("Check whether the user has started verifying/correcting the ZOI");
 	
+	isGoodLastIndex = false;
 	if(File.exists(ZoiSettingDir+"lastCheckedImgIndex.txt")) {
 		lastCheckedImgIndex = parseInt(File.openAsRawString(ZoiSettingDir+"lastCheckedImgIndex.txt"));
-		Dialog.create("Restart or continue");
-		setLocation_Dialog();
-		Dialog.addMessage("A previous session intended for verifying and correcting the ZOIs has been detected.");
-		Dialog.addMessage("Imaged checked: " + lastCheckedImgIndex+1 + " out of " + imgArray.length);
-		Dialog.addChoice("What do you want to do?", newArray("Continue", "Restart"));
-		Dialog.show();
-		
-		if(Dialog.getChoice() == "Restart") {
-			lastCheckedImgIndex = 0;
-			print("Verification restart from beginning");
-		} else {
-			print("Last imaged checked was index " + lastCheckedImgIndex);
-			lastCheckedImgIndex = openNextImg();
-			print("Continue from Image index" + lastCheckedImgIndex);
-		}		
-	} else {
+		if (lastCheckedImgIndex < imgArray.length) {
+			isGoodLastIndex = true;
+			Dialog.create("Restart or continue");
+			setLocation_Dialog();
+			Dialog.addMessage("A previous session intended for verifying and correcting the ZOIs has been detected.");
+			Dialog.addMessage("Imaged checked: " + lastCheckedImgIndex+1 + " out of " + imgArray.length);
+			Dialog.addChoice("What do you want to do?", newArray("Continue", "Restart"));
+			Dialog.show();
+			
+			if(Dialog.getChoice() == "Restart") {
+				lastCheckedImgIndex = 0;
+				print("Verification restart from beginning");
+			} else {
+				print("Last imaged checked was index " + lastCheckedImgIndex);
+				lastCheckedImgIndex = openNextImg();
+				print("Continue from Image index" + lastCheckedImgIndex);
+			}	
+		}
+	} 
+	
+	if (!isGoodLastIndex) {
 		lastCheckedImgIndex = 0;
 		File.saveString(lastCheckedImgIndex, ZoiSettingDir+"lastCheckedImgIndex.txt");
 	}
@@ -376,6 +434,23 @@ if (action == "Define new Zone of Interest") {
 }
 
 //// FUNCTION
+
+function processWithspeImfDir(speImgDir) { 
+		// get imgDir, parentDir, imgArray, speImgTitle from speImgDir
+		imgDir = File.getParent(speImgDir);
+		parentDir = File.getParent(imgDir);
+		
+		simpleImgDir = replace(imgDir, " ", "_");
+		simpleImgDir = replace(simpleImgDir, "/", "");
+		simpleImgDir = replace(simpleImgDir, "\\", "");
+		simpleSpeImgDir = replace(speImgDir, " ", "_");
+		simpleSpeImgDir = replace(simpleSpeImgDir, "/", "");
+		simpleSpeImgDir = replace(simpleSpeImgDir, "\\", "");
+		print(simpleImgDir);
+		print(simpleSpeImgDir);
+		speImgTitle = replace(simpleSpeImgDir, simpleImgDir, "");
+		imgArray = newArray(speImgTitle);
+	}
 
 function removeFileSeparator(str) {
 	// Function to remove "/" or "\\"
