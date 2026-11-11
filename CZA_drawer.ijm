@@ -221,6 +221,7 @@ if (action == "Define new Zone of Interest") {
 			print("Is directory exit: " + File.exists(imgDir));
 			print("Is image exit: " + File.exists(tmpDir));
 			open(imgDir+"/"+imgTitle);
+			run("Make Composite");
 			setLocation_img();
 			
 			// Select only channel required for the segmentation.
@@ -399,6 +400,7 @@ if (action == "Define new Zone of Interest") {
 			
 			print("Open image " + imgTitle);
 			open(imgDir+"/"+imgTitle);
+			run("Make Composite");
 			setLocation_img();
 			
 			print("Open Zone... ");
