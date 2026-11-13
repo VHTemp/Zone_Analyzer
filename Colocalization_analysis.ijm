@@ -202,12 +202,13 @@ for (img = 0; img < imgArray.length; img++) {
 	roiManager("open", soiDir+imgTitle+File.separator+refChannel+".zip");
 	roiManager("measure");
 	selectWindow("Results");
+	nRefChannelROI = Table.size();
 	xCol = Table.getColumn("X");
 	yCol = Table.getColumn("Y");
-	idArray = newArray(xCol.length);
-	zoneArray = newArray(xCol.length);
+	idArray = newArray(nRefChannelROI);
+	zoneArray = newArray(nRefChannelROI);
 	
-	for (roi = 0; roi < xCol.length; roi++) {
+	for (roi = 0; roi < nRefChannelROI; roi++) {
 		x = xCol[roi];
 		y = yCol[roi];
 		toUnscaled(x, y);
@@ -221,7 +222,58 @@ for (img = 0; img < imgArray.length; img++) {
 	selectWindow(tableName);
 	Table.setColumn("id", idArray);
 	Table.setColumn("zone", zoneArray);
-	Table.update();	
+	Table.update();
+	
+	// Start to get colocalization events
+	print("Start getting colocalization events");
+	run("Set Measurements...", "area_fraction display redirect=None decimal=0");
+	
+	for (soi = 0; soi < nonRefChannelArray.length; soi++) {
+		
+		//Initialization: retrieve marker of interest, reinitialize colocArray, open SOI
+		print("Initialization...");
+		channel = nonRefChannelArray[soi];
+		colocArray = newArray(nRefChannelROI);
+		roiManager("reset");
+		run("Clear Results");
+		
+		if (File.exists(soiDir+imgTitle+File.separator+channel+".zip")) {
+			print("ROI.zip file for " + channel + " detected");
+			roiManager("open", soiDir+imgTitle+File.separator+channel+".zip");
+			
+			// Make mask image
+			print("Make mask image...");
+			selectImage("blackImg");
+			run("Duplicate...", "title=mask");
+			setForegroundColor(255, 255, 255);
+			roiManager("Fill");
+			
+			// Measure mask image using ROI from reference channel 
+			print("Measure percentage of refChannel ROIs stained in white");
+			roiManager("reset");
+			roiManager("open", soiDir+imgTitle+File.separator+refChannel+".zip");
+			roiManager("measure");
+			selectWindow("Results");
+			percAreaArray = Table.getColumn("%Area");
+			
+			// Define if there is colocalization according user threshold
+			for (n = 0; n < percAreaArray.length; n++) {
+				if (percAreaArray[n] >= overlapF) {
+					colocArray[n]=1;
+				} else {
+					colocArray[n]=0;
+				}
+			}
+			
+		} else if (File.exists(soiDir+imgTitle+File.separator+channel+"_abs.txt")) {
+			print("No SOI detected for " + channel);
+			colocArray = Array.fill(colocArray, 0);
+		}
+		
+		// Update Table
+		selectWindow(tableName);
+		Table.setColumn(channel, colocArray);
+		Table.update();	
 }
 
 
