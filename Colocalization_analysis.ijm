@@ -14,7 +14,6 @@ var imgArray, soiArray, zoiArray;
 library = getDirectory("macros") + "czaLibrary/function/";
 runMacro(library+"closeAllWindows.ijm");
 
-
 // Get directory 
 Dialog.create("Directory");
 Dialog.addDirectory("Choose the directory that contains the images","");
@@ -78,7 +77,7 @@ print("Channel chosen for analysis: ");
 Array.print(useChannelArray);
 print("");
 
-/// Define channel of reference and overlap factors
+// Define channel of reference and overlap factors
 Dialog.create("Choose channel of reference");
 Dialog.addMessage("Choose a channel to use as reference channel:");
 Dialog.addRadioButtonGroup("Channel", useChannelArray, useChannelArray.length, 1, useChannelArray[0]);
@@ -92,7 +91,7 @@ overlapF = Dialog.getNumber();
 print("Channel of reference: " + refChannel);
 print("Overlap factor: " + overlapF);
 
-/// Define non reference channel
+// Define non reference channel
 nonRefChannelArray = newArray(nameChannelArray.length-1);
 count = 0;
 for (nChannel = 0; nChannel < nameChannelArray.length; nChannel++) {
@@ -103,10 +102,69 @@ for (nChannel = 0; nChannel < nameChannelArray.length; nChannel++) {
 	}
 }
 
+nonRefChannelArray = Array.sort(nonRefChannelArray);
+
 print("Non-reference channel: ");
 Array.print(nonRefChannelArray);
 nonRefChannelStr = String.join(nonRefChannelArray, "_");
 
+// Define all possible combinaison for colocalization
+/// To avoid any problem can be caused by the name of the channel, channelName will be simplified using simple lettre
+lettreArray= newArray(nonRefChannelArray.length);
+for (i = 0; i < nonRefChannelArray.length; i++) {
+	lettre = fromCharCode(65 + i);
+	List.set(lettre, nonRefChannelArray[i]);
+	lettreArray[i] = lettre;
+}
+
+/// Create all combinaison
+	// For each lettre: 
+	//   - Add the lettre
+	//   - then add this lettre to all other value in the combiArray
+nbrCombinaison = pow(2, nonRefChannelArray.length) - 1;
+combiArray = newArray(nbrCombinaison); 
+trueCombiArray = newArray(nbrCombinaison);
+nCombi = 0;
+nTrueCombi = 0;
+
+for (ch = 0; ch < nonRefChannelArray.length; ch++) {
+	nExisting = nCombi; // Keep the number of combinaison on which the the new lettre should be concatenate on.
+
+	combiArray[nCombi] = lettreArray[ch];
+	nCombi++;
+
+	for (k = 0; k < nExisting; k++) { // For loop activated after the first channel A, allow to concatenate new lettre to previous combinaison.
+		combiArray[nCombi] = combiArray[k] + "-" + lettreArray[ch];
+		trueCombiArray[nTrueCombi] = combiArray[nCombi]; // To get only combinaison with more than one channel
+		nCombi++;
+		nTrueCombi++;
+	}
+}
+
+// Recreate appropriate combinaison with true channel name
+print("Number total of combinaison: " + nbrCombinaison);
+
+channelCombiArray = newArray(combiArray.length);
+for (i = 0; i < combiArray.length; i++) {
+	channelCombiArray[i] = lettersToNames(combiArray[i]);
+	print("Combinaison " + (i + 1) + ": " + channelCombiArray[i]);
+}
+
+trueChannelCombiArray = newArray(trueCombiArray.length);
+for (i = 0; i < trueCombiArray.length; i++) {
+	trueChannelCombiArray[i] = lettersToNames(trueCombiArray[i]);
+}
+
+function lettersToNames(combi) {
+	// Transforme lettre to name channel according list
+	letters = split(combi, "-");
+	names = newArray(letters.length);
+	for (k = 0; k < letters.length; k++) {
+		names[k] = List.get(letters[k]);
+	}
+	return String.join(names, "-");
+}
+exit;
 print("");
 print("----------------------------------------------");
 
@@ -273,7 +331,12 @@ for (img = 0; img < imgArray.length; img++) {
 		// Update Table
 		selectWindow(tableName);
 		Table.setColumn(channel, colocArray);
-		Table.update();	
+		Table.update();
+		
+		print("Colocalization " + refChannel + "-" + channel + " done!");
+	}
+	
+	
 }
 
 
