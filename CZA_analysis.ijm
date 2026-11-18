@@ -1,16 +1,14 @@
 // This macro is part of CustomeZoneAnalyzer and come dowmstream CZA_drawer macro and CZA_segmentation
-
+print("\\Clear");
 print("######################################");
 print("##### Start CZA_analysis #####");
 print("######################################");
 
 
 // Initialization
-run("Close All");
 close("ROI Manager");
 close("Summary");
 close("Results");
-close("Log");
 
 // Get directory and image Array
 typeAnalysisArray = newArray("Perc_Area_stained", "check_image");
@@ -201,6 +199,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 	finalPercSOIperTotSOIArray = newArray();
 	firstImg = true;
 	
+	// Analysis 
 	for (img = 0; img < imgArray.length; img++) {
 		if (endsWith(imgArray[img], ".tif") || endsWith(imgArray[img], ".tiff")) {
 			print("");
@@ -236,6 +235,7 @@ if (typeAnalysis == "Perc_Area_stained") {
 					tempImgArray = newArray();
 					tempMarkerArray = newArray();
 					tempZoneArray = newArray();
+					tempZoiArray = newArray();
 					tempAreaZOIArray = newArray();
 					tempPercSOIperZOIArray = newArray();	
 					tempAreaSOIArray = newArray();
@@ -245,14 +245,15 @@ if (typeAnalysis == "Perc_Area_stained") {
 					
 					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each signal of interest will be open one by one
 						markerZIP = soiImgArray[soi];
-						marker = replace(markerZIP, ".zip", "");
+						if (endsWith(markerZIP, ".zip")) marker = replace(markerZIP, ".zip", "");
+						if (endsWith(markerZIP, "_abs.txt")) marker = replace(markerZIP, "_abs.txt", "");
 						print("");
 						print("Processing " + marker);
 						
 						//Check whether the channel was chosen for quantification
 						isChosenForQuantif = false;
 						for (usedI = 0; usedI < channelUsedQuantifArray.length; usedI++) {
-							if (soiImgArray[soi] == channelUsedQuantifArray[usedI]+".zip") isChosenForQuantif = true;
+							if (marker == channelUsedQuantifArray[usedI]) isChosenForQuantif = true;
 						}
 						
 						if (isChosenForQuantif) {
@@ -281,24 +282,16 @@ if (typeAnalysis == "Perc_Area_stained") {
 							roiManager("Fill"); // On a black image, SOI is fill in white
 							print("Create mask image done...");
 							
-							print("Open each ZOI now");
-							roiManager("reset");	
+							print("Open ZOI now");
+							roiManager("reset");
 							roiManager("open", zoiImgZIP);
-							
-							/// Get name ZOI for the first image
-							/// Bug: If the first image has fewer ROIs than the subsequent ones
-							if (firstImg) {
-								nZOI = roiManager("count");
-								zoiArray = newArray(nZOI);
-								for (zoi = 0; zoi < nZOI; zoi++) {
-									roiManager("select", zoi);
-									zoiArray[zoi] =  Roi.getName();
-								}
-								print("The measurements are taken for "+nZOI+" ROI: ");
-								Array.print(zoiArray); // required for to calculate per SOI arez relative to whole stained area
-								firstImg = false;
+							print(roiManager("count") + " ZOI found: ");
+							for (zoi = 0; zoi < roiManager("count"); zoi++) {
+								roiManager("select", zoi);
+								tempZoiArray[zoi] =  Roi.getName();
 							}
-							///
+							Array.print(tempZoiArray);
+							
 							
 							roiManager("deselect");
 							selectImage(maskImgTitle);
@@ -306,29 +299,32 @@ if (typeAnalysis == "Perc_Area_stained") {
 							// roiManager Measure allow to get one measure for a single SOI for all Zone of Interest
 							roiManager("Measure");
 							selectWindow("Results");
+							
 							areaZOIArray = Table.getColumn("Area");
 							percSOIperZOIArray = Table.getColumn("%Area");
-							areaSOIArray = newArray(zoiArray.length);
 							
+							areaSOIArray = newArray(tempZoiArray.length);
 							for (zoi = 0; zoi < areaZOIArray.length; zoi++) {
 								areaSOIArray[zoi] = areaZOIArray[zoi] * percSOIperZOIArray[zoi];
 							}
 							close("Results");
 							
-							print("Length of areaZOIArray: " + areaZOIArray.length );
+							print("Number of ZOI measured: : ");
+							print("Area of the ZOI - " + areaZOIArray.length + " measures ");
+							print("Percentage of the SOI per ZOI area - " + percSOIperZOIArray.length + " measures ");
+							print("Area of the SOI - " + areaSOIArray.length + " measures ");
 							
 							// Temporarily store the measurements in a temporary table until all SOI measurements from all ZOIs have been retrieved
-							for (measure = 0; measure < areaZOIArray.length; measure++) {
+							for (measure = 0; measure < tempZoiArray.length; measure++) {
 								// Get results and name of ZOI
 								tempImgArray[tempMeasureCount] = imgTitle;
 								tempMarkerArray[tempMeasureCount] = marker;
-								tempZoneArray[tempMeasureCount] = zoiArray[measure];
+								tempZoneArray[tempMeasureCount] = tempZoiArray[measure];
 								tempAreaZOIArray[tempMeasureCount] = areaZOIArray[measure];
 								tempPercSOIperZOIArray[tempMeasureCount] = percSOIperZOIArray[measure];
 								tempAreaSOIArray[tempMeasureCount] = areaSOIArray[measure];
 								tempMeasureCount++;
 							}
-							nZOI = roiManager("count");
 							roiManager("reset");
 							
 							/// At the end of each soi, there are 6 array updated
@@ -342,25 +338,24 @@ if (typeAnalysis == "Perc_Area_stained") {
 						
 					// Now that all the measurements have been collected, calculate for each ZOI the total area stained for each SOI,
 					// and then the percentage of the area corresponding to a specific SOI out of the total stained area.
-					tempTotAreaSOIArray = newArray(tempZoneArray.length);
-					tempPercSOIperTotSOIArray = newArray(tempZoneArray.length);
+					tempTotAreaSOIArray = newArray(tempMeasureCount);
+					tempPercSOIperTotSOIArray = newArray(tempMeasureCount);
 					
-					for (zoi = 0; zoi < zoiArray.length; zoi++) {
+					for (zoi = 0; zoi < tempZoiArray.length; zoi++) {
 						totSOIArea = 0;
-						zoiName = zoiArray[zoi];
+						zoiName = tempZoiArray[zoi];
 						
-						for (tempZone = 0; tempZone < tempZoneArray.length; tempZone++) {
-							if (tempZoneArray[tempZone] == zoiName) {
-								totSOIArea = totSOIArea + tempAreaSOIArray[tempZone];
+						for (row = 0; row < tempMeasureCount; row++) {
+							if (tempZoneArray[row] == zoiName) {
+								totSOIArea = totSOIArea + tempAreaSOIArray[row];
 							}
 						}
-						for (tempZone = 0; tempZone < tempZoneArray.length; tempZone++) {
-							if (tempZoneArray[tempZone] == zoiName) {
-								tempTotAreaSOIArray[tempZone] = totSOIArea;
-								tempPercSOIperTotSOIArray[tempZone] = (tempAreaSOIArray[tempZone] / totSOIArea) * 100;
+						for (row = 0; row < tempMeasureCount; row++) {
+							if (tempZoneArray[row] == zoiName) {
+								tempTotAreaSOIArray[row] = totSOIArea;
+								tempPercSOIperTotSOIArray[row] = (tempAreaSOIArray[row] / totSOIArea) * 100;
 							}
 						}
-						print("For ZOI n°" + zoi + ": " + zoiName);
 					}
 					
 					finalImgArray = Array.concat(finalImgArray, tempImgArray);
