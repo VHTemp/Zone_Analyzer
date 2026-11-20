@@ -16,9 +16,11 @@ macro "makeMutlipleDirectoryIf" {
 		}
 	}
 	
-	print("makeMutlipleDirectoryIf:");
-	print("Creation of folder if absent in");
+	print("/*****************************/");
+	print("call: makeMutlipleDirectoryIf:");
+	print("Create the folder if it does not exist in");
 	print(path);
+	print("");
 	
 	for (i = 0; i < array.length; i++) {
 		directoryName = array[i];
@@ -30,4 +32,5 @@ macro "makeMutlipleDirectoryIf" {
 			print("Directory : " + directoryName + " already exists");
 		}
 	}
+	print("/*****************************/");
 }

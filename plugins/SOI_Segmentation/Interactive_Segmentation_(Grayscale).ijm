@@ -4,14 +4,14 @@
 // General variable
 /// Directory
 var imgDir, settingDir, segImgDir, soiSettingDir; 
-/// General variable from genSetting
+/// General variable from general_setting
 var nameChannelUseArray, colorChannelArray, positionChannelArray;
 ///Variable of checkDimensionImg
 var initChannels, initSlices, initFrames;
 
 
 /// Install library
-library = getDirectory("macros") + "czaLibrary/function/";
+library = getDirectory("macros") + "za_library/function/";
 runMacro(library+"closeAllWindows.ijm");
 run("Set Measurements...", "  redirect=None decimal=0");
 
@@ -47,14 +47,14 @@ print("Number of images detected: " + imgArray.length);
 parentDir = File.getParent(imgDir);
 fileArray = getFileList(parentDir);
  // List of files in the parent directory
-settingDir = parentDir+"/CZA_setting/";
+settingDir = parentDir+"/za_setting/";
 soiSettingDir = settingDir+"SOI/";
 segImgDir = parentDir + "/SOI/";
 
-runMacro(library + "czaSettingCreator.ijm", imgDir);
+runMacro(library + "zaSettingCreator.ijm", imgDir);
 
 // Load general setting
-open(settingDir+"/genSetting.csv");
+open(settingDir+"/general_setting.csv");
 print("");
 print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 if (Table.columnExists("nameChannel")) {

@@ -1,11 +1,4 @@
 macro "isDarkBackground" { 
-	
-	dark = isDarkBackground();
-	return dark;
-	
-	
-	
-	function isDarkBackground() { 
 	// Estimate whether the background is dark or light
 	run("Duplicate...","title=temp");
 	run("8-bit");

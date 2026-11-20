@@ -3,19 +3,19 @@ var library, lastCheckedImgIndex, imgArray;
 var imgDir, parentDir, simpleImgDir, simpleSpeImgDir, speImgTitle, imgArray;
 
 /// Install library
-library = getDirectory("macros") + "czaLibrary/function/";
+library = getDirectory("macros") + "za_library/function/";
 runMacro(library+"closeAllWindows.ijm");
 
 // Start the plugin 
 print("#################################################");
-print("#### Start Segmenter from Custome Zone Analyzer ####");
+print("#### Start Segmenter from Zone Analyzer ####");
 print("#################################################");
 setLocation_Log();
 setLocation_ROIManager();
 
 // Ask the input directory
 Dialog.create("Input directory");
-Dialog.addMessage("#### Start CZA Segmenter ####");
+Dialog.addMessage("#### Start Segmenter ####");
 Dialog.addMessage("This macro allow you to define Zone of Interest (ZOI).");
 Dialog.addMessage("");
 Dialog.addDirectory("Select folder containing images", "");
@@ -24,7 +24,7 @@ Dialog.addFile("Select a specific image", "");
 Dialog.addChoice("What do you want to do? ", newArray("Define new Zone of Interest", "Check and correct Zone of Interest previously defined"));
 Dialog.show();
 
-// Get inuput path, parent path as well as CZA_setting path + Creation of pathTable (allow to communicate with other macro)
+// Get inuput path, parent path as well as za_setting path + Creation of pathTable (allow to communicate with other macro)
 imgDir = Dialog.getString();
 speImgDir = Dialog.getString();
 action = Dialog.getChoice();
@@ -37,12 +37,12 @@ if (speImgDir == "") {
 fileArray = getFileList(parentDir);
 
 // List of files in the parent directory
-settingDir = parentDir+"/CZA_setting/";
+settingDir = parentDir+"/za_setting/";
 
-runMacro(library + "czaSettingCreator.ijm", imgDir); // Check whether the parent directory contains already all folder required for CZA plugin.
+runMacro(library + "zaSettingCreator.ijm", imgDir); // Check whether the parent directory contains already all folder required for za plugin.
 
 // Load general setting
-open(settingDir+"/genSetting.csv");
+open(settingDir+"/general_setting.csv");
 print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 if (Table.columnExists("nameChannel")) {
 	nameChannel = Table.getColumn("nameChannel");
@@ -58,27 +58,6 @@ if (Table.columnExists("colorChannel")) {
 	Array.print(colorChannel);
 	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 }
-if (Table.columnExists("positionChannel")) {
-	positionChannel = Table.getColumn("positionChannel");
-	positionChannel = Array.deleteValue(positionChannel, "");
-	print("Position: ");
-	Array.print(positionChannel);
-	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-}
-if (Table.columnExists("sigmaChannel")) {
-	sigmaChannel = Table.getColumn("sigmaChannel");
-	sigmaChannel = Array.deleteValue(sigmaChannel, "");
-	print("Substract background - sigma: ");
-	Array.print(sigmaChannel);
-	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-}
-if (Table.columnExists("ftSbBgChannel")) {
-	ftSbBgChannel = Table.getColumn("ftSbBgChannel");
-	ftSbBgChannel = Array.deleteValue(ftSbBgChannel, "");
-	print("Substract background - Features: ");
-	Array.print(ftSbBgChannel);
-	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-}
 
 keepSameSegmenter = false;
 if (action == "Define new Zone of Interest") {
@@ -86,7 +65,7 @@ if (action == "Define new Zone of Interest") {
 		//Rese tDirectory
 		ZoiSettingDir = settingDir+"ZOI/";
 		ZoiDir = parentDir+"/ZOI/";
-		segmenterDir = getDirectory("macros") + "czaLibrary/CZA_drawer/";
+		segmenterDir = getDirectory("macros") + "za_library/ZOI_segmenter_helper/";
 		segmenterArray = getFileList(segmenterDir);
 		segmenterArray = segmenterArrayToSegmenterList(segmenterArray);
 	
@@ -247,7 +226,7 @@ if (action == "Define new Zone of Interest") {
 			roiManager("Show All");
 			roiManager("Deselect");
 			
-			action = runMacro(segmenterDir + segmenter +".ijm", ZoiDir); /// CALL SEGMENTER
+			action = runMacro(segmenterDir + segmenter +".ijm", ZoiDir); /// CALL SEGMENTER_HELPER
 			
 			roiManager("reset");
 			run("Close All");

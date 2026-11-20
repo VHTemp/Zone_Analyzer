@@ -2,7 +2,7 @@
 
 ///Macro needs the following variable
 /// name of the image. This image should one chonnel, one slice. The title should be the name of the marker/channel
-/// output is the directory to czaSetting/SOI or ZOI, 
+/// output is the directory to za_setting/SOI or ZOI, 
 /// mode is either setup or segmentation
 
 var mode, testMode, imgTitle, alreadySet, needConversion, minBrightness, maxBrightness, subtBackgroundSigma, subtBackgroundOptStr, subtBackgroundOptArray;
@@ -15,7 +15,7 @@ macro "setUp_manualThresholdSegmentation" {
 	print("############ Start Manual segmentation #############");
 	
 	// Initialisation
-	library = getDirectory("macros") + "czaLibrary/function/";
+	library = getDirectory("macros") + "za_library/function/";
 	roiManager("reset");
 	close("thresholdSetting.csv");
 	thresholdMethodArray = getList("threshold.methods");

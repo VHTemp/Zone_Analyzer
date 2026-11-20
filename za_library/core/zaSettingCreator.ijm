@@ -1,20 +1,20 @@
 // This code is used within the Custome Zone Analyser plugin
 // The goal is to create the general settings that will be used throughout the plugin.
 print("#########################################");
-print("Create setting for CZA");
+print("Create setting for ZA");
 print("#########################################");
-library = getDirectory("macros") + "czaLibrary/function/";
+library = getDirectory("macros") + "za_library/function/";
 setLocation_Log();
 setLocation_BCThreshold();
 
 inputDir = getArgument();
 parentDir = File.getParent(inputDir);
-runMacro(library+"makeMutlipleDirectoryIf.ijm","CZA_setting,SOI,ZOI,Quantification||"+parentDir);
-settingDir = parentDir+"/CZA_setting/";
+runMacro(library+"makeMutlipleDirectoryIf.ijm","za_setting,SOI,ZOI,Quantification||"+parentDir);
+settingDir = parentDir+"/za_setting/";
 runMacro(library+"makeMutlipleDirectoryIf.ijm","SOI,ZOI,Quantification||"+settingDir);
 
 imgArray = getFileList(inputDir);
-genSettingTable = settingDir+"genSetting.csv";
+genSettingTable = settingDir+"general_setting.csv";
 
 print("Look for Custome Zone Analyzer Setting...");
 print("Setting should be in: " + settingDir);
@@ -34,11 +34,6 @@ if (File.exists(genSettingTable)) {
 	nameChannel = newArray(channels);
 	colorChannel = newArray(channels);
 	positionChannel = newArray(channels);
-	sigmaChannel = newArray(channels);
-	ftSbBgChannel = newArray(channels);
-	minBrightnessArray = newArray(channels);
-	maxBrightnessArray = newArray(channels);
-	ftRmBg = newArray("Light background", "Create background", "Sliding paraboloid", "Disable smoothing");	
 	
 	// Define general setting according type of image (RGB, single channel, multiple channel)
 	if (bitDepth() != 24) {
@@ -62,88 +57,38 @@ if (File.exists(genSettingTable)) {
 			Dialog.createNonBlocking("Info channel " + channel+1 + ":");
 			setLocation_Dialog();
 			Dialog.addMessage("In this window, specify the name and color in the stack for channel " + channel+1);
-			Dialog.addMessage("Next, adjust the image's brightness and contrast.");
-			Dialog.addMessage("The brightness adjustment made here is intended to make the heart more visible\nso that the different zone of interest (ZOI) can be better defined.");
-			Dialog.addMessage("It will not be taken into account for the analysis of the signal of interest (SOI).");
 			Dialog.addMessage("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 			Dialog.addString("Name of the channel: ", "");
 			Dialog.addChoice("Color of the channel: ", LUTs);
 			Dialog.addMessage("");
-			Dialog.addMessage("Then... Choose the min and max of brightness in the 'Brightness/Contrast' windows");
-			Dialog.addMessage("Don't click on 'Apply'");
-			Dialog.addMessage("");
-			Dialog.addMessage("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-			Dialog.addMessage("You can use Subtract Background if you want to make your image cleaner");
-			Dialog.addMessage("Subtract Background is present in Image->Subtract Background...");
-			Dialog.addMessage("Thus enter the number you choose if you use it (Otherwise leave it at it is.");
-			Dialog.addMessage("____________________");
-			Dialog.addNumber("Rolling ball radius: ", 0);
-			Dialog.setInsets(0, 15, 0);
-			Dialog.addCheckboxGroup(4, 1, ftRmBg, ftRmBg);
 			Dialog.addMessage("____________________");
 			Dialog.addMessage("");
 			Dialog.show();
 		
 			nameChannel[channel] = Dialog.getString();
 			colorChannel[channel] = Dialog.getChoice();
-			sigmaChannel[channel] = Dialog.getNumber();
-			
-			i=0;
-			chosenFeature = newArray();
-			if (Dialog.getCheckbox()) {
-				chosenFeature[i] = "light ";
-				i++;
-			}	
-
-			if (Dialog.getCheckbox()) {
-				chosenFeature[i] = "create ";
-				i++;
-			}
-
-			if (Dialog.getCheckbox()) {
-				chosenFeature[i] = "sliding ";
-				i++;
-			}
-
-			if (Dialog.getCheckbox()) {
-				chosenFeature[i] = "disable ";
-				i++;
-			}
-
-			if (i == 0) {
-				chosenFeature[i] = "None ";
-			}
-		
-			chosenFeature = String.join(chosenFeature, " ");
-			ftSbBgChannel[channel] = chosenFeature;
-		
-			getMinAndMax(minBrightness, maxBrightness);
-			minBrightnessArray[channel] = minBrightness;
-			maxBrightnessArray[channel] = maxBrightness;
 		}
 		
 		File.makeDirectory(settingDir);
-		Table.create("CZA_setting");
+		Table.create("za_setting");
 		Table.setColumn("nameChannel", nameChannel);
 		Table.setColumn("colorChannel", colorChannel);
 		Table.setColumn("positionChannel", positionChannel);
-		Table.setColumn("sigmaChannel", sigmaChannel);
-		Table.setColumn("ftSbBgChannel", ftSbBgChannel);
 		Table.update;
-		Table.save(settingDir+"genSetting.csv");
+		Table.save(settingDir+"general_setting.csv");
 	}
 	
 	if (bitDepth() == 24) {
 		print("Define setting for RGB images");
-		Table.create("CZA_setting");
+		Table.create("za_setting");
 		Table.set("nameChannel", 0, "RGB");
 		Table.update;
 		File.makeDirectory(settingDir);
-		Table.save(settingDir+"genSetting.csv");
+		Table.save(settingDir+"general_setting.csv");
 	}
 	
 	close(imgTitle);
-	close("genSetting.csv");
+	close("general_setting.csv");
 }
 
 
