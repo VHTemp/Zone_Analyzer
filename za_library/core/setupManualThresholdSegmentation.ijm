@@ -9,13 +9,14 @@
 var blurSigma, thresholdMethodArray, thresholdMethod, minThreshold, maxThreshold, darkBackground, watersheldFillHole, minSize, maxSize;
 var minCircularity, maxCircularity, edgesExclusion, holesInclusion;
 	
-macro "setUp_manualThresholdSegmentation" {
+macro "setupManualThresholdSegmentation" {
 
 	setLocation_Log();
 	print("############ Start Manual segmentation #############");
 	
 	// Initialisation
-	library = getDirectory("macros") + "za_library/function/";
+	core = getDirectory("macros") + "za_library/core/";
+	utils = getDirectory("macros") + "za_library/utils/";
 	roiManager("reset");
 	close("thresholdSetting.csv");
 	thresholdMethodArray = getList("threshold.methods");
@@ -80,8 +81,8 @@ macro "setUp_manualThresholdSegmentation" {
 		
 		// Check whether a thresholdSetting.csv is present in output 
 		// Load variable is present, otherwise create it
-		runMacro(library+"makeTableIf.ijm", "thresholdSetting.csv||"+output);
-		runMacro(library+"openTableIf.ijm", "thresholdSetting.csv||"+output);
+		runMacro(utils+"ensureTable.ijm", "thresholdSetting.csv||"+output);
+		runMacro(utils+"openTableIfExists.ijm", "thresholdSetting.csv||"+output);
 		
 		// Start segmentation by the number of row found in thresholdSetting
 		/// Find appropriate setting if exists
@@ -371,7 +372,7 @@ macro "setUp_manualThresholdSegmentation" {
 					setThreshold(minThreshold, maxThreshold);
 					
 					//To detect automatically whether the background is dark or light
-					darkBackground = runMacro(library+"isDarkBackground.ijm");
+					darkBackground = runMacro(utils+"isDarkBackground.ijm");
 					setUpThreshold(); // This function is just bellow in the step 3 block
 					
 					setLocation_ROIManager();

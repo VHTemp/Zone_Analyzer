@@ -1,6 +1,6 @@
 //Macro need a str with directoryName and path separated with ||
 
-macro "makeDirectoryIf" {
+macro "ensureDirectory" {
 	arg = getArgument();
 	arg = split(arg, "||");
 	

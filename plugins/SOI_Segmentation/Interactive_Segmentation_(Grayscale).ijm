@@ -11,8 +11,9 @@ var initChannels, initSlices, initFrames;
 
 
 /// Install library
-library = getDirectory("macros") + "za_library/function/";
-runMacro(library+"closeAllWindows.ijm");
+core = getDirectory("macros") + "za_library/core/";
+utils = getDirectory("macros") + "za_library/utils/";
+runMacro(utils+"closeAllWindows.ijm");
 run("Set Measurements...", "  redirect=None decimal=0");
 
 var nameChannelUseArray, indexChannelUseArray, nameChannelNotUseArray, indexChannelNotUseArray;
@@ -51,7 +52,7 @@ settingDir = parentDir+"/za_setting/";
 soiSettingDir = settingDir+"SOI/";
 segImgDir = parentDir + "/SOI/";
 
-runMacro(library + "zaSettingCreator.ijm", imgDir);
+runMacro(core+"setupEnvironment.ijm", imgDir);
 
 // Load general setting
 open(settingDir+"/general_setting.csv");
@@ -202,7 +203,7 @@ if (doSetupSession) {
 		useRefImgDir = Dialog.getString();
 		
 		if (choice == "Stop setup session") {
-			runMacro(library+"closeAllWindows.ijm");
+			runMacro(utils+"closeAllWindows.ijm");
 			break;
 			exit("Setup session stopped");
 		} else if (choice == "Stop setup session and perform segmentation") {
@@ -229,7 +230,7 @@ if(!doSetupSession) {
 		print("Open image n°" + img+1);
 		open(imgDir+File.separator+imgArray[img]);
 		imgTitle = getTitle();
-		runMacro(library+"makeDirectoryIf.ijm", imgTitle+"||"+segImgDir);
+		runMacro(utils+"ensureDirectory.ijm", imgTitle+"||"+segImgDir);
 		performSegmentation(img, imgTitle, "segmentation");
 		print(img+1 +" out of " + imgArray.length + " segmented");
 	}
@@ -260,7 +261,7 @@ function performSegmentation(img, imgTitle, mode) {
 			print(nameChannelArray[c] + " was selected for segmentation");
 			selectImage("C"+ c+1 +"-"+imgTitle);
 			rename(nameChannelArray[c]);
-			runMacro(library+"setUp_manualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||"+mode);
+			runMacro(core+"setupManualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||"+mode);
 			if(mode == "segmentation") {
 				if (roiManager("count") == 0) {
 					roi = File.open(segImgDir+imgTitle+"/"+nameChannelArray[c]+"_abs.txt"); // ROI manager can not save if empty. Workaround : save txt indicate the absence of signal

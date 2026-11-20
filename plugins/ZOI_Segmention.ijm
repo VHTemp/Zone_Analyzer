@@ -1,10 +1,11 @@
 // Initialization
-var library, lastCheckedImgIndex, imgArray;
+var core, utils, lastCheckedImgIndex, imgArray;
 var imgDir, parentDir, simpleImgDir, simpleSpeImgDir, speImgTitle, imgArray;
 
 /// Install library
-library = getDirectory("macros") + "za_library/function/";
-runMacro(library+"closeAllWindows.ijm");
+core = getDirectory("macros") + "za_library/core/";
+utils = getDirectory("macros") + "za_library/utils/";
+runMacro(utils+"closeAllWindows.ijm");
 
 // Start the plugin 
 print("#################################################");
@@ -39,7 +40,7 @@ fileArray = getFileList(parentDir);
 // List of files in the parent directory
 settingDir = parentDir+"/za_setting/";
 
-runMacro(library + "zaSettingCreator.ijm", imgDir); // Check whether the parent directory contains already all folder required for za plugin.
+runMacro(core+"setupEnvironment.ijm", imgDir); // Check whether the parent directory contains already all folder required for za plugin.
 
 // Load general setting
 open(settingDir+"/general_setting.csv");
@@ -88,15 +89,15 @@ if (action == "Define new Zone of Interest") {
 		
 	
 		// Check whether this segmenter was already used to segment these images
-		runMacro(library+"makeDirectoryIf.ijm", segmenter+"||"+ZoiDir);
+		runMacro(utils+"ensureDirectory.ijm", segmenter+"||"+ZoiDir);
 		ZoiDir = ZoiDir+segmenter+"/";
 		
-		runMacro(library+"makeDirectoryIf.ijm", segmenter+"||"+ settingDir+"ZOI/");
+		runMacro(utils+"ensureDirectory.ijm", segmenter+"||"+ settingDir+"ZOI/");
 		ZoiSettingDir = ZoiSettingDir+segmenter+"/";
 		
 		//Select/Define channel for ROI segmentation
-		runMacro(library+"makeTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
-		runMacro(library+"openTableIf.ijm", "usedChannels.csv||"+ZoiSettingDir);
+		runMacro(utils+"ensureTable.ijm", "usedChannels.csv||"+ZoiSettingDir);
+		runMacro(utils+"openTableIfExists.ijm", "usedChannels.csv||"+ZoiSettingDir);
 		selectWindow("usedChannels.csv");
 		sizeTable = Table.size();
 		
@@ -150,7 +151,7 @@ if (action == "Define new Zone of Interest") {
 		// Get array for image that have to be segmented
 		toBeAnalyzed = newArray();
 		if (speImgDir == "") {
-		toBeAnalyzed = runMacro(library+"find_unprocessed_images.ijm", imgDir+"||"+ZoiDir);
+		toBeAnalyzed = runMacro(core+"findUnprocessedImages.ijm", imgDir+"||"+ZoiDir);
 		toBeAnalyzed = split(toBeAnalyzed, "||");
 		} else {
 			toBeAnalyzed[0] = imgArray[0];
@@ -179,13 +180,13 @@ if (action == "Define new Zone of Interest") {
 			Dialog.addCheckbox("Do you want to continue?", true);
 			Dialog.show();
 			if (Dialog.getCheckbox() != 1) {
-				runMacro(library+"closeAllWindows.ijm");
+				runMacro(utils+"closeAllWindows.ijm");
 				exit();
 			}
 		}
 	
 		if (imgCountDown == 0) {
-			runMacro(library+"closeAllWindows.ijm");
+			runMacro(utils+"closeAllWindows.ijm");
 			exit("All images were segmented with this segmenter.\nTo redefine ZOI, delete ZOI in ZOI folder.");
 		}
 		
@@ -245,7 +246,7 @@ if (action == "Define new Zone of Interest") {
 				break;
 				
 			} else if (action == "Stop segmentation") {
-				runMacro(library+"closeAllWindows.ijm");
+				runMacro(utils+"closeAllWindows.ijm");
 				exit;
 				
 			} else if (action == "Continue with another segmentation") {
@@ -279,7 +280,7 @@ if (action == "Define new Zone of Interest") {
 				keepSameSegmenter = false;
 			
 			} else if (action == "Stop segmentation") {
-				runMacro(library+"closeAllWindows.ijm");
+				runMacro(utils+"closeAllWindows.ijm");
 				exit;
 			}
 		}
@@ -387,7 +388,7 @@ if (action == "Define new Zone of Interest") {
 			roiManager("Show None");
 			
 			previousAction = action; 
-			action = runMacro(library+"zoiCorrection.ijm", "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation||"+imgTitle+"||"+ZoiDir);
+			action = runMacro(core+"correctZoi.ijm", "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation||"+imgTitle+"||"+ZoiDir);
 			File.saveString(lastCheckedImgIndex, ZoiSettingDir+"lastCheckedImgIndex.txt");
 			close("*");
 			roiManager("reset");
@@ -469,7 +470,7 @@ function openNextImg() {
 		} else if (choice == "Open previous image") {
 			lastCheckedImgIndex--;
 		} else {
-			runMacro(library+"closeAllWindows.ijm");
+			runMacro(utils+"closeAllWindows.ijm");
 			exit("Exit Macro");
 		}
 	}
@@ -491,7 +492,7 @@ function openPreviousImg() {
 		} else if (choice == "Open previous image") {
 			lastCheckedImgIndex++;
 		} else {
-			runMacro(library+"closeAllWindows.ijm");
+			runMacro(utils+"closeAllWindows.ijm");
 			exit("Exit Macro");
 		}
 	}

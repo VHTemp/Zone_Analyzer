@@ -1,6 +1,6 @@
 //Macro need a str with name of the table first and path second separated with ||
 
-macro "openTableIf" {
+macro "openTableIfExists" {
 	//function to open Table if not yet open, and select it
 	
 	arg = getArgument();

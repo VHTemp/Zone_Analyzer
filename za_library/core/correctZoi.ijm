@@ -1,7 +1,7 @@
 //Macro need a str with all possible action possible, all separated with ||
 //possibleActionArray can be newArray("Continue/Open next image", "Redraw manually", "Combine", "Remove", "Delete", "Open previous image", "Stop Segmentation");
 
-macro "zoiCorrection" {
+macro "correctZoi" {
 	setBatchMode("hide");
 	print("Start zoiCorrection macro");
 	arg = getArgument();

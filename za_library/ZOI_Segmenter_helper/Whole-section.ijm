@@ -9,7 +9,8 @@ macro "Whole-section" {
 	
 	ZoiDir = getArgument();
 	requires("1.54j");
-	library = getDirectory("macros") + "czaLibrary/function/";
+	core = getDirectory("macros") + "za_library/core/";
+	utils = getDirectory("macros") + "za_library/utils/";
 	run("Set Measurements...", "area display redirect=None decimal=3");
 	setForegroundColor(255, 255, 255);
 	setBackgroundColor(0, 0, 0);
@@ -237,10 +238,10 @@ macro "Whole-section" {
 	roiManager("rename", "section");
 	
 	actionStr = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation";
-	action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
+	action = runMacro(core+"correctZoi.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
 	
 	if (action=="Stop Segmentation") {
-		runMacro(library+"closeAllWindows.ijm");
+		runMacro(utils+"closeAllWindows.ijm");
 		exit("Macro stopped");
 	}
 	

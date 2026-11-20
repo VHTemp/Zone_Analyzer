@@ -1,7 +1,7 @@
 //Macro need a str with commaStrOfDirectory and path separated with ||
 // Then commaStrOfDirectory is split with comma
 
-macro "makeMutlipleDirectoryIf" {
+macro "ensureDirectories" {
 	arg = getArgument();
 	arg = split(arg, "||");
 	

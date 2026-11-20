@@ -6,7 +6,8 @@ macro "Border-Zone-From-Wound" {
 	print("Start segmenter to define border zone from wound");
 	macroName = "Border-Zone-From-Wound"; // Just to find out, in the debug window, which macro has a bug
 	ZoiDir = getArgument();
-	library = getDirectory("macros") + "czaLibrary/function/";
+	core = getDirectory("macros") + "za_library/core/";
+	utils = getDirectory("macros") + "za_library/utils/";
 	remoteInjuryDirectory = File.getParent(ZoiDir) + "/Remote-Injury/";
 	segmenterDir = getDirectory("macros") + "/czaLibrary/CZA_drawer/";
 	
@@ -130,9 +131,9 @@ macro "Border-Zone-From-Wound" {
 	
 	if (isBorderZoneDrawn) { // zoiCorrection called only if borderZone drawn
 		actionStr = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Stop Segmentation";
-		action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
+		action = runMacro(core+"correctZoi.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
 		if (action=="Stop Segmentation") {
-			runMacro(library+"closeAllWindows.ijm");
+			runMacro(utils+"closeAllWindows.ijm");
 			exit("Macro stopped");
 		}	
 	} else {

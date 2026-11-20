@@ -1,6 +1,6 @@
 //Macro need a str with name of the table first and path second separated with ||
 
-macro "makeTableIf" {
+macro "ensureTable" {
 	// check whether a specific table with tableName is open
 	// is false : check whether the table is present in output directory. 
 		// Is false : create it

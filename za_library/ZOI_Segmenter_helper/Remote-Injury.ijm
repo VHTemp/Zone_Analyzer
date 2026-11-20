@@ -6,7 +6,8 @@ macro "Remote-Injury" {
 	print("Start segmenter to define Remote and Injury zone");
 	macroName = "Remote-Injury"; // Just to find out, in the debug window, which macro has a bug
 	ZoiDir = getArgument();
-	library = getDirectory("macros") + "czaLibrary/function/";
+	core = getDirectory("macros") + "za_library/core/";
+	utils = getDirectory("macros") + "za_library/utils/";
 	wholeSectionDirectory = File.getParent(ZoiDir) + "/Whole-section/";
 	segmenterDir = getDirectory("macros") + "/czaLibrary/CZA_drawer/";
 	
@@ -57,11 +58,11 @@ macro "Remote-Injury" {
 	}
 	
 	actionStr = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Stop Segmentation";
-	action = runMacro(library+"zoiCorrection.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
+	action = runMacro(core+"correctZoi.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
 	return action;
 	
 	if (action=="Stop Segmentation") {
-		runMacro(library+"closeAllWindows.ijm");
+		runMacro(utils+"closeAllWindows.ijm");
 		exit("Macro stopped");
 	}
 	
