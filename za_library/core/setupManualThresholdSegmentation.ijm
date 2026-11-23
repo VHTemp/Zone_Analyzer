@@ -10,14 +10,13 @@ var blurSigma, thresholdMethodArray, thresholdMethod, minThreshold, maxThreshold
 var minCircularity, maxCircularity, edgesExclusion, holesInclusion;
 	
 macro "setupManualThresholdSegmentation" {
-
-	setLocation_Log();
 	print("############ Start Manual segmentation #############");
 	
 	// Initialisation
 	core = getDirectory("macros") + "za_library/core/";
 	utils = getDirectory("macros") + "za_library/utils/";
-	roiManager("reset");
+	runMacro(utils+"/setROIManagerLocation.ijm");
+	
 	close("thresholdSetting.csv");
 	thresholdMethodArray = getList("threshold.methods");
 	thresholdMethodArray[thresholdMethodArray.length] = "Manual";
@@ -232,127 +231,39 @@ macro "setupManualThresholdSegmentation" {
 			//STEP1: Enhance contrast / Brightness
 			/////////////////////
 			if (step == "brightness") {
-				if (mode == "setup") {
-					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-					print("Step: Adjust brightness");
-					
-					close(imgTitle+"_BrightnessStep");
-					selectImage(imgTitle+"_Initial");
-					run("Duplicate...", "title="+imgTitle+"_BrightnessStep");
-					setLocation_multipleImg();
-					selectImage(imgTitle+"_BrightnessStep");
-					setMinAndMax(minBrightness, maxBrightness);
-					setLocation_BC();
-					
-					Dialog.createNonBlocking("Brightness step");
-					setLocation_Dialog();
-					Dialog.addMessage("Brightness: open it in Image>Adjust>Brightness/Contrast...");
-					Dialog.addMessage("In B&C windows: choose the min and max.");
-					Dialog.addMessage("Note: do not click on Apply");
-					Dialog.show();
-					
-					getMinAndMax(minBrightness, maxBrightness);
-					print("Minimal Brightness: " + minBrightness);
-					print("Maximal Brightness: " + maxBrightness);
-					resetMinAndMax;
-					
-					selectImage(imgTitle+"_BrightnessStep");
+				action = "Go to next step: Subtract Background and Blur");				
 				
-				} else if (mode == "segmentation") {
-					print("Adjust brightness...");
-					selectImage(imgTitle);
-				}
+				arg = runMacro(core+"/setBrightness.ijm", mode+"||"+imgTitle+"_Initial"+"||"+imgTitle+"_BrightnessStep"+"||"+minBrightness+"||"+maxBrightness+"||"+action);
 				
-				setMinAndMax(minBrightness, maxBrightness);
-				run("Apply LUT");
-				step = "brb";
+				arg = split(arg, "||");				
+				step = arg[0];
+				minBrightness = arg[1];
+				minBrightness = arg[2];
 				
-				if (testMode) {
-					waitForUser("Is " + imgTitle+"_BrightnessStep open ? Is brightness modified?");
-					print("step: "+ step);
-				}
+				if (step == "[aborted]") 	exit;
+				else 						step = "sbb";
 			}
 		
 			/////////////////////
 			
 			//STEP2: Blur or Remove background from the image
 			/////////////////////
-			if (step == "brb") {
-				if (mode == "setup") {
-					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-					print("Step: Add Blur / Remove Background");
-					close(imgTitle+"_BRBStep");
-					selectImage(imgTitle+"_BrightnessStep");
-					run("Duplicate...", "title="+imgTitle+"_BRBStep");
-					setLocation_multipleImg();
-					selectImage(imgTitle+"_BRBStep");
+			if (step == "sbb") {
+			
+				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";
+				action = "Go to next step: set up thresholding,Go to previous step: set up brightness";
 				
-					Dialog.createNonBlocking("BRB step");
-					setLocation_Dialog();
-					Dialog.addMessage("Blur and/or remove blackground");
-					Dialog.addMessage("Try to blur or substract the background and note option you used");
-					Dialog.addMessage("----------------------------------------------------------------");
-					Dialog.addMessage("Subtract background: open it in Process>Subtract background");
-					Dialog.addNumber("Subtract background: ", subtBackgroundSigma);
-					Dialog.addCheckboxGroup(2, 2, newArray("Light background", "Create background", "Sliding paraboloid", "Disable smoothing"), subtBackgroundOptArray);
-					Dialog.addMessage("----------------------------------------------------------------");
-					Dialog.addMessage("Gaussian blur: open it in Process>Filters>Gaussian");
-					Dialog.addNumber("Rolling ball radius (pixel): ", blurSigma);
-					Dialog.addMessage("----------------------------------------------------------------");
-					Dialog.addMessage("Note: substract background performed before blurring");
-					Dialog.addMessage("");
-					Dialog.addRadioButtonGroup("What do you want to do?", newArray("Go to next step: set up thresholding", "Go to previous step: set up brightness", "Reset"), 3, 1, "Go to next step: set up thresholding");
-					Dialog.show();
-					
-					print("Substract background: ");
-					subtBackgroundSigma = Dialog.getNumber();
-					print("Sigma: " + subtBackgroundSigma);
-					subtBackgroundOptStr = "";
-					if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " light";
-					if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " create";
-					if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " sliding";
-					if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " disable";
-					print("Option: " + subtBackgroundOptStr);
-					
-					print("Add blur: ");
-					blurSigma = Dialog.getNumber();
-					print("Gaussian blur - sigma: " + blurSigma);
-					
-					choice = Dialog.getRadioButton();
+				arg = runMacro(core+"/setSubtractBackgroundAndBlur.ijm", "");
 				
-					if (choice == "Go to next step: set up thresholding") {
-						print("Go to the next step");
-						step = "threshold";
-						
-						//Process images
-						close(imgTitle+"_BRBStep");
-						selectImage(imgTitle+"_BrightnessStep");
-						run("Duplicate...", "title="+imgTitle+"_BRBStep");
-						selectImage(imgTitle+"_BRBStep");
-						if (subtBackgroundSigma>0) run("Subtract Background...", "rolling="+subtBackgroundSigma+subtBackgroundOptStr);
-						if (blurSigma>0) run("Gaussian Blur...", "sigma="+blurSigma);
-					
-					} else if (choice ==  "Go to previous step: set up brightness") {
-						print("Go to the previous step");
-						step = "brightness";
-						
-					} else {
-						print("Reset image");
-					}
-				} else if (mode == "segmentation") {
-					print("Perform subtract background/blurring...");
-					selectImage(imgTitle);
-					step = "threshold";
-					if (subtBackgroundSigma>0) run("Subtract Background...", "rolling="+subtBackgroundSigma+subtBackgroundOptStr);
-					if (blurSigma>0) run("Gaussian Blur...", "sigma="+blurSigma);
-
-				}
+				arg = split(arg, "||");				
+				step = arg[0];
+				subtBackgroundSigma = arg[1];
+				subtBackgroundOptStr = arg[2];
+				blurSigma = arg[3];
 				
-				if (testMode) {
-					waitForUser("Is " + imgTitle+"_BRBStep open ? Is modified?");
-					print("step: "+ step);
-				}
-			}
+				if (step == "[aborted]") 									exit;
+				else if (step == "Go to next step: set up thresholding") 	step = "threshold";
+				else if (step == "Go to previous step: set up brightness") 	step = "brightness";
 			
 			/////////////////////
 				
@@ -662,20 +573,11 @@ macro "setupManualThresholdSegmentation" {
 		if (mode == "segmentation" && testMode == false) setBatchMode(false);
 	}
 	
-	//Related function
-	function setLocation_BC() {
-		run("Brightness/Contrast...");
-		selectWindow("B&C");
-		setLocation(0.60*screenWidth(), 0.60*screenHeight());		
-	}
-			
+	//Related function		
 	function setLocation_Dialog() {
 		Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);
 	}
 
-	function setLocation_img() {
-		setLocation(0.20*screenWidth(), 0*screenHeight(), 0.40*screenWidth(), 0.90*screenHeight());
-	}
 	
 	function setLocation_Log() {
 		print("");

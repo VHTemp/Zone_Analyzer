@@ -11,8 +11,9 @@ var initChannels, initSlices, initFrames;
 
 
 /// Install library
-library = getDirectory("macros") + "za_library/function/";
-runMacro(library+"closeAllWindows.ijm");
+core = getDirectory("macros") + "za_library/core/";
+utils = getDirectory("macros") + "za_library/utils/";
+runMacro(utils+"closeAllWindows.ijm");
 run("Set Measurements...", "  redirect=None decimal=0");
 
 var nameChannelUseArray, indexChannelUseArray, nameChannelNotUseArray, indexChannelNotUseArray;
@@ -22,7 +23,7 @@ print("#########################################################################
 print("#### Start define Signal Of Interest (SOI) from Gray Scale Image images ####");
 print("############################################################################");
 setLocation_Log();
-setLocation_ROIManager();
+runMacro(utils+"/setROIManagerLocation.ijm");();
 
 Dialog.create("Choose Directory");
 Dialog.addDirectory("Indicate the folder containing the images","");
@@ -51,7 +52,7 @@ settingDir = parentDir+"/za_setting/";
 soiSettingDir = settingDir+"SOI/";
 segImgDir = parentDir + "/SOI/";
 
-runMacro(library + "zaSettingCreator.ijm", imgDir);
+runMacro(core+"setupEnvironment.ijm", imgDir);
 
 // Load general setting
 open(settingDir+"/general_setting.csv");
@@ -202,7 +203,7 @@ if (doSetupSession) {
 		useRefImgDir = Dialog.getString();
 		
 		if (choice == "Stop setup session") {
-			runMacro(library+"closeAllWindows.ijm");
+			runMacro(utils+"closeAllWindows.ijm");
 			break;
 			exit("Setup session stopped");
 		} else if (choice == "Stop setup session and perform segmentation") {
@@ -229,7 +230,7 @@ if(!doSetupSession) {
 		print("Open image n°" + img+1);
 		open(imgDir+File.separator+imgArray[img]);
 		imgTitle = getTitle();
-		runMacro(library+"makeDirectoryIf.ijm", imgTitle+"||"+segImgDir);
+		runMacro(utils+"ensureDirectory.ijm", imgTitle+"||"+segImgDir);
 		performSegmentation(img, imgTitle, "segmentation");
 		print(img+1 +" out of " + imgArray.length + " segmented");
 	}
@@ -260,7 +261,10 @@ function performSegmentation(img, imgTitle, mode) {
 			print(nameChannelArray[c] + " was selected for segmentation");
 			selectImage("C"+ c+1 +"-"+imgTitle);
 			rename(nameChannelArray[c]);
-			runMacro(library+"setUp_manualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||"+mode);
+			
+			action = runMacro(core+"setupManualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||"+mode);
+			if (action == "[aborted]") exit;
+
 			if(mode == "segmentation") {
 				if (roiManager("count") == 0) {
 					roi = File.open(segImgDir+imgTitle+"/"+nameChannelArray[c]+"_abs.txt"); // ROI manager can not save if empty. Workaround : save txt indicate the absence of signal
@@ -332,7 +336,7 @@ function duplicateIf(imageName, duplicatedName) {
 		selectImage(imageName);
 		run("Duplicate...","title="+duplicatedName);
 	}
-	setLocation_multipleImg();
+	runMacro(utils+"/setMultipleImagesLocation.ijm");();
 }
 
 function defineUseChannel(nameTable) {
@@ -364,78 +368,6 @@ function defineUseChannel(nameTable) {
 		Table.update();
 }
 
-
-function createArray(lengthArray, value) { 
-	// retrun an array of a specific length, each index filled with value
-	array = newArray(lengthArray);
-	for (i = 0; i < lengthArray; i++) {
-		array[i] = value;
-	} 
-	return array;
-}
-
-function getScreenSize() {
-	//get width and height of the screen
-	sizeScreenHeight = screenHeight;
-	sizeScreenWidth = screenWidth;
-}
-
-function setLocation_ROIManager() {
-	roiManager("reset");
-	selectWindow("ROI Manager");
-	setLocation(0.77*screenWidth(), 0.60*screenHeight());
-}
-
-function setLocation_Log() {
-	print("");
-	setLocationAndSizeWindows("Log", 0, 0, 20, 90);
-}
-
-function setLocation_img() {
-	setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.90*screenHeight());
-}
-
-function setLocation_multipleImg() { 
-	imgArray = getList("image.titles");
-	for (img = 0; img < imgArray.length; img++) {
-		selectImage(imgArray[img]);
-		setLocation_img();
-	}
-}
-
-function setLocation_Threshold() {
-	run("Threshold...");
-	selectWindow("Threshold");
-	setLocation(0.67*screenWidth(), 0.60*screenHeight());		
-}
-
 function setLocation_Dialog() {
 	Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);
-}
-
-function setLocationWindows(windows, percentageWidth, percentageHeight) {
-	// Function to relocate windows according a certain percentage of width and height of the screen.
-	
-	x = (percCoordWidth/100)*screenWidth;
-	y = (percCoordHeight/100)*screenWidth;
-	script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
-		 "if (lw!=null) {\n"+
-		 "   lw.setLocation("+x+", "+y+");\n"+        //position                                        
-		 "}\n";
-	eval("script", script);
-}
-
-function setLocationAndSizeWindows(windows, percCoordWidth, percCoordHeight, percSizedWidth, percSizedHeight) {
-	// Function to relocate windows according a certain percentage of width and height of the screen, plus resize the window
-	
-	x = (percCoordWidth/100)*screenWidth;
-	y = (percCoordHeight/100)*screenWidth;
-	width = (percSizedWidth/100)*screenWidth;
-	height = (percSizedHeight/100)*screenWidth;
-	script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
-		 "if (lw!=null) {\n"+
-		 "   lw.setLocation("+x+", "+y+");\n"+        //position
-		 "   lw.setSize("+width+", "+height+")\n"+
-		 "}\n";
-	eval("script", script);
-}
+}
