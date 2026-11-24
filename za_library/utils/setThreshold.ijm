@@ -3,12 +3,12 @@ macro "setThreshold" {
 	
 	arg = getArgument();
 	arg = split(arg, "||");
-	darkBackground = arg[0];
-	thresholdMethod = arg[1];
-	minThreshold = arg[2];
-	maxThreshold = arg[3];
+	thresholdMethod = arg[0];
+	minThreshold = arg[1];
+	maxThreshold = arg[2];
+	darkBackground = arg[3];
 	
-	
+	resetThreshold;
 	if (thresholdMethod != "Manual") {
 		if (darkBackground) {
 			setAutoThreshold(thresholdMethod + " dark");

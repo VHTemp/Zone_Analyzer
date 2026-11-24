@@ -24,7 +24,6 @@ macro "setRemoveBackgroundAndBlur" {
 	imgTitleBefore = arg[1];
 	imgTitleAfter = arg[2];
 	subtBackgroundSigma = arg[3];
-	
 	initSubtBackgroundOptStr = arg[4];
 	subtBackgroundOptArray = newArray(4);
 	if (initSubtBackgroundOptStr.contains("light") 	subtBackgroundOptArray[0] = 1;

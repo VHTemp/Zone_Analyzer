@@ -25,18 +25,18 @@ macro "setupManualThresholdSegmentation" {
 
 	/// Test script
 	if (usedTestImage) {
+		mode = "testMode";
 		print("## Test mode activated ##");
 		close("*");
 		open("/home/vincent/code/CustomZoneAnalyzer/imgTest/img/VH31-CB-14dpt-bottom.tif_HeartB2.tiff");
 		imgTitle = getTitle();
 		channelArray = newArray("marker1","marker2","marker3");
 		output = getDirectory("temp");
-		mode = "setup";
 		Table.create("thresholdSetting.csv");
 		Table.update();
 		
 		run("Split Channels");
-		setLocation_multipleImg();
+		runMacro(utils+"/setMultipleImagesLocation.ijm");
 		
 		for (channel = 0; channel < channelArray.length; channel++) {
 			selectImage("C"+ channel+1 + "-" + imgTitle);
@@ -75,7 +75,7 @@ macro "setupManualThresholdSegmentation" {
 		getDimensions(width, height, channels, slices, frames);
 		if (channels > 1 || slices > 1 || frames >1) exit("Error in manual segmentation macro: Image should have one channel, one slice and one frame");
 		if (!File.exists(output)) exit("Error in manual segmentation macro: output path does not exit");
-		if (mode != "setup" && mode != "segmentation") exit("Error in manual segmentation macro: invalid mode option (accept only setup or segmentation");
+		if (mode != "setup" && mode != "batch") exit("Error in manual segmentation macro: invalid mode option (accept only setup or segmentation");
 		
 		
 		// Check whether a thresholdSetting.csv is present in output 
@@ -136,7 +136,7 @@ macro "setupManualThresholdSegmentation" {
 		
 		/// If not exit, setup required variable
 		if(!alreadySet) {
-			if (mode == "segmentation") exit("Error in manual segmentation macro: setting for" + imgTitle + "NOT found.\nYou need to first set up the threshold setting before performing segmentation");
+			if (mode == "batch") exit("Error in manual segmentation macro: setting for" + imgTitle + "NOT found.\nYou need to first set up the threshold setting before performing segmentation");
 			print("Threshold setting for " + imgTitle + " NOT found");
 			print("Initiate Threshold Setting for " + imgTitle);
 			selectImage(imgTitle);
@@ -167,7 +167,7 @@ macro "setupManualThresholdSegmentation" {
 		
 		if (bitDepth() == 24 ) {
 			Dialog.create("RGB image");
-			setLocation_Dialog();
+			Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);
 			Dialog.addMessage("The image is in RGB format");
 			Dialog.addMessage("The image will be converted to 8 bits");
 			Dialog.show();
@@ -193,7 +193,7 @@ macro "setupManualThresholdSegmentation" {
 		
 		minBrightness = 0;
 		thresholdMethod = "Manual";
-		darkBackground = false;
+		darkBackground = "none";
 		blurSigma = 0;
 		subtBackgroundSigma = 0;
 		subtBackgroundOptArray = newArray(false,false,false,false);
@@ -211,10 +211,10 @@ macro "setupManualThresholdSegmentation" {
 		// Main macro 
 		
 		// Initialisation
-		if (mode == "segmentation" && testMode == false) setBatchMode(true); 
+		if (mode == "batch" && testMode == false) setBatchMode(true); 
 		close("Mask");
 		close("*_BrightnessStep");
-		close("*_BRBStep");
+		close("*_SBBStep");
 		close("*_ThresholdStep");
 		close("*_AnalyseParticleStep");
 		roiManager("reset");
@@ -222,7 +222,10 @@ macro "setupManualThresholdSegmentation" {
 		resetThreshold;
 		
 		selectImage(imgTitle);
-		if (mode == "setup") duplicateIf(imgTitle, imgTitle+"_Initial");		
+		if (mode == "setup") {
+			runMacro(utils+"/getOrCreateImgDuplicate.ijm",imgTitle+"||"+imgTitle+"_Initial");
+		}
+		
 		setUpThresholdingSetting = true;
 		step = "brightness";		
 		
@@ -234,18 +237,27 @@ macro "setupManualThresholdSegmentation" {
 				action = "Go to next step: Subtract Background and Blur");	
 				
 				if (mode == "setup") {
-					arg = runMacro(core+"/setBrightness.ijm", mode+"||"+imgTitle+"_Initial"+"||"+imgTitle+"_BrightnessStep"+"||"+minBrightness+"||"+maxBrightness+"||"+action);
+					imgTitleBefore = imgTitle+"_Initial";
+					imgTitleAfter = imgTitle+"_BrightnessStep";
 				} else {
-					arg = runMacro(core+"/setBrightness.ijm", mode+"||"+imgTitle+"||"+imgTitle+"||"+minBrightness+"||"+maxBrightness+"||"+action);
+					imgTitleBefore = imgTitle;
+					imgTitleAfter = imgTitle;
 				}
 				
-				arg = split(arg, "||");				
-				step = arg[0];
-				minBrightness = arg[1];
-				minBrightness = arg[2];
-				
-				if (step == "[aborted]") 	exit;
-				else 						step = "sbb";
+				arg = runMacro(core+"/interactiveBrightness.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
+																	minBrightness+"||"+maxBrightness+"||"+action);
+				if (mode == "setup") {
+					arg = split(arg, "||");				
+					step = arg[0];
+					minBrightness = arg[1];
+					minBrightness = arg[2];
+					
+					if (step == "[aborted]") 	exit;
+					else 						step = "sbb";
+					
+				} else {
+					step = "sbb";
+				}
 			}
 		
 			/////////////////////
@@ -254,24 +266,39 @@ macro "setupManualThresholdSegmentation" {
 			/////////////////////
 			if (step == "sbb") {
 			
-				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";
-				action = "Go to next step: set up thresholding,Go to previous step: set up brightness";
+				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";				
 								
 				if (mode == "setup") {
-					arg = runMacro(core+"/setSubtractBackgroundAndBlur.ijm", mode+"||"+imgTitle+"_BrightnessStep"+"||"+imgTitle+"_BRBStep"+"||"+subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+blurSigma+"||"+action);
+					action = "Go to next step: set up Threshold,Go to previous step: set up brightness";
+					imgTitleBefore = imgTitle+"_BrightnessStep";
+					imgTitleAfter = imgTitle+"_SBBStep";
+					
 				} else {
-					arg = runMacro(core+"/setSubtractBackgroundAndBlur.ijm", mode+"||"+imgTitle+"||"+imgTitle+"||"+subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+blurSigma+"||"+action);
+					action = "Go to next step: set up Threshold";
+					imgTitleBefore = imgTitle;
+					imgTitleAfter = imgTitle;
 				}
 				
-				arg = split(arg, "||");				
-				step = arg[0];
-				subtBackgroundSigma = arg[1];
-				subtBackgroundOptStr = arg[2];
-				blurSigma = arg[3];
+				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";
+				arg = runMacro(core+"/interactiveSubtractBackgroundAndBlur.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
+																					subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+
+																					blurSigma+"||"+action);
 				
-				if (step == "[aborted]") 									exit;
-				else if (step == "Go to next step: set up thresholding") 	step = "threshold";
-				else if (step == "Go to previous step: set up brightness") 	step = "brightness";
+				if (mode == "setup") {
+					arg = split(arg, "||");				
+					step = arg[0];
+					subtBackgroundSigma = arg[1];
+					subtBackgroundOptStr = arg[2];
+					blurSigma = arg[3];
+					
+					if (step == "[aborted]") 									exit;
+					else if (step == "Go to next step: set up Threshold") 	step = "threshold";
+					else if (step == "Go to previous step: set up brightness") 	step = "brightness";
+				
+				} else {
+					step = "threshold";
+				}
+				
 			}
 			
 			/////////////////////
@@ -279,63 +306,41 @@ macro "setupManualThresholdSegmentation" {
 			//STEP3: Define Thresholding
 			/////////////////////
 			if(step == "threshold") {
-			
-				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";
-				action = "Go to next step: set up thresholding,Go to previous step: set up brightness";
-				imgToCompare = imgTitle+"_BrightnessStep";
+					
+				if (mode == "setup") {
+					action = "Go to next step: set up Analyse Particle,Go to previous step: set up Subtract Background and Blur";
+					imgTitleBefore = imgTitle+"_SBBStep";
+					imgTitleAfter = imgTitle+"_ThresholdStep";
+					imgToCompare = imgTitle+"_BrightnessStep";
+				} else {
+					action = "Go to next step: set up Threshold";
+					imgTitleBefore = imgTitle;
+					imgTitleAfter = imgTitle;
+					imgToCompare = "";
+				}
+				
+				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";	
+				arg = runMacro(core+"/interactiveThreshold.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
+																	thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+
+																	watershedFillHole+"||"+imgToCompare+"||"+action);
+				
 				
 				if (mode == "setup") {
-					arg = runMacro(core+"/setThreshold.ijm", mode+"||"+imgTitle+"_BrightnessStep"+"||"+imgTitle+"_ThresholdStep"+"||"+minBrightness+"||"+maxBrightness+"||"+imgToCompare+"||"+action);
+					arg = split(arg, "||");				
+					step = arg[0];
+					thresholdMethod = arg[1];
+					minThreshold = arg[2];
+					maxThreshold = arg[3];
+					darkBackground = arg[4];
+					
+					if (step == "[aborted]") 														exit;
+					else if (step == "Go to next step: set up Analyse Particle") 					step = "analyseParticle";
+					else if (step == "Go to previous step: set up Subtract Background and Blur") 	step = "sbb";
+				
 				} else {
-					arg = runMacro(core+"/setThreshold.ijm", mode+"||"+imgTitle+"||"+imgTitle+"||"+minBrightness+"||"+maxBrightness+"||"+action);
-				}
-				arg = runMacro(core+"/setSubtractBackgroundAndBlur.ijm", "");
-				
-				arg = split(arg, "||");				
-				step = arg[0];
-				subtBackgroundSigma = arg[1];
-				subtBackgroundOptStr = arg[2];
-				blurSigma = arg[3];
-				
-				if (step == "[aborted]") 									exit;
-				else if (step == "Go to next step: set up thresholding") 	step = "threshold";
-				else if (step == "Go to previous step: set up brightness") 	step = "brightness";
-			}
-			
-				//// Function setUpThreshold and watersheld ////
-				function setUpThreshold() { 
-					// function description
-					if (thresholdMethod != "Manual") {
-						if (darkBackground) {
-							setAutoThreshold(thresholdMethod + " dark");
-						} else {
-							setAutoThreshold(thresholdMethod);
-						}
-					} else {
-						if (darkBackground) {
-							setAutoThreshold("dark");
-						} else {
-							setAutoThreshold();
-						}
-						setThreshold(minThreshold, maxThreshold);
-					}
+					step = "analyseParticle";
 				}
 				
-				function doWatersheldFillHole() { 
-					// Performing watersheld Fill hole according user input
-					if (watersheldFillHole=="Watersheld"){
-						run("Watershed");	
-					} else if(watersheldFillHole=="Fill hole") {
-						run("Fill Holes");
-					} else if (watersheldFillHole=="Watersheld and then fill hole") {
-						run("Watershed");
-						run("Fill Holes");		
-					} else if (watersheldFillHole=="Fill hole and then watersheld") {
-						run("Fill Holes");
-						run("Watershed");		
-					}
-				}
-				///////////////////////////////////////////////
 			}
 			
 			/////////////////////
@@ -343,110 +348,48 @@ macro "setupManualThresholdSegmentation" {
 			// STEP4: Define parameter for analyse particle
 			/////////////////////
 			if (step == "analyseParticle") {
-				if (mode == "setup") {
-					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-					print("Step: Set up Analyse Particles");
-					
-					close(imgTitle+"_AnalyseParticleStep");
-					selectImage("Mask");
-					run("Duplicate...", "title="+imgTitle+"_AnalyseParticleStep");
-					setLocation_multipleImg();
-					selectImage(imgTitle+"_BrightnessStep");
-					
-					//Reset roiManager and reload ROI from previous step to visualized them
-					roiManager("reset");
-					roiManager("open", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
-					roiManager("Show All without labels");
-					
-					Dialog.createNonBlocking("Analyse particle step");
-					setLocation_Dialog();
-					Dialog.addMessage("The front-most windows is the image from the step 'Blur and/or remove blackground'");
-					Dialog.addMessage("You can use it to measure the size of the particles you are interested in");
-					Dialog.addMessage("");
-					Dialog.addString("Minimal Size (µm^2): ", minSize);
-					Dialog.addString("Maximal Size (µm^2): ", maxSize);
-					Dialog.addString("Minimal Circulariy: ", minCircularity);
-					Dialog.addString("Maximal Circulariy: ", maxCircularity);
-					Dialog.addCheckbox("Exclude on edges during Analyze Particles", edgesExclusion);
-					Dialog.addCheckbox("Include holes during Analyze Particles", holesInclusion);
-					Dialog.show();
-				
-					minSize = Dialog.getString();
-					maxSize = Dialog.getString();
-					minCircularity = Dialog.getString();
-					maxCircularity = Dialog.getString();
-					edgesExclusion = Dialog.getCheckbox();
-					holesInclusion = Dialog.getCheckbox();
-					
-					print("Minimal size: " + minSize);
-					print("Maximal size: " + maxSize);
-					print("Minimal circularity: " + minCircularity);
-					print("Maximal circularity: " + maxCircularity);
-					print("Exclude ROI on edge: " + edgesExclusion);
-					print("Include holes in ROI: " + holesInclusion);
-					
-					roiManager("reset");
-					selectImage(imgTitle+"_AnalyseParticleStep");
-					doAnalyzeParticle();
-					nROIb = roiManager("count");
-					print("Number of ROI detected (Analyzed particle select all): " + nROIb);
-					
-					selectImage(imgTitle+"_BrightnessStep");
-					roiManager("show none");
-					roiManager("Show All without labels");
-					setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-					selectImage(imgTitle+"_AnalyseParticleStep");
-					setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-					
-					Dialog.createNonBlocking("Check Analyse particle step");
-					setLocation_Dialog();
-					Dialog.addMessage("The front-most windows is the image from the step 'Adjust brightness'");
-					Dialog.addMessage("Check whether the particles of interest are correctly segmented");
-					Dialog.addMessage("");
-					Dialog.addMessage("The previous Analyze Particle segmented " + nROIa + " ROI");
-					Dialog.addMessage("This new one segmented " + nROIb + " ROI");
-					Dialog.addMessage("");
-					Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open next Image/channel", "Go to previous step: set up Thresholding", "Reset"), 3, 1, "Open next Image/channel");
-					Dialog.show();
-					
-					choice = Dialog.getRadioButton();
-					
-					if (choice == "Open next Image/channel") {
-						print("Open next Image/channel");
-						setUpThresholdingSetting = false;
-					} else if (choice ==  "Go to previous step: set up Thresholding") {
-						print("Go to the previous step");
-						step = "threshold";
-					} else {
-						print("Reset image");
-					}
-				} else if (mode == "segmentation") {
-					print("Analyze particle...");
-					selectImage(imgTitle);
-					doAnalyzeParticle();
-					setUpThresholdingSetting = false;
-				}
-				
-				if (testMode) {
-					waitForUser("Is " + imgTitle+"_AnalyseParticleStep ? Is ROI added ?");
-					print("step: "+ step);
-				}
-				
-			///// Function doAnalyzeParticle/////
-			function doAnalyzeParticle() { 
-				// Perform analyze particle according user input
-				if (edgesExclusion && holesInclusion) {
-					run("Analyze Particles...", "size="+minSize+"-"+maxSize+" circularity="+minCircularity+"-"+maxCircularity+" exclude clear include add");
-				} else if (edgesExclusion && !holesInclusion) {
-					run("Analyze Particles...", "size="+minSize+"-"+maxSize+" circularity="+minCircularity+"-"+maxCircularity+" exclude clear add");
-				} else if (!edgesExclusion && holesInclusion) {
-					run("Analyze Particles...", "size="+minSize+"-"+maxSize+" circularity="+minCircularity+"-"+maxCircularity+" clear include add");
-				} else if (!edgesExclusion && !holesInclusion) {
-					run("Analyze Particles...", "size="+minSize+"-"+maxSize+" circularity="+minCircularity+"-"+maxCircularity+" clear add");
-				}
+			
+			if (mode == "setup") {
+					action = "Go to next step: open next Image/channel, Go to previous step: set up Threshold";
+					imgTitleBefore = imgTitle+"_ThresholdStep";
+					imgTitleAfter = imgTitle+"_AnalyseParticleStep";
+					imgToMeasure = imgTitle+"_SBBStep";
+					imgToCompare = imgTitle+"_BrightnessStep";
+
+			} else {
+				action =  "Go to next step: open next Image/channel";
+				imgTitleBefore = imgTitle;
+				imgTitleAfter = imgTitle;
+				imgToCompare = "";
 			}
+			
+			arg = runMacro(core+"/interactiveAnalyzeParticle.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
+																	minSize+"||"+maxSize+"||"+
+																	minCircularity+"||"+maxCircularity+"||"+
+																	edgesExclusion+"||"+holesInclusion+"||"+
+																	imgToMeasure+"||"+imgToCompare+"||"+
+																	action);
+				
+			
+			if (mode == "setup") {
+						arg = split(arg, "||");				
+						step = arg[0];
+						minSize = arg[1];
+						maxSize = arg[2];
+						minCircularity = arg[3];
+						maxCircularity = arg[4];
+						edgesExclusion = arg[5];
+						holesInclusion = arg[6];
+						
+						if (step == "[aborted]") 										exit;
+						else if (step == "Go to next step: open next Image/channel") 	setUpThresholdingSetting = false;
+						else if (step == "Go to previous step: set up Threshold") 		step = "threshold";
+					
+					} else {
+						setUpThresholdingSetting = false;
+					}
+				}
 		}
-	}
 		
 		/////////////////////
 		
@@ -488,83 +431,7 @@ macro "setupManualThresholdSegmentation" {
 			print("Configuration done for " + imgTitle);
 		}
 		
-		if (mode == "segmentation" && testMode == false) setBatchMode(false);
-	}
-	
-	//Related function		
-	function setLocation_Dialog() {
-		Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);
-	}
-
-	
-	function setLocation_Log() {
-		print("");
-		setLocationAndSizeWindows("Log", 0, 0, 20, 100);
-	}
-	
-	function setLocation_multipleImg() { 
-		imgArray = getList("image.titles");
-		for (img = 0; img < imgArray.length; img++) {
-			selectImage(imgArray[img]);
-			setLocation_img();
-		}
-	}
-	
-	function setLocation_ROIManager() {
-		roiManager("reset");
-		selectWindow("ROI Manager");
-		setLocation(0.85*screenWidth(), 0.60*screenHeight());		
-	}
-	
-	function setLocation_Threshold() {
-		run("Threshold...");
-		selectWindow("Threshold");
-		setLocation(0.70*screenWidth(), 0.60*screenHeight());		
-	}
-	
-	function duplicateIf(imageName, duplicatedName) { 
-		// Duplicate the image only is not yet duplicated (with name duplicated name)
-		wdArray = getList("image.titles");
-		isDuplicated = false;
-		for (wd = 0; wd < wdArray.length; wd++) {
-			if (wdArray[wd] == duplicatedName) {
-				isDuplicated = true;
-				break;
-			}	
-		}
-		
-		if(!isDuplicated) {
-			selectImage(imageName);
-			run("Duplicate...","title="+duplicatedName);
-		}
-		setLocation_multipleImg();
-	}
-	
-	function setLocationWindows(windows, percentageWidth, percentageHeight) {
-		// Function to relocate windows according a certain percentage of width and height of the screen.
-		
-		x = (percCoordWidth/100)*screenWidth;
-		y = (percCoordHeight/100)*screenWidth;
-		script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
-			 "if (lw!=null) {\n"+
-			 "   lw.setLocation("+x+", "+y+");\n"+        //position                                        
-			 "}\n";
-		eval("script", script);
-	}
-
-	function setLocationAndSizeWindows(windows, percCoordWidth, percCoordHeight, percSizedWidth, percSizedHeight) {
-		// Function to relocate windows according a certain percentage of width and height of the screen, plus resize the window
-		
-		x = (percCoordWidth/100)*screenWidth;
-		y = (percCoordHeight/100)*screenWidth;
-		width = (percSizedWidth/100)*screenWidth;
-		height = (percSizedHeight/100)*screenWidth;
-		script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
-			 "if (lw!=null) {\n"+
-			 "   lw.setLocation("+x+", "+y+");\n"+        //position
-			 "   lw.setSize("+width+", "+height+")\n"+
-			 "}\n";
-		eval("script", script);
+		if (mode == "batch") setBatchMode(false);
 	}
 }
 

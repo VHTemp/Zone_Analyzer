@@ -30,14 +30,13 @@ macro "setBrightness" {
 		close(imgTitleAfter);
 		selectImage(imgTitleBefore);
 		run("Duplicate...", "title="+imgTitleAfter);
-		setLocation_multipleImg();
 		runMacro(utils+"/setMultipleImagesLocation.ijm");
 		selectImage(imgTitleAfter);
 		runMacro(utils+"/setBCLocation.ijm");
 		setMinAndMax(minBrightness, maxBrightness);
 		
 		Dialog.createNonBlocking("Brightness step");
-		setLocation_Dialog();
+		Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);  
 		Dialog.addMessage("Brightness: open it in Image>Adjust>Brightness/Contrast...");
 		Dialog.addMessage("In B&C windows: choose the min and max.");
 		Dialog.addMessage("Note: do not click on Apply");
