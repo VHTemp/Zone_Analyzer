@@ -16,7 +16,7 @@ macro "setThreshold" {
 			setAutoThreshold(thresholdMethod);
 		}
 	} else {
-		if (darkBackground) {
+		if (darkBackground==0) {
 			setAutoThreshold("dark");
 		} else {
 			setAutoThreshold();

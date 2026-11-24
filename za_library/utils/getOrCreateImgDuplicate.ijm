@@ -19,7 +19,4 @@ macro "getOrCreateImgDuplicate" {
 		selectImage(imgTitle);
 		run("Duplicate...","title="+duplicateTitle);
 	}
-	
-	runMacro(utils+"/setMultipleImagesLocation.ijm");
-	selectImage(duplicateTitle);
 }

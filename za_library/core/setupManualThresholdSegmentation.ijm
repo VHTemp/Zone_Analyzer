@@ -4,17 +4,18 @@
 /// name of the image. This image should one chonnel, one slice. The title should be the name of the marker/channel
 /// output is the directory to za_setting/SOI or ZOI, 
 /// mode is either setup or segmentation
-
+var core, utils;
 var mode, testMode, imgTitle, alreadySet, needConversion, minBrightness, maxBrightness, subtBackgroundSigma, subtBackgroundOptStr, subtBackgroundOptArray;
-var blurSigma, thresholdMethodArray, thresholdMethod, minThreshold, maxThreshold, darkBackground, watersheldFillHole, minSize, maxSize;
+var blurSigma, thresholdMethodArray, thresholdMethod, minThreshold, maxThreshold, darkBackground, watershedFillHole, minSize, maxSize;
 var minCircularity, maxCircularity, edgesExclusion, holesInclusion;
 	
 macro "setupManualThresholdSegmentation" {
 	print("############ Start Manual segmentation #############");
-	
-	// Initialisation
 	core = getDirectory("macros") + "za_library/core/";
 	utils = getDirectory("macros") + "za_library/utils/";
+
+	
+	// Initialisation
 	runMacro(utils+"/setROIManagerLocation.ijm");
 	
 	close("thresholdSetting.csv");
@@ -75,7 +76,7 @@ macro "setupManualThresholdSegmentation" {
 		getDimensions(width, height, channels, slices, frames);
 		if (channels > 1 || slices > 1 || frames >1) exit("Error in manual segmentation macro: Image should have one channel, one slice and one frame");
 		if (!File.exists(output)) exit("Error in manual segmentation macro: output path does not exit");
-		if (mode != "setup" && mode != "batch") exit("Error in manual segmentation macro: invalid mode option (accept only setup or segmentation");
+		if (mode != "setup" && mode != "batch") exit("Error in manual segmentation macro: invalid mode option (accept only setup or batch");
 		
 		
 		// Check whether a thresholdSetting.csv is present in output 
@@ -121,7 +122,7 @@ macro "setupManualThresholdSegmentation" {
 					maxThreshold = checkAndGetColumn("maxThreshold", "int", channel);
 					thresholdMethod = checkAndGetColumn("thresholdMethod", "str", channel);
 					darkBackground = checkAndGetColumn("darkBackground", "int", channel);
-					watersheldFillHole = checkAndGetColumn("watersheldFillHole", "str", channel);
+					watershedFillHole = checkAndGetColumn("watershedFillHole", "str", channel);
 					minSize = checkAndGetColumn("minSize", "int", channel);
 					maxSize = checkAndGetColumn("maxSize", "int", channel);
 					minCircularity = checkAndGetColumn("minCircularity", "int", channel);
@@ -197,14 +198,16 @@ macro "setupManualThresholdSegmentation" {
 		blurSigma = 0;
 		subtBackgroundSigma = 0;
 		subtBackgroundOptArray = newArray(false,false,false,false);
-		subtBackgroundOptStr = "";
-		watersheldFillHole = "None";
+		subtBackgroundOptStr = "none";
+		watershedFillHole = "none";
 		minSize = 0;
 		maxSize = "Infinity";
 		minCircularity = 0.00;
 		maxCircularity = 1.00;
 		edgesExclusion = false;
 		holesInclusion = false;
+		
+		print("Initial setting loaded...");
 	}	
 
 	function setUp_manualThresholdSegmentation(imgTitle, mode) {
@@ -224,6 +227,8 @@ macro "setupManualThresholdSegmentation" {
 		selectImage(imgTitle);
 		if (mode == "setup") {
 			runMacro(utils+"/getOrCreateImgDuplicate.ijm",imgTitle+"||"+imgTitle+"_Initial");
+			runMacro(utils+"/setMultipleImagesLocation.ijm");
+			selectImage(imgTitle+"_Initial");
 		}
 		
 		setUpThresholdingSetting = true;
@@ -234,7 +239,7 @@ macro "setupManualThresholdSegmentation" {
 			//STEP1: Enhance contrast / Brightness
 			/////////////////////
 			if (step == "brightness") {
-				action = "Go to next step: Subtract Background and Blur");	
+				action = "Go to next step: Subtract Background and Blur";	
 				
 				if (mode == "setup") {
 					imgTitleBefore = imgTitle+"_Initial";
@@ -250,7 +255,7 @@ macro "setupManualThresholdSegmentation" {
 					arg = split(arg, "||");				
 					step = arg[0];
 					minBrightness = arg[1];
-					minBrightness = arg[2];
+					maxBrightness = arg[2];
 					
 					if (step == "[aborted]") 	exit;
 					else 						step = "sbb";
@@ -320,10 +325,9 @@ macro "setupManualThresholdSegmentation" {
 				}
 				
 				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";	
-				arg = runMacro(core+"/interactiveThreshold.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
+				arg = runMacro(core+"/interactiveThreshold.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+darkBackground+"||"+
 																	thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+
 																	watershedFillHole+"||"+imgToCompare+"||"+action);
-				
 				
 				if (mode == "setup") {
 					arg = split(arg, "||");				
@@ -349,46 +353,46 @@ macro "setupManualThresholdSegmentation" {
 			/////////////////////
 			if (step == "analyseParticle") {
 			
-			if (mode == "setup") {
-					action = "Go to next step: open next Image/channel, Go to previous step: set up Threshold";
-					imgTitleBefore = imgTitle+"_ThresholdStep";
-					imgTitleAfter = imgTitle+"_AnalyseParticleStep";
-					imgToMeasure = imgTitle+"_SBBStep";
-					imgToCompare = imgTitle+"_BrightnessStep";
-
-			} else {
-				action =  "Go to next step: open next Image/channel";
-				imgTitleBefore = imgTitle;
-				imgTitleAfter = imgTitle;
-				imgToCompare = "";
-			}
-			
-			arg = runMacro(core+"/interactiveAnalyzeParticle.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
-																	minSize+"||"+maxSize+"||"+
-																	minCircularity+"||"+maxCircularity+"||"+
-																	edgesExclusion+"||"+holesInclusion+"||"+
-																	imgToMeasure+"||"+imgToCompare+"||"+
-																	action);
-				
-			
-			if (mode == "setup") {
-						arg = split(arg, "||");				
-						step = arg[0];
-						minSize = arg[1];
-						maxSize = arg[2];
-						minCircularity = arg[3];
-						maxCircularity = arg[4];
-						edgesExclusion = arg[5];
-						holesInclusion = arg[6];
-						
-						if (step == "[aborted]") 										exit;
-						else if (step == "Go to next step: open next Image/channel") 	setUpThresholdingSetting = false;
-						else if (step == "Go to previous step: set up Threshold") 		step = "threshold";
-					
-					} else {
-						setUpThresholdingSetting = false;
-					}
+				if (mode == "setup") {
+						action = "Go to next step: open next Image/channel, Go to previous step: set up Threshold";
+						imgTitleBefore = imgTitle+"_ThresholdStep";
+						imgTitleAfter = imgTitle+"_AnalyseParticleStep";
+						imgToMeasure = imgTitle+"_SBBStep";
+						imgToCompare = imgTitle+"_BrightnessStep";
+	
+				} else {
+					action =  "Go to next step: open next Image/channel";
+					imgTitleBefore = imgTitle;
+					imgTitleAfter = imgTitle;
+					imgToCompare = "";
 				}
+				
+				arg = runMacro(core+"/interactiveAnalyzeParticle.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
+																		minSize+"||"+maxSize+"||"+
+																		minCircularity+"||"+maxCircularity+"||"+
+																		edgesExclusion+"||"+holesInclusion+"||"+
+																		imgToMeasure+"||"+imgToCompare+"||"+
+																		action);
+					
+				
+				if (mode == "setup") {
+							arg = split(arg, "||");				
+							step = arg[0];
+							minSize = arg[1];
+							maxSize = arg[2];
+							minCircularity = arg[3];
+							maxCircularity = arg[4];
+							edgesExclusion = arg[5];
+							holesInclusion = arg[6];
+							
+							if (step == "[aborted]") 										exit;
+							else if (step == "Go to next step: open next Image/channel") 	setUpThresholdingSetting = false;
+							else if (step == "Go to previous step: set up Threshold") 		step = "threshold";
+						
+				} else {
+					setUpThresholdingSetting = false;
+				}
+			}
 		}
 		
 		/////////////////////
@@ -417,7 +421,7 @@ macro "setupManualThresholdSegmentation" {
 			Table.set("minThreshold", n, minThreshold);
 			Table.set("maxThreshold", n, maxThreshold);
 			Table.set("darkBackground", n, darkBackground);
-			Table.set("watersheldFillHole", n, watersheldFillHole);
+			Table.set("watershedFillHole", n, watershedFillHole);
 			Table.set("minSize", n, minSize);
 			Table.set("maxSize", n, maxSize);
 			Table.set("minCircularity", n, minCircularity);

@@ -9,7 +9,7 @@
 	// minBrightness & maxBrightness
 	
 macro "setBrightness" {
-	utils = getDirectory("macros") + "/utils/";
+	utils = getDirectory("macros") + "za_library/utils/";
 	
 	arg = getArgument();
 	arg = split(arg, "||");
@@ -23,7 +23,9 @@ macro "setBrightness" {
 	actionArray = split(actionArray, ",");
 	actionArray[actionArray.length] = "Stop Macro";
 
-	if (mode == "setup" || mode == "testMode") {
+	//========================================================================//
+
+	if (mode == "setup") {
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		print("Step: Set brightness");
 		
@@ -40,7 +42,7 @@ macro "setBrightness" {
 		Dialog.addMessage("Brightness: open it in Image>Adjust>Brightness/Contrast...");
 		Dialog.addMessage("In B&C windows: choose the min and max.");
 		Dialog.addMessage("Note: do not click on Apply");
-		Dialog.addRadioButtonGroup("What do you want to do?", newArray(actionArray), actionArray.length, 1, actionArray[0]);
+		Dialog.addRadioButtonGroup("What do you want to do?", actionArray, actionArray.length, 1, actionArray[0]);
 		Dialog.show();
 		
 		choice = Dialog.getRadioButton();
@@ -51,18 +53,18 @@ macro "setBrightness" {
 		print("Maximal Brightness: " + maxBrightness);
 		resetMinAndMax;
 		selectImage(imgTitleAfter);
-		
-		} else if (mode == "batch") {
-			print("Adjust brightness...");
-			selectImage(imgTitleBefore);
-		}
-		
 		setMinAndMax(minBrightness, maxBrightness);
 		run("Apply LUT");
-	
-	if (testMode) {
-		waitForUser("Is " + imgTitleAfter +" open ? Is brightness modified?");
+		
+		return choice+"||"+minBrightness+"||"+maxBrightness;
 	}
+		
+	//========================================================================//
 	
-	return choice+"||"+minBrightness+"||"+maxBrightness;
+	if (mode == "batch") {
+		print("Adjust brightness...");
+		selectImage(imgTitleBefore);
+		setMinAndMax(minBrightness, maxBrightness);
+		run("Apply LUT");
+	}
 }

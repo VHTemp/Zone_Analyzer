@@ -19,7 +19,7 @@
 macro "interactiveAnalyzeParticle" {
 	var minSize, maxSize, minCircularity, maxCircularity, edgesExclusion, holesInclusion;
 	
-	utils = getDirectory("macros") + "/utils/";
+	utils = getDirectory("macros") + "za_library/utils/";
 	
 	arg = getArgument();
 	arg = split(arg, "||");
@@ -40,6 +40,8 @@ macro "interactiveAnalyzeParticle" {
 	actionArray[actionArray.length] = "Reset";
 	actionArray[actionArray.length] = "Stop macro"; 
 	
+	//========================================================================//
+	
 	if (mode == "setup") {
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		print("Step: Set up Analyse Particles");
@@ -55,6 +57,7 @@ macro "interactiveAnalyzeParticle" {
 			//Reset roiManager and reload ROI from previous step to visualized them
 			roiManager("reset");
 			roiManager("open", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
+			nROIa = roiManager("count");
 			roiManager("Show All without labels");
 			
 			Dialog.createNonBlocking("Analyse particle step");
@@ -106,17 +109,17 @@ macro "interactiveAnalyzeParticle" {
 			Dialog.addMessage("The previous Analyze Particle segmented " + nROIa + " ROI");
 			Dialog.addMessage("This new one segmented " + nROIb + " ROI");
 			Dialog.addMessage("");
-			Dialog.addRadioButtonGroup("What do you want to do?", newArray(actionArray), actionArray.length, 1, actionArray[0]);
+			Dialog.addRadioButtonGroup("What do you want to do?", actionArray, actionArray.length, 1, actionArray[0]);
 			Dialog.show();
 			
 			choice = Dialog.getRadioButton();
 			
-			if (choice == "Go to next step: open next Image/channel") {
-				print("Go to next step: open next Image/channel");
-				break;
-			} else if (choice ==  "Go to previous step: set up Threshold") {
-				print("Go to previous step: set up Threshold");
-				break;
+			if (choice.contains("next step")) {
+				print("Go to next step");
+				return choice+"||"+minSize+"||"+maxSize+"||"+minCircularity+"||"+maxCircularity+"||"+edgesExclusion+"||"+holesInclusion;
+			} else if (choice.contains("previous step")) {
+				print("Go to previous step");
+				return choice+"||"+minSize+"||"+maxSize+"||"+minCircularity+"||"+maxCircularity+"||"+edgesExclusion+"||"+holesInclusion;
 			} else if (choice == "Stop macro") {
 				exit;
 			} else {
@@ -124,21 +127,20 @@ macro "interactiveAnalyzeParticle" {
 				continue;
 			}
 		}
+	}
 		
-	} else if (mode == "batch") {
+	//========================================================================//
+	
+	if (mode == "batch") {
 		print("Analyze particle...");
 		selectImage(imgTitleBefore);
 		doAnalyzeParticle();
 	}
 	
-	if (testMode) {
-		waitForUser("Is " + imgTitle+"_AnalyseParticleStep ? Is ROI added ?");
-		print("step: "+ step);
-	}
-	
 	///// Function doAnalyzeParticle/////
 	function doAnalyzeParticle() { 
 		// Perform analyze particle according user input
+		roiManager("reset");
 		if (edgesExclusion && holesInclusion) {
 			run("Analyze Particles...", "size="+minSize+"-"+maxSize+" circularity="+minCircularity+"-"+maxCircularity+" exclude clear include add");
 		} else if (edgesExclusion && !holesInclusion) {

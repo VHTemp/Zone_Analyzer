@@ -15,24 +15,29 @@
 	// blurSigma : Sigma for blur
 	
 macro "setRemoveBackgroundAndBlur" {
-	utils = getDirectory("macros") + "/utils/";
+	var subtBackgroundSigma, subtBackgroundOptStr;
+	utils = getDirectory("macros") + "za_library/utils/";
 	
 	arg = getArgument();
 	arg = split(arg, "||");
+	
+	Array.print(arg);
+	
 	
 	mode = arg[0];
 	imgTitleBefore = arg[1];
 	imgTitleAfter = arg[2];
 	subtBackgroundSigma = arg[3];
 	initSubtBackgroundOptStr = arg[4];
-	subtBackgroundOptArray = newArray(4);
-	if (initSubtBackgroundOptStr.contains("light") 	subtBackgroundOptArray[0] = 1;
+	
+	subtBackgroundOptArray = newArray(initSubtBackgroundOptStr.length);
+	if (initSubtBackgroundOptStr.contains("light")) 	subtBackgroundOptArray[0] = 1;
 	else 												subtBackgroundOptArray[0] = 0;
-	if (initSubtBackgroundOptStr.contains("create") 	subtBackgroundOptArray[1] = 1;
+	if (initSubtBackgroundOptStr.contains("create")) 	subtBackgroundOptArray[1] = 1;
 	else 												subtBackgroundOptArray[1] = 0;
-	if (initSubtBackgroundOptStr.contains("sliding") 	subtBackgroundOptArray[2] = 1;
+	if (initSubtBackgroundOptStr.contains("sliding")) 	subtBackgroundOptArray[2] = 1;
 	else 												subtBackgroundOptArray[2] = 0;
-	if (initSubtBackgroundOptStr.contains("disable") 	subtBackgroundOptArray[3] = 1;
+	if (initSubtBackgroundOptStr.contains("disable")) 	subtBackgroundOptArray[3] = 1;
 	else 												subtBackgroundOptArray[3] = 0;	
 	
 	blurSigma = arg[5];
@@ -40,6 +45,7 @@ macro "setRemoveBackgroundAndBlur" {
 	actionArray = split(actionArray, ",");
 	actionArray[actionArray.length] = "Stop Macro";
 	
+	//========================================================================//
 	
 	if (mode == "setup") {
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
@@ -64,7 +70,7 @@ macro "setRemoveBackgroundAndBlur" {
 		Dialog.addMessage("----------------------------------------------------------------");
 		Dialog.addMessage("Note: substract background performed before blurring");
 		Dialog.addMessage("");
-		Dialog.addRadioButtonGroup("What do you want to do?", newArray(actionArray), actionArray.length, 1, actionArray[0]);
+		Dialog.addRadioButtonGroup("What do you want to do?", actionArray, actionArray.length, 1, actionArray[0]);
 		Dialog.show();
 		
 		print("");
@@ -77,6 +83,7 @@ macro "setRemoveBackgroundAndBlur" {
 		if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " create";
 		if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " sliding";
 		if (Dialog.getCheckbox()) subtBackgroundOptStr = subtBackgroundOptStr + " disable";
+		if (subtBackgroundOptStr == "") subtBackgroundOptStr = "none";
 		print("Option: " + subtBackgroundOptStr);
 		
 		print("");
@@ -87,7 +94,7 @@ macro "setRemoveBackgroundAndBlur" {
 		choice = Dialog.getRadioButton();
 		if (choice == "Stop Macro") exit;
 	
-		if (choice.contains("next step") {
+		if (choice.contains("next step")) {
 			print("Go to the next step");
 			
 			//Process images
@@ -95,28 +102,39 @@ macro "setRemoveBackgroundAndBlur" {
 			selectImage(imgTitleBefore);
 			run("Duplicate...", "title="+imgTitleAfter);
 			selectImage(imgTitleAfter);
-			if (subtBackgroundSigma>0) run("Subtract Background...", "rolling="+subtBackgroundSigma+subtBackgroundOptStr);
+			doSubtBackground();
 			if (blurSigma>0) run("Gaussian Blur...", "sigma="+blurSigma);
+			
+			return choice+"||"+subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+blurSigma;
 		
-		} else if (choice.contains("previous step") {
+		} else if (choice.contains("previous step")) {
 			print("Go to the previous step");
 			
+			return choice+"||"+subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+blurSigma;
+			
 		}
-		
-	} else if (mode == "batch") {
+	}
+	
+	//========================================================================//
+	
+	if (mode == "batch") {
 		print("Perform subtract background/blurring...");
 		selectImage(imgTitleBefore);
-		if (subtBackgroundSigma>0) run("Subtract Background...", "rolling="+subtBackgroundSigma+subtBackgroundOptStr);
+		doSubtBackground();
 		if (blurSigma>0) run("Gaussian Blur...", "sigma="+blurSigma);
-		choice = actionArray[0];
 	}
 	
-	if (testMode) {
-		waitForUser("Is " + imgTitle+"_BRBStep open ? Is modified?");
-		print("step: "+ step);
-	}
+	//========================================================================//
 	
-	return choice+"||"+subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+blurSigma;
+	function doSubtBackground() { 
+		if (subtBackgroundSigma>0) {
+			if (subtBackgroundOptStr == "none") {
+				run("Subtract Background...", "rolling="+subtBackgroundSigma);
+			} else {
+				run("Subtract Background...", "rolling="+subtBackgroundSigma+subtBackgroundOptStr);
+			}
+		}
+	}	
 }
 
 

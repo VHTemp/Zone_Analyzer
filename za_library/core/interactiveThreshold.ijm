@@ -18,21 +18,23 @@
 
 macro "interactiveThreshold" {
 	var imgTitleAfter, imgTitleBefore, utils, thresholdArgument;
-	
-	utils = getDirectory("macros") + "/utils/";
+	var thresholdMethod, minThreshold, maxThreshold, darkBackground; 
+		
+	utils = getDirectory("macros") + "za_library/utils/";
 	
 	arg = getArgument();
 	arg = split(arg, "||");
-	
+
 	mode = arg[0];
 	imgTitleBefore = arg[1];
 	imgTitleAfter = arg[2];
-	thresholdMethod = arg[3];
-	minThreshold = arg[4];
-	maxThreshold = arg[5];
-	watershedFillHole = arg[6];
-	imgToCompare = arg[7];
-	actionArray = arg[8];
+	darkBackground = arg[3];
+	thresholdMethod = arg[4];
+	minThreshold = arg[5];
+	maxThreshold = arg[6];
+	watershedFillHole = arg[7];
+	imgToCompare = arg[8];
+	actionArray = arg[9];
 	actionArray = split(actionArray, ",");
 	
 	firstActionArray = newArray("Try segmentation", actionArray[1], "Stop macro");
@@ -40,13 +42,10 @@ macro "interactiveThreshold" {
 	secondActionArray[secondActionArray.length] = "Reset";
 	secondActionArray[secondActionArray.length] = "Stop macro";
 	
-	// Argument that is return or used in setThreshold
-	thresholdArgument = thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
-	
 	//========================================================================//
 	
 	// Set up mode: user can interactively define threshold method to make mask
-	if (mode == "setup" || mode == "testMode") {
+	if (mode == "setup") {
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		print("Step: Adjust Threshold");
 		
@@ -58,94 +57,99 @@ macro "interactiveThreshold" {
 		runMacro(utils+"setROIManagerLocation.ijm");
 		runMacro(utils+"setThresholdLocation.ijm");
 		
-		initThreshold(); // Set up threshold see function bottom 
-
-		// Ask to define/try threshold method
-		Dialog.createNonBlocking("Threshold step");
-		Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12); 
-		Dialog.addMessage("Threshold: open it in Image>Adjust>Threshold...");
-		Dialog.addChoice("Choose a threshold method: ", getList("threshold.methods"), thresholdMethod);
-		Dialog.addMessage("If you are using 'Manual' mode, fine-tune the threshold setting in the 'Threshold' window.");
-		Dialog.addMessage("");
-		Dialog.addCheckbox("Dark background", darkBackground);
-		Dialog.addMessage("Note: do not click on Apply");
-		Dialog.addMessage("");
-		Dialog.addChoice("For mask creation, do you want to fill hole and perform watersheld", newArray("None", "Watersheld", "Fill hole", "Watersheld and then fill hole", "Fill hole and then watersheld"), watershedFillHole);
-		Dialog.addMessage("");
-		Dialog.addRadioButtonGroup("What do you want to do?", firstActionArray, firstActionArray.length, 1, firstActionArray[0]);
-		Dialog.show();
-		
-		getThreshold(minThreshold, maxThreshold);
-		thresholdMethod = Dialog.getChoice();
-		darkBackground = Dialog.getCheckbox();
-		watershedFillHole = Dialog.getChoice();
-		
-		print("Threshold Method: " + thresholdMethod);
-		print("Minimal Threshold: " + minThreshold);
-		print("Maximal Threshold: " + maxThreshold);
-		print("Dark background: " + darkBackground);
+		while (true) {
+			initThreshold(); // Set up threshold see function bottom 
 	
-		choice = Dialog.getRadioButton();	
-	
-		//-------------------------------//
-		if (choice=="Try segmentation") {
-			while (true) {
-				
-				// Try segmentation and ask user to check if properly segmented
-				print("Try segmentation");
-				
-				initThreshold(); // Set up threshold see function bottom 
-				run("Convert to Mask");
-				runMacro(utils+"/dowatershedFillHole.ijm", watershedFillHole);
-	
-				// Perform an analyse particle to get them all to show to user what are selected.
-				run("Analyze Particles...", "  show=Overlay add");
-				nROIa = roiManager("count");
-				print("Number of ROI detected (Analyzed particle select all): " + nROIa);
-				runMacro(utils+"/setMultipleImagesLocation.ijm");
-				selectImage(imgToCompare);
-				roiManager("Show All without labels");
-				setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-				selectImage("Mask");
-				setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-				
-				Dialog.createNonBlocking("Check Thresholding");
-				Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12); 
-				Dialog.addMessage("Check the thresholding on the image " + imgTitleAfter);
-				Dialog.addMessage("Please note that particle may be more precisely defined with the next step");
-				Dialog.addMessage("");
-				Dialog.addRadioButtonGroup("What do you want to do?", secondActionArray, secondActionArray.length, 1, secondActionArray[0]);
-				Dialog.show();
-				
-				choice = Dialog.getRadioButton();
+			// Ask to define/try threshold method
+			Dialog.createNonBlocking("Threshold step");
+			Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12); 
+			Dialog.addMessage("Threshold: open it in Image>Adjust>Threshold...");
+			Dialog.addChoice("Choose a threshold method: ", getList("threshold.methods"), thresholdMethod);
+			Dialog.addMessage("If you are using 'Manual' mode, fine-tune the threshold setting in the 'Threshold' window.");
+			Dialog.addMessage("");
+			Dialog.addCheckbox("Dark background", darkBackground);
+			Dialog.addMessage("Note: do not click on Apply");
+			Dialog.addMessage("");
+			Dialog.addChoice("For mask creation, do you want to fill hole and perform watersheld", newArray("None", "Watersheld", "Fill hole", "Watersheld and then fill hole", "Fill hole and then watersheld"), watershedFillHole);
+			Dialog.addMessage("");
+			Dialog.addRadioButtonGroup("What do you want to do?", firstActionArray, firstActionArray.length, 1, firstActionArray[0]);
+			Dialog.show();
 			
-				if (choice.contains("next step")) {
-					print("Go to the next step");
-					//Temporarily save ROI to reopened them and compared to ROI once the particle analysis will be set up
-					roiManager("save", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
-					break;
+			getThreshold(minThreshold, maxThreshold);
+			thresholdMethod = Dialog.getChoice();
+			darkBackground = Dialog.getCheckbox();
+			watershedFillHole = Dialog.getChoice();
+			
+			print("Threshold Method: " + thresholdMethod);
+			print("Minimal Threshold: " + minThreshold);
+			print("Maximal Threshold: " + maxThreshold);
+			print("Dark background: " + darkBackground);
+		
+			choice = Dialog.getRadioButton();	
+		
+			//-------------------------------//
+			if (choice=="Try segmentation") {
+					
+					// Try segmentation and ask user to check if properly segmented
+					print("Try segmentation");
+					
+					initThreshold(); // Set up threshold see function bottom 
+					run("Convert to Mask");
+					runMacro(utils+"/dowatershedFillHole.ijm", watershedFillHole);
+		
+					// Perform an analyse particle to get them all to show to user what are selected.
+					run("Analyze Particles...", "  show=Overlay add");
+					nROIa = roiManager("count");
+					print("Number of ROI detected (Analyzed particle select all): " + nROIa);
+					runMacro(utils+"/setMultipleImagesLocation.ijm");
+					selectImage(imgToCompare);
+					roiManager("Show All without labels");
+					setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+					selectImage("Mask");
+					setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
+					
+					Dialog.createNonBlocking("Check Thresholding");
+					Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12); 
+					Dialog.addMessage("Check the thresholding on the image " + imgTitleAfter);
+					Dialog.addMessage("Please note that particle may be more precisely defined with the next step");
+					Dialog.addMessage("");
+					Dialog.addRadioButtonGroup("What do you want to do?", secondActionArray, secondActionArray.length, 1, secondActionArray[0]);
+					Dialog.show();
+					
+					choice = Dialog.getRadioButton();
+					print("Choice is: " + choice);
 				
-				} else if (choice.contains("Go to previous step: set up Blur and Remove Background")) {
-					print("Go to the previous step");
-					close("Mask");
-					break;
+					if (choice.contains("next step")) {
+						print("Go to the next step");
+						//Temporarily save ROI to reopened them and compared to ROI once the particle analysis will be set up
+						roiManager("save", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
+						close(imgTitleAfter);
+						selectImage("Mask");
+						rename(imgTitleAfter);
+						return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
+					
+					} else if (choice.contains("previous step")) {
+						print("Go to the previous step");
+						close("Mask");
+						return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
+					
+					} else if(choice=="Stop Macro") {
+						stopMacro();
+		
+					} else {
+						print("Reset image");
+						roiManager("reset");
+						continue;
+					}
+			//-------------------------------//
+			} else if (choice.contains("previous step")) {
+				print("Go to the previous step");
+				close("Mask");
+				return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
 				
-				} else if(choice=="Stop Macro") {
-					stopMacro();
-	
-				} else {
-					print("Reset image");
-					continue;
-				}
+			} else if(choice=="Stop Macro") {
+				stopMacro();
 			}
-		//-------------------------------//
-
-		} else if (choice.contains("previous step") {
-			print("Go to the previous step");
-			close("Mask");
-			
-		} else if(choice=="Stop Macro") {
-			stopMacro();
 		}
 	}
 	
@@ -155,25 +159,13 @@ macro "interactiveThreshold" {
 	
 			print("Thresholding...");	
 			selectImage(imgTitleBefore);
+			thresholdArgument = thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground;
 			runMacro(utils+"/setThreshold.ijm", thresholdArgument);
 			run("Convert to Mask");
 			runMacro(utils+"/dowatershedFillHole.ijm", watershedFillHole);
-			
 	}
 	
 	//========================================================================//
-	
-	if (mode == "testMode") {
-		waitForUser("Is " + imgTitleAfter +" and mask open ?");
-	}
-	
-	//========================================================================//
-	
-	close(imgTitleAfter);
-	selectImage("Mask");
-	rename(imgTitleAfter);
-	
-	return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
 	
 	function initThreshold() {
 			close(imgTitleAfter);
@@ -183,6 +175,7 @@ macro "interactiveThreshold" {
 			runMacro(utils+"/setMultipleImagesLocation.ijm");
 			selectImage(imgTitleAfter);
 			run("Duplicate...", "title=Mask");
+			thresholdArgument = thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground;
 			runMacro(utils+"/setThreshold.ijm", thresholdArgument);
 	}
 		
