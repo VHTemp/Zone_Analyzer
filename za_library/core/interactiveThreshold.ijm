@@ -36,24 +36,30 @@ macro "interactiveThreshold" {
 	imgToCompare = arg[8];
 	actionArray = arg[9];
 	actionArray = split(actionArray, ",");
-	
-	firstActionArray = newArray("Try segmentation", actionArray[1], "Stop macro");
-	secondActionArray = Array.copy(actionArray);
-	secondActionArray[secondActionArray.length] = "Reset";
-	secondActionArray[secondActionArray.length] = "Stop macro";
-	
+		
 	//========================================================================//
 	
 	// Set up mode: user can interactively define threshold method to make mask
 	if (mode == "setup") {
+	
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		print("Step: Adjust Threshold");
+		
+		thresholdMethodArray = getList("threshold.methods");
+		thresholdMethodArray[thresholdMethodArray.length] = "Manual";
+		
+		firstActionArray = newArray("Try segmentation", actionArray[1], "Stop macro");
+		secondActionArray = Array.copy(actionArray);
+		secondActionArray[secondActionArray.length] = "Reset";
+		secondActionArray[secondActionArray.length] = "Stop macro";
+
 		
 		if (darkBackground == "none") {
 			//To detect automatically whether the background is dark or light
 			// if == none, means that it was not yet detected/set
 			darkBackground = runMacro(utils+"isDarkBackground.ijm"); 
 		}
+		
 		runMacro(utils+"setROIManagerLocation.ijm");
 		runMacro(utils+"setThresholdLocation.ijm");
 		
@@ -64,7 +70,7 @@ macro "interactiveThreshold" {
 			Dialog.createNonBlocking("Threshold step");
 			Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12); 
 			Dialog.addMessage("Threshold: open it in Image>Adjust>Threshold...");
-			Dialog.addChoice("Choose a threshold method: ", getList("threshold.methods"), thresholdMethod);
+			Dialog.addChoice("Choose a threshold method: ", thresholdMethodArray, thresholdMethod);
 			Dialog.addMessage("If you are using 'Manual' mode, fine-tune the threshold setting in the 'Threshold' window.");
 			Dialog.addMessage("");
 			Dialog.addCheckbox("Dark background", darkBackground);
@@ -172,9 +178,9 @@ macro "interactiveThreshold" {
 			close("Mask");
 			selectImage(imgTitleBefore);
 			run("Duplicate...", "title="+imgTitleAfter);
-			runMacro(utils+"/setMultipleImagesLocation.ijm");
 			selectImage(imgTitleAfter);
 			run("Duplicate...", "title=Mask");
+			runMacro(utils+"/setMultipleImagesLocation.ijm");
 			thresholdArgument = thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground;
 			runMacro(utils+"/setThreshold.ijm", thresholdArgument);
 	}

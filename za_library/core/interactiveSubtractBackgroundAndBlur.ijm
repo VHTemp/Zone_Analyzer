@@ -19,10 +19,7 @@ macro "setRemoveBackgroundAndBlur" {
 	utils = getDirectory("macros") + "za_library/utils/";
 	
 	arg = getArgument();
-	arg = split(arg, "||");
-	
-	Array.print(arg);
-	
+	arg = split(arg, "||");	
 	
 	mode = arg[0];
 	imgTitleBefore = arg[1];

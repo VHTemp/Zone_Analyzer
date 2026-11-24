@@ -19,8 +19,6 @@ macro "setupManualThresholdSegmentation" {
 	runMacro(utils+"/setROIManagerLocation.ijm");
 	
 	close("thresholdSetting.csv");
-	thresholdMethodArray = getList("threshold.methods");
-	thresholdMethodArray[thresholdMethodArray.length] = "Manual";
 	testMode = false;
 	usedTestImage = false;
 
@@ -76,7 +74,7 @@ macro "setupManualThresholdSegmentation" {
 		getDimensions(width, height, channels, slices, frames);
 		if (channels > 1 || slices > 1 || frames >1) exit("Error in manual segmentation macro: Image should have one channel, one slice and one frame");
 		if (!File.exists(output)) exit("Error in manual segmentation macro: output path does not exit");
-		if (mode != "setup" && mode != "batch") exit("Error in manual segmentation macro: invalid mode option (accept only setup or batch");
+		if (mode != "setup" && mode != "batch") exit("Error in manual segmentation macro: invalid mode option (accept only setup or batch)");
 		
 		
 		// Check whether a thresholdSetting.csv is present in output 
@@ -137,7 +135,7 @@ macro "setupManualThresholdSegmentation" {
 		
 		/// If not exit, setup required variable
 		if(!alreadySet) {
-			if (mode == "batch") exit("Error in manual segmentation macro: setting for" + imgTitle + "NOT found.\nYou need to first set up the threshold setting before performing segmentation");
+			if (mode == "batch") exit("Error in manual segmentation macro: setting for" + imgTitle + " NOT found.\nYou need to first set up the threshold setting before performing segmentation");
 			print("Threshold setting for " + imgTitle + " NOT found");
 			print("Initiate Threshold Setting for " + imgTitle);
 			selectImage(imgTitle);
@@ -321,7 +319,7 @@ macro "setupManualThresholdSegmentation" {
 					action = "Go to next step: set up Threshold";
 					imgTitleBefore = imgTitle;
 					imgTitleAfter = imgTitle;
-					imgToCompare = "";
+					imgToCompare = "none";
 				}
 				
 				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";	
@@ -364,7 +362,8 @@ macro "setupManualThresholdSegmentation" {
 					action =  "Go to next step: open next Image/channel";
 					imgTitleBefore = imgTitle;
 					imgTitleAfter = imgTitle;
-					imgToCompare = "";
+					imgToMeasure = "none";
+					imgToCompare = "none";
 				}
 				
 				arg = runMacro(core+"/interactiveAnalyzeParticle.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
