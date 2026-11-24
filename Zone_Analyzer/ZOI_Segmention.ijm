@@ -11,8 +11,6 @@ runMacro(utils+"closeAllWindows.ijm");
 print("#################################################");
 print("#### Start Segmenter from Zone Analyzer ####");
 print("#################################################");
-setLocation_Log();
-setLocation_ROIManager();
 
 // Ask the input directory
 Dialog.create("Input directory");
@@ -65,7 +63,7 @@ if (action == "Define new Zone of Interest") {
 	while (true) {
 		//Rese tDirectory
 		ZoiSettingDir = settingDir+"ZOI/";
-		ZoiDir = parentDir+"/ZOI/";
+		zoiDir = parentDir+"/ZOI/";
 		segmenterDir = getDirectory("macros") + "za_library/ZOI_segmenter_helper/";
 		segmenterArray = getFileList(segmenterDir);
 		segmenterArray = segmenterArrayToSegmenterList(segmenterArray);
@@ -89,8 +87,8 @@ if (action == "Define new Zone of Interest") {
 		
 	
 		// Check whether this segmenter was already used to segment these images
-		runMacro(utils+"ensureDirectory.ijm", segmenter+"||"+ZoiDir);
-		ZoiDir = ZoiDir+segmenter+"/";
+		runMacro(utils+"ensureDirectory.ijm", segmenter+"||"+zoiDir);
+		zoiDir = zoiDir+segmenter+"/";
 		
 		runMacro(utils+"ensureDirectory.ijm", segmenter+"||"+ settingDir+"ZOI/");
 		ZoiSettingDir = ZoiSettingDir+segmenter+"/";
@@ -111,6 +109,7 @@ if (action == "Define new Zone of Interest") {
 			for (t = 0; t < nameChannel.length; t++) {
 				trueArray[t] = true;
 			}
+			
 			Dialog.create("Segmentation");
 			setLocation_Dialog();
 			Dialog.addMessage("Segmentation has not yet been started for this ROI segmenter ");
@@ -151,11 +150,11 @@ if (action == "Define new Zone of Interest") {
 		// Get array for image that have to be segmented
 		toBeAnalyzed = newArray();
 		if (speImgDir == "") {
-		toBeAnalyzed = runMacro(core+"findUnprocessedImages.ijm", imgDir+"||"+ZoiDir);
+		toBeAnalyzed = runMacro(core+"findUnprocessedImages.ijm", imgDir+"||"+zoiDir);
 		toBeAnalyzed = split(toBeAnalyzed, "||");
 		} else {
 			toBeAnalyzed[0] = imgArray[0];
-			if (File.exists(ZoiDir+toBeAnalyzed[0]+".zip")) {
+			if (File.exists(zoiDir+toBeAnalyzed[0]+".zip")) {
 				jsDialogCancelCode = "var gd = new Packages.ij.gui.GenericDialog('Warning');" +
 							       "gd.addMessage('The image you want to segment has already been segmented');" +
 							       "gd.addMessage('If you continue, the previous segmentation will be replaced by the new one.');" +
@@ -202,14 +201,14 @@ if (action == "Define new Zone of Interest") {
 			print("Is image exit: " + File.exists(tmpDir));
 			open(imgDir+"/"+imgTitle);
 			run("Make Composite");
-			setLocation_img();
+			runMacro(utils+"setImgLocation.ijm");
 			
 			// Select only channel required for the segmentation.
 			if (indexChannelNotUseArray.length > 0) {
 				print("Select channel for segmentation");
 				merge = newArray("*None*","*None*","*None*","*None*","*None*","*None*","*None*","*None*");
 				run("Split Channels");
-				setLocation_multipleImg();
+				runMacro(utils+"setMultipleImagesLocation.ijm");
 				channels = getList("image.titles");
 				for (splitedChannel = 0; splitedChannel < indexChannelUseArray.length; splitedChannel++) {
 					channel = indexChannelUseArray[splitedChannel]+1;
@@ -218,16 +217,14 @@ if (action == "Define new Zone of Interest") {
 					print(merge[splitedChannel]);
 				}
 				run("Merge Channels...", "c1=["+merge[0]+"] c2=["+merge[1]+"] c3=["+merge[2]+"] c4=["+merge[3]+"] c5=["+merge[4]+"] c6=["+merge[5]+"] c7=["+merge[6]+"] create");
-				setLocation_img();
+				runMacro(utils+"setImgLocation.ijm");
 				run("Flatten");
 				close("\\Others");
 				rename(imgTitle);
-				setLocation_img();
+				runMacro(utils+"setImgLocation.ijm");
 			}
-			roiManager("Show All");
-			roiManager("Deselect");
 			
-			action = runMacro(segmenterDir + segmenter +".ijm", ZoiDir); /// CALL SEGMENTER_HELPER
+			action = runMacro(segmenterDir + segmenter +".ijm", zoiDir); /// CALL SEGMENTER_HELPER
 			
 			roiManager("reset");
 			run("Close All");
@@ -293,13 +290,13 @@ if (action == "Define new Zone of Interest") {
 	
 	//Reset
 	ZoiSettingDir = settingDir+"ZOI/";
-	ZoiDir = parentDir+"/ZOI/";
+	zoiDir = parentDir+"/ZOI/";
 	roiManager("reset");
 	
 	// See which segmentation were performed and ask to select one
-	zoiArray = getFileList(ZoiDir);	
+	zoiArray = getFileList(zoiDir);	
 	if (zoiArray.length == 0) {
-		exit("No ZOI found in " + ZoiDir);
+		exit("No ZOI found in " + zoiDir);
 		
 	} else if (zoiArray.length == 1) {
 		segmenter = zoiArray[0];
@@ -324,9 +321,9 @@ if (action == "Define new Zone of Interest") {
 	}
 	
 	// Add segmenter name to directory
-	ZoiDir = ZoiDir + segmenter + "/";
+	zoiDir = zoiDir + segmenter + "/";
 	print("ZOI will be opened from and saved in ");
-	print(ZoiDir);
+	print(zoiDir);
 	
 	ZoiSettingDir = ZoiSettingDir+segmenter+"/";
 	print("ZOI setting are in  ");
@@ -373,7 +370,7 @@ if (action == "Define new Zone of Interest") {
 					
 		imgTitle = imgArray[lastCheckedImgIndex];
 		
-		if (File.exists(ZoiDir+imgTitle+".zip")) {
+		if (File.exists(zoiDir+imgTitle+".zip")) {
 			print("");
 			print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 			print("Image "+ lastCheckedImgIndex + "/"+ imgArray.length);
@@ -384,11 +381,12 @@ if (action == "Define new Zone of Interest") {
 			setLocation_img();
 			
 			print("Open Zone... ");
-			roiManager("open", ZoiDir+imgTitle+".zip");
+			roiManager("open", zoiDir+imgTitle+".zip");
 			roiManager("Show None");
 			
 			previousAction = action; 
-			action = runMacro(core+"correctZoi.ijm", "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation||"+imgTitle+"||"+ZoiDir);
+			correctZoiOpt = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation";
+			action = runMacro(core+"correctZoi.ijm", correctZoiOpt+"||"+imgTitle+"||"+zoiDir);
 			File.saveString(lastCheckedImgIndex, ZoiSettingDir+"lastCheckedImgIndex.txt");
 			close("*");
 			roiManager("reset");
