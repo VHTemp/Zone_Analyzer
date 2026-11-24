@@ -7,7 +7,7 @@ macro "Whole-section" {
 	print("Start segmenter to define Whole-section");
 	macroName = "Whole-section"; // Just to find out, in the debug window, which macro has a bug
 	
-	ZoiDir = getArgument();
+	zoiDir = getArgument();
 	requires("1.54j");
 	core = getDirectory("macros") + "za_library/core/";
 	utils = getDirectory("macros") + "za_library/utils/";
@@ -238,7 +238,7 @@ macro "Whole-section" {
 	roiManager("rename", "section");
 	
 	actionStr = "Continue/Open next image||Redraw manually||Combine||Remove||Delete||Open previous image||Stop Segmentation";
-	action = runMacro(core+"correctZoi.ijm", actionStr+"||"+imgTitle+"||"+ZoiDir);
+	action = runMacro(core+"correctZoi.ijm", actionStr+"||"+imgTitle+"||"+zoiDir);
 	
 	if (action=="Stop Segmentation") {
 		runMacro(utils+"closeAllWindows.ijm");
