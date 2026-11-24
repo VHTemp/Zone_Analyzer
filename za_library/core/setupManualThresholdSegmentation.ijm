@@ -231,9 +231,13 @@ macro "setupManualThresholdSegmentation" {
 			//STEP1: Enhance contrast / Brightness
 			/////////////////////
 			if (step == "brightness") {
-				action = "Go to next step: Subtract Background and Blur");				
+				action = "Go to next step: Subtract Background and Blur");	
 				
-				arg = runMacro(core+"/setBrightness.ijm", mode+"||"+imgTitle+"_Initial"+"||"+imgTitle+"_BrightnessStep"+"||"+minBrightness+"||"+maxBrightness+"||"+action);
+				if (mode == "setup") {
+					arg = runMacro(core+"/setBrightness.ijm", mode+"||"+imgTitle+"_Initial"+"||"+imgTitle+"_BrightnessStep"+"||"+minBrightness+"||"+maxBrightness+"||"+action);
+				} else {
+					arg = runMacro(core+"/setBrightness.ijm", mode+"||"+imgTitle+"||"+imgTitle+"||"+minBrightness+"||"+maxBrightness+"||"+action);
+				}
 				
 				arg = split(arg, "||");				
 				step = arg[0];
@@ -252,7 +256,39 @@ macro "setupManualThresholdSegmentation" {
 			
 				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";
 				action = "Go to next step: set up thresholding,Go to previous step: set up brightness";
+								
+				if (mode == "setup") {
+					arg = runMacro(core+"/setSubtractBackgroundAndBlur.ijm", mode+"||"+imgTitle+"_BrightnessStep"+"||"+imgTitle+"_BRBStep"+"||"+subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+blurSigma+"||"+action);
+				} else {
+					arg = runMacro(core+"/setSubtractBackgroundAndBlur.ijm", mode+"||"+imgTitle+"||"+imgTitle+"||"+subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+blurSigma+"||"+action);
+				}
 				
+				arg = split(arg, "||");				
+				step = arg[0];
+				subtBackgroundSigma = arg[1];
+				subtBackgroundOptStr = arg[2];
+				blurSigma = arg[3];
+				
+				if (step == "[aborted]") 									exit;
+				else if (step == "Go to next step: set up thresholding") 	step = "threshold";
+				else if (step == "Go to previous step: set up brightness") 	step = "brightness";
+			}
+			
+			/////////////////////
+				
+			//STEP3: Define Thresholding
+			/////////////////////
+			if(step == "threshold") {
+			
+				// setSubtractBackgroundAndBlue required an action string with First: "Go to next step: ..." and Second: "Go to previous step: ...";
+				action = "Go to next step: set up thresholding,Go to previous step: set up brightness";
+				imgToCompare = imgTitle+"_BrightnessStep";
+				
+				if (mode == "setup") {
+					arg = runMacro(core+"/setThreshold.ijm", mode+"||"+imgTitle+"_BrightnessStep"+"||"+imgTitle+"_ThresholdStep"+"||"+minBrightness+"||"+maxBrightness+"||"+imgToCompare+"||"+action);
+				} else {
+					arg = runMacro(core+"/setThreshold.ijm", mode+"||"+imgTitle+"||"+imgTitle+"||"+minBrightness+"||"+maxBrightness+"||"+action);
+				}
 				arg = runMacro(core+"/setSubtractBackgroundAndBlur.ijm", "");
 				
 				arg = split(arg, "||");				
@@ -264,125 +300,7 @@ macro "setupManualThresholdSegmentation" {
 				if (step == "[aborted]") 									exit;
 				else if (step == "Go to next step: set up thresholding") 	step = "threshold";
 				else if (step == "Go to previous step: set up brightness") 	step = "brightness";
-			
-			/////////////////////
-				
-			//STEP3: Define Thresholding
-			/////////////////////
-			if(step == "threshold") {
-				if (mode == "setup") {
-					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-					print("Step: Adjust Threshold");
-					
-					close(imgTitle+"_ThresholdStep");
-					close("Mask");
-					selectImage(imgTitle+"_BRBStep");
-					run("Duplicate...", "title="+imgTitle+"_ThresholdStep");
-					setLocation_multipleImg();
-					selectImage(imgTitle+"_ThresholdStep");
-					setThreshold(minThreshold, maxThreshold);
-					
-					//To detect automatically whether the background is dark or light
-					darkBackground = runMacro(utils+"isDarkBackground.ijm");
-					setUpThreshold(); // This function is just bellow in the step 3 block
-					
-					setLocation_ROIManager();
-					setLocation_Threshold();
-			
-					Dialog.createNonBlocking("Threshold step");
-					setLocation_Dialog();
-					Dialog.addMessage("Threshold: open it in Image>Adjust>Threshold...");
-					Dialog.addChoice("Choose a threshold method: ", thresholdMethodArray, thresholdMethod);
-					Dialog.addMessage("If you are using 'Manual' mode, fine-tune the threshold setting in the 'Threshold' window.");
-					Dialog.addMessage("");
-					Dialog.addCheckbox("Dark background", darkBackground);
-					Dialog.addMessage("Note: do not click on Apply");
-					Dialog.addMessage("");
-					Dialog.addChoice("For mask creation, do you want to fill hole and perform watersheld", newArray("None", "Watersheld", "Fill hole", "Watersheld and then fill hole", "Fill hole and then watersheld"), watersheldFillHole);
-					Dialog.addMessage("");
-					Dialog.addRadioButtonGroup("What do you want to do?", newArray("Try segmentation", "Go to previous step: set up Blur and Remove Background"), 2, 1, "Try segmentation");
-					Dialog.show();
-					
-					getThreshold(minThreshold, maxThreshold);
-					thresholdMethod = Dialog.getChoice();
-					darkBackground = Dialog.getCheckbox();
-					watersheldFillHole = Dialog.getChoice();
-					
-					print("Threshold Method: " + thresholdMethod);
-					print("Minimal Threshold: " + minThreshold);
-					print("Maximal Threshold: " + maxThreshold);
-					print("Dark background: " + darkBackground);				
-					choice = Dialog.getRadioButton();
-					resetThreshold;
-				
-					if (choice=="Try segmentation") {
-						print("Try segmentation");
-						
-						close(imgTitle+"_ThresholdStep");
-						close("Mask");
-						selectImage(imgTitle+"_BRBStep");
-						run("Duplicate...", "title="+imgTitle+"_ThresholdStep");
-						setLocation_multipleImg();
-						selectImage(imgTitle+"_ThresholdStep");
-						run("Duplicate...", "title=Mask");
-						
-						// set autoThresholding option
-						setUpThreshold();
-						run("Convert to Mask");
-						doWatersheldFillHole();
-	
-						// Perform an analyse particle to get them all to show to user what are selected.
-						run("Analyze Particles...", "  show=Overlay add");
-						nROIa = roiManager("count");
-						print("Number of ROI detected (Analyzed particle select all): " + nROIa);
-						setLocation_multipleImg();
-						selectImage(imgTitle+"_BrightnessStep");
-						roiManager("Show All without labels");
-						setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-						selectImage("Mask");
-						setLocation(0.20*screenWidth(), 0.50*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
-						
-						Dialog.createNonBlocking("Check Thresholding");
-						setLocation_Dialog();
-						Dialog.addMessage("Check the thresholding on the image " + imgTitle+"_ThresholdStep");
-						Dialog.addMessage("Please note that particle may be more precisely defined with the next step");
-						Dialog.addMessage("");
-						Dialog.addRadioButtonGroup("What do you want to do?", newArray("Go to next step: set up Analyse Particle", "Go to previous step: set up Blur and Remove Background", "Reset"), 3, 1, "Go to next step: set up Analyse Particle");
-						Dialog.show();
-						
-						choice = Dialog.getRadioButton();
-					
-						if (choice == "Go to next step: set up Analyse Particle") {
-							print("Go to the next step");
-							roiManager("save", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
-							step = "analyseParticle";
-						} else if (choice ==  "Go to previous step: set up Blur and Remove Background") {
-							print("Go to the previous step");
-							close("Mask");
-							step = "brb";
-						} else {
-							print("Reset image");
-						}
-					
-					} else if (choice ==  "Go to previous step: set up Blur and Remove Background") {
-						print("Go to the previous step");
-						close("Mask");
-						step = "brb";
-					}
-				
-				} else if (mode == "segmentation") {
-					print("Thresholding...");
-					selectImage(imgTitle);
-					setUpThreshold();
-					run("Convert to Mask");
-					doWatersheldFillHole();
-					step = "analyseParticle";
-				}
-				
-				if (testMode) {
-					waitForUser("Is " + imgTitle+"_ThresholdStep and mask open ?");
-					print("step: "+ step);
-				}
+			}
 			
 				//// Function setUpThreshold and watersheld ////
 				function setUpThreshold() { 
