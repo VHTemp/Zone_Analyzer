@@ -143,7 +143,8 @@ macro "setupManualThresholdSegmentation" {
 		}
 	
 		/// Perform thresholding
-		setUp_manualThresholdSegmentation(imgTitle, mode);
+		lastImg = setUp_manualThresholdSegmentation(imgTitle, mode);
+		return lastImg;
 	}
 		
 	///////FUNCTION	
@@ -436,6 +437,8 @@ macro "setupManualThresholdSegmentation" {
 		
 		if (mode == "batch") setBatchMode(false);
 	}
+	
+	return imgTitleAfter;
 }
 
 

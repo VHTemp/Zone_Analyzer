@@ -10,17 +10,21 @@ macro "ensureTable" {
 	arg = split(arg, "||");
 	
 	tableName = arg[0];
+	
 	path = arg[1];
 
 	if(!isOpen(tableName)) {
 		if (File.exists(path+tableName)) {
 			 print(tableName + " already present in " + path);
+			 return 1;
 		} else {
 			Table.create(tableName);
 			Table.save(path+tableName);
 			print(tableName + " created and saved in " + path);	
+			return 0;
 		}
 	} else {
 		print(tableName + " already open in " + path);
+		return 1;
 	}
 }
