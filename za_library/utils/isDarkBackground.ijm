@@ -5,6 +5,7 @@ macro "isDarkBackground" {
 	run("Select All");
 	getStatistics(area, mean, min, max, std, histogram);
 	close("temp");
+	
 	if (mean > 130) {
 		bg = "light";
 	} else if (mean < 80) {
