@@ -101,13 +101,13 @@ macro "interactiveThreshold" {
 					
 					initThreshold(); // Set up threshold see function bottom 
 					run("Convert to Mask");
-					runMacro(utils+"/dowatershedFillHole.ijm", watershedFillHole);
+					runMacro(utils+"doWatershedFillHole.ijm", watershedFillHole);
 		
 					// Perform an analyse particle to get them all to show to user what are selected.
 					run("Analyze Particles...", "  show=Overlay add");
 					nROIa = roiManager("count");
 					print("Number of ROI detected (Analyzed particle select all): " + nROIa);
-					runMacro(utils+"/setMultipleImagesLocation.ijm");
+					runMacro(utils+"setMultipleImagesLocation.ijm");
 					selectImage(imgToCompare);
 					roiManager("Show All without labels");
 					setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.45*screenHeight());
@@ -124,9 +124,9 @@ macro "interactiveThreshold" {
 					
 					choice = Dialog.getRadioButton();
 					print("Choice is: " + choice);
-				
+					choice = toLowerCase(choice);
+					
 					if (choice.contains("next step")) {
-						print("Go to the next step");
 						//Temporarily save ROI to reopened them and compared to ROI once the particle analysis will be set up
 						roiManager("save", getDirectory("temp")+"manualThresholdSegmentationROI.zip");
 						close(imgTitleAfter);
@@ -135,20 +135,22 @@ macro "interactiveThreshold" {
 						return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
 					
 					} else if (choice.contains("previous step")) {
-						print("Go to the previous step");
 						close("Mask");
 						return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
 					
-					} else if(choice=="Stop Macro") {
+					} else if(choice == "stop Macro") {
 						stopMacro();
 		
-					} else {
+					} else if(choice == "reset")
 						print("Reset image");
 						roiManager("reset");
 						continue;
+					} else {
+						exit("interactiveThreshold: This choice does not exist!")
+
 					}
 			//-------------------------------//
-			} else if (choice.contains("previous step")) {
+			} else if (choice.contains("Previous step")) {
 				print("Go to the previous step");
 				close("Mask");
 				return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
@@ -166,9 +168,9 @@ macro "interactiveThreshold" {
 			print("Thresholding...");	
 			selectImage(imgTitleBefore);
 			thresholdArgument = thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground;
-			runMacro(utils+"/setThreshold.ijm", thresholdArgument);
+			runMacro(utils+"setThreshold.ijm", thresholdArgument);
 			run("Convert to Mask");
-			runMacro(utils+"/dowatershedFillHole.ijm", watershedFillHole);
+			runMacro(utils+"doWatershedFillHole.ijm", watershedFillHole);
 	}
 	
 	//========================================================================//
@@ -180,9 +182,9 @@ macro "interactiveThreshold" {
 			run("Duplicate...", "title="+imgTitleAfter);
 			selectImage(imgTitleAfter);
 			run("Duplicate...", "title=Mask");
-			runMacro(utils+"/setMultipleImagesLocation.ijm");
+			runMacro(utils+"setMultipleImagesLocation.ijm");
 			thresholdArgument = thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground;
-			runMacro(utils+"/setThreshold.ijm", thresholdArgument);
+			runMacro(utils+"setThreshold.ijm", thresholdArgument);
 	}
 		
 	function stopMacro() { 

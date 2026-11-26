@@ -14,7 +14,7 @@
 	// subtBackgroundOptStr : Option for subtract background
 	// blurSigma : Sigma for blur
 	
-macro "setRemoveBackgroundAndBlur" {
+macro "interactiveSubtractBackgroundAndBlur" {
 	var subtBackgroundSigma, subtBackgroundOptStr;
 	utils = getDirectory("macros") + "za_library/utils/";
 	
@@ -50,7 +50,7 @@ macro "setRemoveBackgroundAndBlur" {
 		close(imgTitleAfter);
 		selectImage(imgTitleBefore);
 		run("Duplicate...", "title="+imgTitleAfter);
-		runMacro(utils+"/setMultipleImagesLocation.ijm");
+		runMacro(utils+"setMultipleImagesLocation.ijm");
 		selectImage(imgTitleAfter);
 	
 		Dialog.createNonBlocking("Step: Add Blur / Remove Background");
@@ -89,11 +89,12 @@ macro "setRemoveBackgroundAndBlur" {
 		print("Gaussian blur - sigma: " + blurSigma);
 		
 		choice = Dialog.getRadioButton();
-		if (choice == "Stop Macro") exit;
+		print("Choice is: " + choice);
+		choice = toLowerCase(choice);
+		
+		if (choice == "stop Macro") exit;
 	
 		if (choice.contains("next step")) {
-			print("Go to the next step");
-			
 			//Process images
 			close(imgTitleAfter);
 			selectImage(imgTitleBefore);
@@ -109,6 +110,8 @@ macro "setRemoveBackgroundAndBlur" {
 			
 			return choice+"||"+subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+blurSigma;
 			
+		} else {
+			exit("interactiveSubtractBackgroundAndBlur : this choice does not exist!")
 		}
 	}
 	

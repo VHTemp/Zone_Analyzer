@@ -52,7 +52,7 @@ macro "interactiveAnalyzeParticle" {
 			selectImage(imgTitleBefore);
 			run("Duplicate...", "title="+imgTitleAfter);
 			selectImage(imgToMeasure);
-			runMacro(utils+"/setMultipleImagesLocation.ijm");
+			runMacro(utils+"setMultipleImagesLocation.ijm");
 			
 			//Reset roiManager and reload ROI from previous step to visualized them
 			roiManager("reset");
@@ -114,17 +114,20 @@ macro "interactiveAnalyzeParticle" {
 			
 			choice = Dialog.getRadioButton();
 			
-			if (choice.contains("next step")) {
-				print("Go to next step");
+			choice = toLowerCase(choice);
+			
+			if (choice.contains("next step") || choice.contains("previous step")) {
 				return choice+"||"+minSize+"||"+maxSize+"||"+minCircularity+"||"+maxCircularity+"||"+edgesExclusion+"||"+holesInclusion;
-			} else if (choice.contains("previous step")) {
-				print("Go to previous step");
-				return choice+"||"+minSize+"||"+maxSize+"||"+minCircularity+"||"+maxCircularity+"||"+edgesExclusion+"||"+holesInclusion;
-			} else if (choice == "Stop macro") {
+		
+			} else if (choice == "stop macro") {
 				exit;
-			} else {
-				print("Reset image");
+				
+			} else if (choice == "reset") {
+				print("reset image");
 				continue;
+			} else {
+				exit("interactiveAnalyzeParticle: this choice does not exist!")
+
 			}
 		}
 	}

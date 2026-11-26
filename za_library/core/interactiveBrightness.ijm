@@ -8,7 +8,7 @@
 //Return: 
 	// minBrightness & maxBrightness
 	
-macro "setBrightness" {
+macro "interactiveBrightness" {
 	utils = getDirectory("macros") + "za_library/utils/";
 	
 	arg = getArgument();
@@ -32,9 +32,9 @@ macro "setBrightness" {
 		close(imgTitleAfter);
 		selectImage(imgTitleBefore);
 		run("Duplicate...", "title="+imgTitleAfter);
-		runMacro(utils+"/setMultipleImagesLocation.ijm");
+		runMacro(utils+"setMultipleImagesLocation.ijm");
 		selectImage(imgTitleAfter);
-		runMacro(utils+"/setBCLocation.ijm");
+		runMacro(utils+"setBCLocation.ijm");
 		setMinAndMax(minBrightness, maxBrightness);
 		
 		Dialog.createNonBlocking("Brightness step");
@@ -46,17 +46,27 @@ macro "setBrightness" {
 		Dialog.show();
 		
 		choice = Dialog.getRadioButton();
-		if (choice == "Stop Macro") exit;
+		print("Choice is: " + choice);
+		choice = toLowerCase(choice);
 		
-		getMinAndMax(minBrightness, maxBrightness);
-		print("Minimal Brightness: " + minBrightness);
-		print("Maximal Brightness: " + maxBrightness);
-		resetMinAndMax;
-		selectImage(imgTitleAfter);
-		setMinAndMax(minBrightness, maxBrightness);
-		run("Apply LUT");
+		if (choice == "stop Macro") {
+			exit;
+			
+		} else if (choice.contains("next step")) {		
+			getMinAndMax(minBrightness, maxBrightness);
+			print("Minimal Brightness: " + minBrightness);
+			print("Maximal Brightness: " + maxBrightness);
+			resetMinAndMax;
+			selectImage(imgTitleAfter);
+			setMinAndMax(minBrightness, maxBrightness);
+			run("Apply LUT");
 		
-		return choice+"||"+minBrightness+"||"+maxBrightness;
+			return choice+"||"+minBrightness+"||"+maxBrightness;
+		
+		} else {
+			exit("interactiveBrightness : this choice does not exist!")
+		}
+
 	}
 		
 	//========================================================================//
