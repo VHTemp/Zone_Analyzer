@@ -92,7 +92,7 @@ macro "interactiveSubtractBackgroundAndBlur" {
 		print("Choice is: " + choice);
 		choice = toLowerCase(choice);
 		
-		if (choice == "stop Macro") exit;
+		if (choice == "stop macro") exit;
 	
 		if (choice.contains("next step")) {
 			//Process images
@@ -118,8 +118,8 @@ macro "interactiveSubtractBackgroundAndBlur" {
 	//========================================================================//
 	
 	if (mode == "batch") {
-		print("Perform subtract background/blurring...");
-		selectImage(imgTitleBefore);
+		print("Step: Add Blur / Remove Background...");
+		selectImage(imgTitleAfter);
 		doSubtBackground();
 		if (blurSigma>0) run("Gaussian Blur...", "sigma="+blurSigma);
 	}

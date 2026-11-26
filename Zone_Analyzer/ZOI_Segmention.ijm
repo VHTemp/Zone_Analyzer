@@ -64,7 +64,7 @@ if (action == "Define new Zone of Interest") {
 		//Rese tDirectory
 		ZoiSettingDir = settingDir+"ZOI/";
 		zoiDir = parentDir+"/ZOI/";
-		segmenterDir = getDirectory("macros") + "za_library/ZOI_segmenter_helper/";
+		segmenterDir = getDirectory("macros") + "za_library/ZOI_Segmenter_helper/";
 		segmenterArray = getFileList(segmenterDir);
 		segmenterArray = segmenterArrayToSegmenterList(segmenterArray);
 	
@@ -544,6 +544,7 @@ function setLocation_ROIManager() {
 function setLocation_Log() {
 	print("");
 	setLocationAndSizeWindows("Log", 0, 0, 25, 50);
+	
 }
 
 function setLocation_img() {

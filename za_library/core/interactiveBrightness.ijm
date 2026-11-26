@@ -49,7 +49,7 @@ macro "interactiveBrightness" {
 		print("Choice is: " + choice);
 		choice = toLowerCase(choice);
 		
-		if (choice == "stop Macro") {
+		if (choice == "stop macro") {
 			exit;
 			
 		} else if (choice.contains("next step")) {		
@@ -72,7 +72,7 @@ macro "interactiveBrightness" {
 	//========================================================================//
 	
 	if (mode == "batch") {
-		print("Adjust brightness...");
+		print("Step: Adjust brightness...");
 		selectImage(imgTitleBefore);
 		setMinAndMax(minBrightness, maxBrightness);
 		run("Apply LUT");

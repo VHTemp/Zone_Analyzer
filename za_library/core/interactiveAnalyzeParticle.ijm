@@ -113,7 +113,7 @@ macro "interactiveAnalyzeParticle" {
 			Dialog.show();
 			
 			choice = Dialog.getRadioButton();
-			
+			print("Choice is: " + choice);
 			choice = toLowerCase(choice);
 			
 			if (choice.contains("next step") || choice.contains("previous step")) {
@@ -135,7 +135,7 @@ macro "interactiveAnalyzeParticle" {
 	//========================================================================//
 	
 	if (mode == "batch") {
-		print("Analyze particle...");
+		print("Step: Analyze particle...");
 		selectImage(imgTitleBefore);
 		doAnalyzeParticle();
 	}

@@ -1,18 +1,29 @@
-// Macro to setup threshold-base segmentation from gray scale image
+/**
+ * @name        interactiveSegmentation
+ * @location    macro/za_library/core
+ * @description Interactive (setup) or automatic (batch) segmentation of a channel.
+ *
+ * @usage       title = runMacro(core + "interactiveSegmentation.ijm", thresholdOption);
+ *
+ * @param nameChannel  Name used to rename the image title (channel name)
+ * @param settingDir   Folder where threshold settings are saved (za_setting/ZOI/Whole-tissue)
+ * @param mode         "setup" or "batch"
+ * @param opt          Steps to run, separated by ",": brightness, sbb, threshold, analyzeParticle
+ *
+ * @return  Title of the last processed image$
+ * 
+ * @output	save threshold setting as thresholdSetting.csv file in settingDir.
+ */
 
-///Macro needs the following variable
-/// name of the image. This image should one chonnel, one slice. The title should be the name of the marker/channel
-/// output is the directory to za_setting/SOI or ZOI, 
-/// mode is either setup or segmentation
-var core, utils;
-var mode, testMode, imgTitle, alreadySet, needConversion, minBrightness, maxBrightness, subtBackgroundSigma, subtBackgroundOptStr, subtBackgroundOptArray;
+var core, utils;
+var mode, testMode, imgTitle, alreadySet, needConversion, minBrightness, maxBrightness, subtBackgroundSigma, subtBackgroundOptStr, subtBackgroundOptArray;
 var blurSigma, thresholdMethodArray, thresholdMethod, minThreshold, maxThreshold, darkBackground, watershedFillHole, minSize, maxSize;
 var minCircularity, maxCircularity, edgesExclusion, holesInclusion;
 var imgTitleBeforeArray, imgTitleAfterArray, imgToMeasure, imgToCompare, stepArray, nameStepArray;
 	
 macro "interactiveSegmentation" {
 
-	print("############ Start Manual segmentation #############");
+	print("############ Start Interactive Segmentation #############");
 	core = getDirectory("macros") + "za_library/core/";
 	utils = getDirectory("macros") + "za_library/utils/";
 
@@ -34,7 +45,7 @@ macro "interactiveSegmentation" {
 		Array.print(arg);
 	}
 	
-	if (arg.length != 4) exit("Error in manual segmentation macro: Need three argument :\n"+
+	if (arg.length != 4) exit("Error in interactiveSegmentation macro: Need three argument :\n"+
 							"name of the channel: This image should one chonnel, one slice, one frame. The title should be the name of the marker/channel\n"+
 							"output: the directory to czaSetting/SOI or ZOI\n"+
 							"mode: is either setup or segmentation\n"+
@@ -54,9 +65,9 @@ macro "interactiveSegmentation" {
 	
 	selectImage(imgTitle);
 	getDimensions(width, height, channels, slices, frames);
-	if (channels > 1 || slices > 1 || frames >1) exit("Error in manual segmentation macro: Image should have one channel, one slice and one frame");
-	if (!File.exists(output)) exit("Error in manual segmentation macro: output path does not exit");
-	if (mode != "setup" && mode != "batch") exit("Error in manual segmentation macro: invalid mode option (accept only setup or batch)");
+	if (channels > 1 || slices > 1 || frames >1) exit("Error in interactiveSegmentation macro: Image should have one channel, one slice and one frame");
+	if (!File.exists(output)) exit("Error in interactiveSegmentation macro: output path does not exit");
+	if (mode != "setup" && mode != "batch") exit("Error in interactiveSegmentation macro: invalid mode option (accept only setup or batch)");
 	
 	
 	// Check whether a thresholdSetting.csv is present in output 
@@ -94,7 +105,7 @@ macro "interactiveSegmentation" {
 					Array.print(subtBackgroundOptArray);
 					print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 				} else {
-					exit("Error in manual segmentation macro: subtBackgroundOptStr column not found.\n thresholdSetting.csv in SOI/ROI folder corrupted. \n Need to delete it");
+					exit("Error in interactiveSegmentation macro: subtBackgroundOptStr column not found.\n thresholdSetting.csv in SOI/ROI folder corrupted. \n Need to delete it");
 				}
 				
 				blurSigma = checkAndGetColumn("blurSigma", "int", channel);
@@ -117,7 +128,7 @@ macro "interactiveSegmentation" {
 		
 	/// If not exit, setup required variable
 	if(!alreadySet) {
-		if (mode == "batch") exit("Error in manual segmentation macro: setting for" + imgTitle + " NOT found.\nYou need to first set up the threshold setting before performing segmentation");
+		if (mode == "batch") exit("Error in interactiveSegmentation macro: setting for" + imgTitle + " NOT found.\nYou need to first set up the threshold setting before performing segmentation");
 		print("Threshold setting for " + imgTitle + " NOT found");
 		print("Initiate Threshold Setting for " + imgTitle);
 		selectImage(imgTitle);
@@ -142,7 +153,7 @@ macro "interactiveSegmentation" {
 			print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 			return col;
 		} else {
-			exit("Error in manual segmentation macro:"+ nameColumn +" column not found.\n thresholdSetting.csv in SOI/ROI folder corrupted. \n Need to delete it");
+			exit("Error in interactiveSegmentation macro:"+ nameColumn +" column not found.\n thresholdSetting.csv in SOI/ROI folder corrupted. \n Need to delete it");
 		}
 	}
 					
@@ -198,7 +209,6 @@ macro "interactiveSegmentation" {
 		// Main macro 
 		
 		// Initialisation
-		if (mode == "batch" && testMode == false) setBatchMode(true); 
 		close("Mask");
 		close("*_initial");
 		close("*_brightness");
@@ -217,9 +227,9 @@ macro "interactiveSegmentation" {
 		}
 		
 		iStep = 0;
+		step = stepArray[iStep];
 		
-		step = stepArray[iStep];		
-		
+		if (mode == "batch" && testMode == false) setBatchMode(true); 		
 		while (true) {
 				
 				step = stepArray[iStep];
@@ -239,12 +249,11 @@ macro "interactiveSegmentation" {
 					step = arg[0];
 					minBrightness = arg[1];
 					maxBrightness = arg[2];
+				} else {
+					step = "next step";
 				}
 				
-				print("iStep " + iStep);
-				print("step " + step);
 				iStep = updateIStep(iStep, step, mode);
-				print("iStep " + iStep);
 				continue;				
 			}
 			
@@ -255,7 +264,6 @@ macro "interactiveSegmentation" {
 				arg = runMacro(core+"/interactiveSubtractBackgroundAndBlur.ijm", 	mode+"||"+imgTitleBefore+"||"+imgTitleAfter+"||"+
 																					subtBackgroundSigma+"||"+subtBackgroundOptStr+"||"+
 																					blurSigma+"||"+action);
-				print(arg);
 				
 				if (mode == "setup") {
 					arg = split(arg, "||");				
@@ -263,6 +271,9 @@ macro "interactiveSegmentation" {
 					subtBackgroundSigma = arg[1];
 					subtBackgroundOptStr = arg[2];
 					blurSigma = arg[3];
+				
+				} else {
+					step = "next step";
 				}
 					
 					iStep = updateIStep(iStep, step, mode);
@@ -285,6 +296,9 @@ macro "interactiveSegmentation" {
 					minThreshold = arg[2];
 					maxThreshold = arg[3];
 					darkBackground = arg[4];
+				
+				} else {
+					step = "next step";
 				}
 					
 					iStep = updateIStep(iStep, step, mode);
@@ -313,6 +327,9 @@ macro "interactiveSegmentation" {
 							maxCircularity = arg[4];
 							edgesExclusion = arg[5];
 							holesInclusion = arg[6];
+				
+				} else {
+					step = "next step";
 				}
 					
 				iStep = updateIStep(iStep, step, mode);
@@ -441,28 +458,6 @@ macro "interactiveSegmentation" {
 			if (isBrightnessPresent)		imgToCompare = imgTitle+"_brightness";
 			else							imgToCompare = imgTitle+"_initial";
 			
-			
-			
-			print("Order of the step: ");
-			Array.print(stepArray);
-			for (i = 0; i < stepArray.length; i++) {
-				n=i+1;
-				print("-----------------------");
-				print("step" + n + ": " + stepArray[i] );
-				print("imgTitleBefore: " + imgTitleBeforeArray[i]);
-				print("imgTitleAfter: " + imgTitleAfterArray[i]);
-				print(getPossibleAction(i, nameStepArray, mode));
-			}
-			print("-----------------------");
-			print("imgToMeasure: " + imgToMeasure);
-			print("imgToCompare: " + imgToCompare);
-			print("-----------------------");
-			print("nameStepArray: ");
-			Array.print(nameStepArray);
-			print("imgTitleBeforeArray: ");
-			Array.print(imgTitleBeforeArray);
-			print("imgTitleAfterArray: ");
-			Array.print(imgTitleAfterArray);
 		}
 		
 		//----------------------------------------------------------//
@@ -485,6 +480,35 @@ macro "interactiveSegmentation" {
 					}
 				}
 			}
+		}
+		
+		//Add last action 
+		if (mode == "setup") 	nameStepArray[nameStepArray.length] = "Move on to the next step in the setup process";
+		stepArray[stepArray.length] = "moveOn";
+		imgTitleAfterArray[imgTitleAfterArray.length] = imgTitleAfterArray[imgTitleAfterArray.length-2]; // new space in array created before getting the value, thus index-1 from right correspond to index from left.
+		imgTitleBeforeArray[imgTitleBeforeArray.length] = "";
+		
+		if (mode == "setup") {
+			print("Order of the step: ");
+			Array.print(stepArray);
+			for (i = 0; i < stepArray.length; i++) {
+				n=i+1;
+				print("-----------------------");
+				print("step" + n + ": " + stepArray[i] );
+				print("imgTitleBefore: " + imgTitleBeforeArray[i]);
+				print("imgTitleAfter: " + imgTitleAfterArray[i]);
+				print(getPossibleAction(i, nameStepArray, mode));
+			}
+			print("-----------------------");
+			print("imgToMeasure: " + imgToMeasure);
+			print("imgToCompare: " + imgToCompare);
+			print("-----------------------");
+			print("nameStepArray: ");
+			Array.print(nameStepArray);
+			print("imgTitleBeforeArray: ");
+			Array.print(imgTitleBeforeArray);
+			print("imgTitleAfterArray: ");
+			Array.print(imgTitleAfterArray);
 		}
 	}
 	

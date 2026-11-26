@@ -91,7 +91,9 @@ macro "interactiveThreshold" {
 			print("Maximal Threshold: " + maxThreshold);
 			print("Dark background: " + darkBackground);
 		
-			choice = Dialog.getRadioButton();	
+			choice = Dialog.getRadioButton();
+			print("Choice is: " + choice);
+			choice = toLowerCase(choice);
 		
 			//-------------------------------//
 			if (choice=="Try segmentation") {
@@ -138,10 +140,10 @@ macro "interactiveThreshold" {
 						close("Mask");
 						return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
 					
-					} else if(choice == "stop Macro") {
+					} else if(choice == "stop macro") {
 						stopMacro();
 		
-					} else if(choice == "reset")
+					} else if(choice == "reset") {
 						print("Reset image");
 						roiManager("reset");
 						continue;
@@ -150,12 +152,12 @@ macro "interactiveThreshold" {
 
 					}
 			//-------------------------------//
-			} else if (choice.contains("Previous step")) {
+			} else if (choice.contains("previous step")) {
 				print("Go to the previous step");
 				close("Mask");
 				return choice+"||"+thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground; 
 				
-			} else if(choice=="Stop Macro") {
+			} else if(choice=="stop macro") {
 				stopMacro();
 			}
 		}
@@ -165,7 +167,7 @@ macro "interactiveThreshold" {
 	
 	if (mode == "batch") {
 	
-			print("Thresholding...");	
+			print("Step: Thresholding...");	
 			selectImage(imgTitleBefore);
 			thresholdArgument = thresholdMethod+"||"+minThreshold+"||"+maxThreshold+"||"+darkBackground;
 			runMacro(utils+"setThreshold.ijm", thresholdArgument);
@@ -188,7 +190,7 @@ macro "interactiveThreshold" {
 	}
 		
 	function stopMacro() { 
-		print("Stop macro");
+		print("stop macro");
 		exit;
 	}
 }
