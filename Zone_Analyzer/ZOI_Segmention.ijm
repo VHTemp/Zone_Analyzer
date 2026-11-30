@@ -225,6 +225,7 @@ if (action == "Define new Zone of Interest") {
 			}
 			
 			action = runMacro(segmenterDir + segmenter +".ijm", zoiDir); /// CALL SEGMENTER_HELPER
+			if (action == "[aborted]") exit;
 			
 			roiManager("reset");
 			run("Close All");

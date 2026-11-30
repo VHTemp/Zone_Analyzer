@@ -1,7 +1,10 @@
 //Macro need a str with all possible action possible, all separated with ||
 //possibleActionArray can be newArray("Continue/Open next image", "Redraw manually", "Combine", "Remove", "Delete", "Open previous image", "Stop Segmentation");
+var utils;
 
 macro "correctZoi" {
+
+	utils = getDirectory("macros") + "za_library/utils/";
 	setBatchMode("hide");
 	print("Start zoiCorrection macro");
 	arg = getArgument();
@@ -135,6 +138,9 @@ macro "correctZoi" {
 				roiManager("deselect");
 				
 			} else if (selectionType() != -1 && action == "Redraw manually") {
+				nDeleted = runMacro(utils+"removeNumericNamedRois.ijm");
+				print(nDeleted + " ROI(s) removed");
+				
 				roiManager("add");
 				indexRoi = ROIgetIndex(nameZone);
 				roiManager("select", indexRoi);
