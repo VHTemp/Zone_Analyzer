@@ -128,6 +128,7 @@ useForTraining = newArray(channels);
 colorChannel = newArray(channels);
 classList = newArray();
 featureList = newArray();
+merge = newArray("*None*","*None*","*None*","*None*","*None*","*None*","*None*","*None*");
 
 if (!usePreexisitingWeka) {
 	if (bits != 24 && channels > 1) {
