@@ -1,429 +1,315 @@
-// Segmentation of Grays scale image
+/**
+ * @name        Interactive_segmentation_(grayscale)
+ * @location    Fiji/plugins/Zone_Analyzer/SOI_segmentation/
+ * @description Script of the Zone Analyzer menu used to define the Signals Of Interest (SOI) of grayscale images
+ *              (one or several channels). Each chosen channel is segmented with runInteractiveSegmentation
+ *              (brightness, subtract background and blur, threshold, analyze particles):
+ *                - setup mode: the settings of each channel are defined/checked on images opened one after the
+ *                  other (random image or chosen image); the SOI are not saved
+ *                - segmentation: the saved settings are applied to all images and the SOI are saved
+ *
+ * @usage       Plugins > Zone Analyzer > SOI segmentation > Interactive segmentation (grayscale)
+ *                1. Choose the folder containing the images, whether a specific image is used to set up the
+ *                   settings, and whether you start with the setup mode.
+ *                2. Choose the channels to segment.
+ *                3. Setup mode: define the settings of each channel, image after image.
+ *                4. Segmentation of all images.
+ *
+ * @param       none (the parameters are asked in dialogs)
+ *
+ * @return      nothing
+ *
+ * @output      SOI/<imgTitle>/<nameChannel>.zip : SOI of each channel (or <nameChannel>_abs.txt if no signal)
+ *              za_setting/SOI/thresholdSetting.csv : segmentation settings of each channel
+ *              za_setting/SOI/usedChannels.csv : channels chosen for the segmentation
+ *              HOW_TO_CITE.txt
+ */
 
-// Initialization
-// General variable
-/// Function
-var core, utils;
-/// Directory
-var imgDir, settingDir, segImgDir, soiSettingDir; 
-/// General variable from general_setting
-var nameChannelUseArray, colorChannelArray, positionChannelArray;
-///Variable of checkDimensionImg
-var initChannels, initSlices, initFrames;
+// Plan
+// 1. Initialization
+// 2. Main code
+//    2.1 Input folder and options
+//    2.2 Channels to segment
+//    2.3 Setup mode
+//    2.4 Segmentation of all images
+// 3. Functions
 
+var macroNameStr = "Interactive_segmentation_(grayscale)"; // name of the macro: shows in the Debug window where the code stopped
+var coreDir, utilsDir;
+var imgDir, parentDir, settingDir, soiSettingDir, soiDir;
+var imgArray, nameChannelArray, usedChannelArray;
+var initChannelsInt, initSlicesInt, initFramesInt, refImgTitleStr;
 
-/// Install library
-core = getDirectory("macros") + "za_library/core/";
-utils = getDirectory("macros") + "za_library/utils/";
-runMacro(utils+"closeAllWindows.ijm");
-run("Set Measurements...", "  redirect=None decimal=0");
+macro "Interactive_segmentation_(grayscale)" {
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	coreDir = getDirectory("macros") + "za_library/core/";
+	utilsDir = getDirectory("macros") + "za_library/utils/";
 
-var nameChannelUseArray, indexChannelUseArray, nameChannelNotUseArray, indexChannelNotUseArray;
+	retStr = runMacro(coreDir + "setupEnvironment.ijm", "Interactive segmentation (grayscale)");
+	print("call: Interactive_segmentation_(grayscale)");
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+	run("Set Measurements...", "area redirect=None decimal=3");
 
-// Start the plugin 
-print("############################################################################");
-print("#### Start define Signal Of Interest (SOI) from Gray Scale Image images ####");
-print("############################################################################");
-setLocation_Log();
-setLocation_ROIManager();
+	//===========================================================//
+	// 2. Main code
 
-Dialog.create("Choose Directory");
-Dialog.addDirectory("Indicate the folder containing the images","");
-Dialog.addCheckbox("Check the box if you want to open a specific image to set up threshold: ", false);
-Dialog.addMessage("If not checked, the first image present on the folder will be used to set up threshold");
-Dialog.addMessage("");
-Dialog.addCheckbox("Start with the setting mode: ", true);
-Dialog.addMessage("The testing mode is to fine-tune segmentation setting on different images without saving SOI");
-Dialog.addMessage("After the first image, other image from the same folder will open to check out/modify the setting");
-Dialog.show();
-
-print("Get input file names");
-imgDir = Dialog.getString();
-print("Directory containing the images: " + imgDir);
-
-useRefImg = Dialog.getCheckbox();
-isSetupMode  = Dialog.getCheckbox();
-
-imgArray = getFileList(imgDir);
-print("Number of images detected: " + imgArray.length);
-
-parentDir = File.getParent(imgDir);
-fileArray = getFileList(parentDir);
- // List of files in the parent directory
-settingDir = parentDir+"/za_setting/";
-soiSettingDir = settingDir+"SOI/";
-segImgDir = parentDir + "/SOI/";
-
-runMacro(core+"setupEnvironment.ijm", imgDir);
-
-// Load general setting
-open(settingDir+"/general_setting.csv");
-print("");
-print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-if (Table.columnExists("nameChannel")) {
-	nameChannelArray = Table.getColumn("nameChannel");
-	nameChannelArray = Array.deleteValue(nameChannelArray, "");
-	print("Channel: ");
-	Array.print(nameChannelArray);
-	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-}
-if (Table.columnExists("colorChannel")) {
-	colorChannelArray = Table.getColumn("colorChannel");
-	colorChannelArray = Array.deleteValue(colorChannelArray, "");
-	print("Color: ");
-	Array.print(colorChannelArray);
-	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-}
-if (Table.columnExists("positionChannel")) {
-	positionChannelArray = Table.getColumn("positionChannel");
-	positionChannelArray = Array.deleteValue(positionChannelArray, "");
-	print("Position: ");
-	Array.print(positionChannelArray);
-	print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-}
-
-// Check whether SOI folder in empty or not, check for which image which segmentation was done
-/// Creation of segmentation_track table. One column per nameChannel. One line per image
-Table.create("segmentation_track");
-Table.set("image", 0, 0);
-for (channel = 0; channel < nameChannelArray.length; channel++) {
-	Table.set(nameChannelArray[channel], 0, 0);
-}
-Table.update();
-
-segImgArray = getFileList(segImgDir);
-trueArray = newArray(nameChannelArray.length);
-for (t = 0; t < nameChannelArray.length; t++) trueArray[t] = true;
-
-if (segImgArray.length == 0) {
-	// If no subfolder found in SOI folder, segmentation was not initiated
-	print("");
-	print("Segmentation have not been initiated");
-	Dialog.create("Segmentation");
-	Dialog.addMessage("Initiation of SOI segmentation");
-	Dialog.addMessage("Indicate which channel you want to segment");
-	Dialog.addMessage("Choose the channel you want to segment: ");
-	Dialog.addCheckboxGroup(nameChannelArray.length, 1, nameChannelArray, trueArray);
-	Dialog.show();
-	defineUseChannel("usedChannelTbl"); // Create manualThresholdingSoi in which is indicated which channel/marker is used for segmentation
-	
-} else {
-	print("");
-	print("Segmentation have been initiated");
-	
-	// Check which images were segmented for which markers
-	// Note: SOI Folder > one subfolder per image > one .zip per signal
-	for (img = 0; img < segImgArray.length; img++) {
-		nameImg = segImgArray[img];
-		if (endsWith(nameImg, "/")) nameImg = replace(nameImg, "/", ""); // Required because file path finish with / or \\
-		if (endsWith(nameImg, "\\")) nameImg = replace(nameImg, "\\", "");
-		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-		print("For image: " + nameImg);
-		selectWindow("segmentation_track");
-		Table.set("image", img, nameImg);
-		subSoiDir = segImgDir + nameImg;
-		soiArray = getFileList(subSoiDir);
-		print(soiArray.length + " SOI found");
-		for (soi = 0; soi < soiArray.length; soi++) {
-			nameSOI = soiArray[soi];
-			print("Name POI file: " + nameSOI);
-			nameSOI = replace(nameSOI, ".zip", ""); // presence of ROI
-			nameSOI = replace(nameSOI, "_abs.txt", ""); // absence of ROI
-			print("For channel: "+nameSOI);
-			selectWindow("segmentation_track");
-			Table.set(nameSOI, img, true);
-		}
-		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-	}
-	selectWindow("segmentation_track");
-	Table.update();
-	
-	// Create an array (countArray) to know one many images were segmented for each channel
-	countArray = newArray(nameChannelArray.length);
-	for(channel = 0; channel < nameChannelArray.length; channel++) {
-		array = Table.getColumn(nameChannelArray[channel]);
-		count=0;
-		for (i = 0; i < array.length; i++) {
-			if (array[i]) {
-				count++;
-				print(count);
-			}
-		}
-		countArray[channel] = count;
-	}
-	Array.print(countArray);
-	
-	// Indicate to user how many images were segmented for each channel + what he/she wants to do.
-	Dialog.create("Segmentation");
-	Dialog.addMessage("Segmentation of SOI already initiated: ");
-	for (channel = 0; channel < nameChannelArray.length; channel++) {
-		Dialog.addMessage(nameChannelArray[channel] + ": " + countArray[channel] + " out of " + imgArray.length);
-	}
+	//------------------------------------------------------------
+	// 2.1 Input folder and options
+	Dialog.create("Choose Directory");
+	Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+	Dialog.addDirectory("Folder containing the images:", "");
+	Dialog.addCheckbox("Open a specific image to set up the threshold", false);
+	Dialog.addMessage("If not checked, a random image of the folder is used to set up the threshold.");
 	Dialog.addMessage("");
-	Dialog.addMessage("Choose the channel you want to segment: ");
-	Dialog.addCheckboxGroup(nameChannelArray.length, 1, nameChannelArray, trueArray);
+	Dialog.addCheckbox("Start with the setup mode", true);
+	Dialog.addMessage("The setup mode is used to fine-tune the segmentation settings on different images, without saving the SOI.");
+	Dialog.addMessage("After the first image, other images of the same folder are opened to check/modify the settings.");
 	Dialog.show();
-	defineUseChannel("usedChannelTbl"); // Create manualThresholdingSoi in which is indicated which channel/marker is used for segmentation
-}
 
-//// Script for setup mode
-if (isSetupMode ) {
-	print("~~~~~~~~~~~~~~~~~~~~~");
-	print("Start the configuration session");
-	img = 0;
-	imgUseForTraining = newArray();
-	
-	while (isSetupMode ) {
-		close("*");
-		print("~~~~~~~~~~~~~~~~~~~~~");
-		print("");
-		print("Open image n°" + img+1);
-		if (useRefImg) {
-			print("Open a specific reference image");
-			open(File.openDialog("Select image: "));
-			refImgTitle = getTitle();
-			imgTitle = getTitle();
-		
-		} else {
-			randomImg = floor(random() * imgArray.length);
-			open(imgDir+File.separator+imgArray[randomImg]);
-			imgTitle = getTitle();
-			if (img == 0) {
-				print("Open a random image as reference image");
-				refImgTitle = getTitle();
-			}
-			
+	imgDir = Dialog.getString();
+	isRefImgUsed = Dialog.getCheckbox();
+	isSetupMode = Dialog.getCheckbox();
+	if (imgDir == "") stopMacro("Please select the folder containing the images.");
+	if (!endsWith(imgDir, "/") && !endsWith(imgDir, "\\")) imgDir = imgDir + "/";
+	print("Directory containing the images: " + imgDir);
+
+	retStr = runMacro(coreDir + "initializeProject.ijm", imgDir + "||Interactive_segmentation_(grayscale)||imagej");
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+
+	parentDir = File.getParent(imgDir) + "/";
+	settingDir = parentDir + "za_setting/";
+	soiSettingDir = settingDir + "SOI/";
+	soiDir = parentDir + "SOI/";
+	imgArray = split(runMacro(utilsDir + "getImageList.ijm", imgDir), "(\\|\\|)");
+	print("Number of images detected: " + imgArray.length);
+	loadGeneralSetting();
+	if (nameChannelArray[0] == "RGB") stopMacro("The images of this project are RGB images.\nPlease use 'Interactive segmentation (RGB)'.");
+
+	//------------------------------------------------------------
+	// 2.2 Channels to segment
+	// For each channel, number of images already segmented (SOI folder > one sub-folder per image > one file per channel)
+	countMessageStr = "Number of images already segmented for each channel:";
+	for (c = 0; c < nameChannelArray.length; c++) {
+		countInt = 0;
+		for (i = 0; i < imgArray.length; i++) {
+			if (isSoiSaved(imgArray[i], nameChannelArray[c])) countInt++;
 		}
-		
-		performSegmentation(img, imgTitle, "setup");
-		
-		img++;
-		Dialog.create("Image n°" + img + "done");
-		Dialog.addMessage("You have defined the settings for segmenting the " + nameChannelArray.length + "channel(s)");
-		Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open next image", "Open a specific image", "Stop setup session", "Stop setup session and perform segmentation"), 2, 1, "Open next Image");
-		Dialog.show();
-		
-		choice = Dialog.getRadioButton();
-		useRefImgDir = Dialog.getString();
-		
-		if (choice == "Stop setup session") {
-			runMacro(utils+"closeAllWindows.ijm");
-			break;
-			exit("Setup session stopped");
-		} else if (choice == "Stop setup session and perform segmentation") {
-			isSetupMode  = false;
-			print("Setup session stopped");
-			break;
-		} else if (choice == "Open a specific image") {
-			useRefImg = true;
-		} else if (choice == "Open next image") {
-			useRefImg = false;
+		countMessageStr = countMessageStr + "\n" + nameChannelArray[c] + ": " + countInt + " out of " + imgArray.length;
+	}
+	print(countMessageStr);
+	usedChannelsStr = runMacro(coreDir + "selectChannels.ijm", soiSettingDir + "||" + String.join(nameChannelArray, ",") + "||no||" + countMessageStr);
+	if (isStopRequested(usedChannelsStr)) stopFromCalledMacro(usedChannelsStr);
+	usedChannelArray = split(usedChannelsStr, ",");
+
+	//------------------------------------------------------------
+	// 2.3 Setup mode
+	if (isSetupMode) {
+		print("~~~~~~~~~~~~~~~~~~~~~");
+		print("Start the setup session");
+		imgCountInt = 0;
+		while (isSetupMode) {
+			run("Close All");
+			print("~~~~~~~~~~~~~~~~~~~~~");
+			print("Open image n" + (imgCountInt + 1));
+			if (isRefImgUsed) {
+				print("Open a specific image");
+				refImgPath = File.openDialog("Select an image:");
+				imgTitle = runMacro(utilsDir + "openImage.ijm", refImgPath);
+			} else {
+				randomIndexInt = floor(random() * imgArray.length);
+				imgTitle = runMacro(utilsDir + "openImage.ijm", imgDir + imgArray[randomIndexInt]);
+				print("Open a random image: " + imgTitle);
+			}
+			if (isStopRequested(imgTitle)) stopFromCalledMacro(imgTitle);
+
+			retStr = performSegmentation(imgCountInt, imgTitle, "setup");
+			if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+			imgCountInt++;
+
+			Dialog.create("Image n" + imgCountInt + " Done");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("You have defined the settings to segment " + usedChannelArray.length + " channel(s).");
+			Dialog.addRadioButtonGroup("What do you want to do?", newArray("Open Next Image", "Open A Specific Image", "Stop Setup Session",
+									   "Stop Setup Session And Perform Segmentation"), 4, 1, "Open Next Image");
+			Dialog.show();
+			choiceStr = toLowerCase(Dialog.getRadioButton());
+
+			if (choiceStr == "stop setup session") {
+				stopMacro("");
+			} else if (choiceStr == "stop setup session and perform segmentation") {
+				isSetupMode = 0;
+				print("Setup session stopped");
+			} else if (choiceStr == "open a specific image") {
+				isRefImgUsed = 1;
+			} else if (choiceStr == "open next image") {
+				isRefImgUsed = 0;
+			}
 		}
 	}
-}
 
-//// Script for segmentation
-if(!isSetupMode ) {
+	//------------------------------------------------------------
+	// 2.4 Segmentation of all images
 	print("~~~~~~~~~~~~~~~~~~~~~");
 	print("Start segmentation");
-	
-	for (img = 0; img < imgArray.length; img++) {
-		close("*");
+	for (i = 0; i < imgArray.length; i++) {
+		run("Close All");
 		print("~~~~~~~~~~~~~~~~~~~~~");
-		print("");
-		print("Open image n°" + img+1);
-		open(imgDir+File.separator+imgArray[img]);
-		imgTitle = getTitle();
-		runMacro(utils+"ensureDirectory.ijm", imgTitle+"||"+segImgDir);
-		performSegmentation(img, imgTitle, "batch");
-		print(img+1 +" out of " + imgArray.length + " segmented");
+		print("Open image n" + (i + 1) + ": " + imgArray[i]);
+		imgTitle = runMacro(utilsDir + "openImage.ijm", imgDir + imgArray[i]);
+		if (isStopRequested(imgTitle)) stopFromCalledMacro(imgTitle);
+		runMacro(utilsDir + "ensureDirectory.ijm", imgTitle + "||" + soiDir);
+		retStr = performSegmentation(i, imgTitle, "batch");
+		if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+		print((i + 1) + " out of " + imgArray.length + " segmented");
 	}
 	print("All images were processed");
-	close("*");
-	exit("Congrat! all images were segmented");
-}
+	runMacro(utilsDir + "closeAllWindows.ijm");
+	showMessage("Zone Analyzer", "Congratulations! All images were segmented.");
 
-function performSegmentation(img, imgTitle, mode) { 
-	// Main Segmentation that split channel and called Threshold
+	//===========================================================//
+	// 3. Functions
 
-	//Function to check whether all images are similar in term of dimension
-	checkDimensionImg(img);
-	
-	// Split channel, rename img according marker and initial macro for segmentation
-	if (initChannels>1) run("Split Channels");
-	
-	for (c = 0; c < nameChannelArray.length; c++) {
-		isUsed = false;
-		for (usedC = 0; usedC < nameChannelUseArray.length; usedC++) {
-			if (nameChannelArray[c] == nameChannelUseArray[usedC]) {
-				isUsed = true;
-				break;
+	function performSegmentation(imgIndexInt, imgTitle, modeStr) {
+		// Split the channels, rename each used channel with the name of the marker and segment it.
+		// Batch mode: the SOI are saved. Return "ok", "stop macro" or "[aborted]".
+		selectImage(imgTitle);
+		if (!checkDimensionImg(imgIndexInt, imgTitle)) return "stop macro";
+		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
+		if (channelsInt > 1) run("Split Channels");
+
+		for (c = 0; c < nameChannelArray.length; c++) {
+			if (channelsInt > 1) channelTitleStr = "C" + (c + 1) + "-" + imgTitle;
+			else channelTitleStr = imgTitle;
+
+			if (!isInArray(nameChannelArray[c], usedChannelArray)) {
+				print(nameChannelArray[c] + " was NOT selected for segmentation");
+				close(channelTitleStr);
+				continue;
 			}
-		}
-		
-		if (isUsed) {
+
 			print("//-------------------//");
 			print(nameChannelArray[c] + " was selected for segmentation");
-			selectImage("C"+ c+1 +"-"+imgTitle);
+			selectImage(channelTitleStr);
 			rename(nameChannelArray[c]);
-			runMacro(core+"setupManualThresholdSegmentation.ijm", nameChannelArray[c]+"||"+soiSettingDir+"||"+mode);
-			if(mode == "batch") {
-				if (roiManager("count") == 0) {
-					roi = File.open(segImgDir+imgTitle+"/"+nameChannelArray[c]+"_abs.txt"); // ROI manager can not save if empty. Workaround : save txt indicate the absence of signal
-					File.close(roi);
-				} else {
-					roiManager("save", segImgDir+imgTitle+"/"+nameChannelArray[c]+".zip");
-				}
-				print("ROI saved in "+ segImgDir+imgTitle);
-			}
+			retStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannelArray[c] + "||" + soiSettingDir + "||" + modeStr + "||" +
+							  "brightness,sbb,threshold,analyzeParticle");
+			if (isStopRequested(retStr)) return retStr;
+
+			if (modeStr == "batch") saveSoi(imgTitle, nameChannelArray[c]);
 			print(nameChannelArray[c] + " processed");
+			close(nameChannelArray[c] + "_*");
 			close(nameChannelArray[c]);
+			close("Mask");
+		}
+		return "ok";
+	}
+
+	function saveSoi(imgTitle, nameChannel) {
+		// Save the ROIs of the ROI Manager as SOI of the channel. The ROI Manager cannot save an empty list:
+		// the absence of signal is saved as an empty text file <nameChannel>_abs.txt
+		imgSoiDir = soiDir + imgTitle + "/";
+		if (roiManager("count") == 0) {
+			File.saveString("", imgSoiDir + nameChannel + "_abs.txt");
+			if (File.exists(imgSoiDir + nameChannel + ".zip")) File.delete(imgSoiDir + nameChannel + ".zip");
+			print("No SOI for " + nameChannel + ": " + nameChannel + "_abs.txt saved");
 		} else {
-			print(nameChannelArray[c] + " was NOT selected for segmentation");
-			close("C"+ c+1 +"-"+imgTitle);
+			roiManager("deselect");
+			roiManager("save", imgSoiDir + nameChannel + ".zip");
+			if (File.exists(imgSoiDir + nameChannel + "_abs.txt")) File.delete(imgSoiDir + nameChannel + "_abs.txt");
+			print(roiManager("count") + " SOI saved in " + imgSoiDir);
 		}
+		roiManager("reset");
 	}
-}
 
-
-//// FUNCTION
-
-function checkDimensionImg(img) {
-	// Check whether the images has the same dimension than the first images
-	if (img==0) {
-		imgTitle = getTitle();
-		getDimensions(width, height, initChannels, initSlices, initFrames);
-		if (nameChannelArray.length != initChannels) {
-			exit("The current image does not have the same number of channels as specified at the start of the project.\n"+
-					"-------------------------------------\n"+
-					"Number of channels specified at the beginning: " + nameChannelArray.length+"\n"+
-					"-------------------------------------\n"+
-					"Current image: " + imgTitle +"\n"+ 
-					"Number of channels: " + initChannels+"\n"+
-					"-------------------------------------\n"+
-					"All images in the input folder must be the same dimensions and,\nideally, should have been taken during the same experiment.");
-		}
-	} else {
-		getDimensions(width, height, channels, slices, frames);
-		if (channels != initChannels || slices != initSlices || frames != initFrames) {
-			exit("The current image does not have the same dimensions as the reference image\n"+
-					"-------------------------------------\n"+
-					"Reference image: " + refImgTitle +"\n"+ 
-					"Number of channels: " + initChannels+"\n"+
-					"Number of clices: " + initSlices+"\n"+
-					"Number of frames: " + initFrames+"\n"+
-					"-------------------------------------\n"+
-					"Current image: " + imgTitle +"\n"+ 
-					"Number of channels: " + channels+"\n"+
-					"Number of clices: " + slices+"\n"+
-					"Number of frames: " + frames+"\n"+
-					"-------------------------------------\n"+
-					"All images in the input folder must be the same dimensions and,\nideally, should have been taken during the same experiment.");
-		}
+	function isSoiSaved(imgTitle, nameChannel) {
+		// 1 if the SOI of the channel was saved for the image
+		imgSoiDir = soiDir + imgTitle + "/";
+		if (File.exists(imgSoiDir + nameChannel + ".zip")) return 1;
+		if (File.exists(imgSoiDir + nameChannel + "_abs.txt")) return 1;
+		return 0;
 	}
-}
 
-function defineUseChannel(nameTable) {
-	// allow to define whether a channel is used for segmentation and create useChannel.csv
-		useCount=0;
-		notUseCount=0;
-		nameChannelUseArray = newArray();
-		indexChannelUseArray = newArray();
-		nameChannelNotUseArray = newArray();
-		indexChannelNotUseArray = newArray();
-		for (cb = 0; cb < nameChannelArray.length; cb++) {
-			if (Dialog.getCheckbox()) {
-				print(nameChannelArray[cb]+ " chosen for segmentation");
-				nameChannelUseArray[useCount] = nameChannelArray[cb];
-				indexChannelUseArray[useCount] = cb;
-				useCount++;
-			} else {
-				print(nameChannelArray[cb]+ " won't be used for segmentation");
-				nameChannelNotUseArray[notUseCount] = nameChannelArray[cb];
-				indexChannelNotUseArray[notUseCount] = cb;
-				notUseCount++;
+	function checkDimensionImg(imgIndexInt, imgTitle) {
+		// Check whether the image has the same dimensions as the first image. Return 1 if ok, 0 otherwise.
+		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
+		if (imgIndexInt == 0) {
+			refImgTitleStr = imgTitle;
+			initChannelsInt = channelsInt;
+			initSlicesInt = slicesInt;
+			initFramesInt = framesInt;
+			if (nameChannelArray.length != channelsInt) {
+				showMessage("Zone Analyzer", "The current image does not have the same number of channels as specified at the start of the project.\n" +
+							"-------------------------------------\n" +
+							"Number of channels specified at the beginning: " + nameChannelArray.length + "\n" +
+							"Current image: " + imgTitle + "\n" +
+							"Number of channels: " + channelsInt + "\n" +
+							"-------------------------------------\n" +
+							"All images of the folder must have the same dimensions and,\nideally, should have been taken during the same experiment.");
+				return 0;
 			}
+		} else if (channelsInt != initChannelsInt || slicesInt != initSlicesInt || framesInt != initFramesInt) {
+			showMessage("Zone Analyzer", "The current image does not have the same dimensions as the reference image.\n" +
+						"-------------------------------------\n" +
+						"Reference image: " + refImgTitleStr + "\n" +
+						"Number of channels / slices / frames: " + initChannelsInt + " / " + initSlicesInt + " / " + initFramesInt + "\n" +
+						"-------------------------------------\n" +
+						"Current image: " + imgTitle + "\n" +
+						"Number of channels / slices / frames: " + channelsInt + " / " + slicesInt + " / " + framesInt + "\n" +
+						"-------------------------------------\n" +
+						"All images of the folder must have the same dimensions and,\nideally, should have been taken during the same experiment.");
+			return 0;
 		}
-		Table.create(nameTable);
-		Table.setColumn("nameChannelUseArray", nameChannelUseArray);
-		Table.setColumn("indexChannelUseArray", indexChannelUseArray);
-		Table.setColumn("nameChannelNotUseArray", nameChannelNotUseArray);
-		Table.setColumn("indexChannelNotUseArray", indexChannelNotUseArray);
-		Table.update();
-}
-
-
-function createArray(lengthArray, value) { 
-	// retrun an array of a specific length, each index filled with value
-	array = newArray(lengthArray);
-	for (i = 0; i < lengthArray; i++) {
-		array[i] = value;
-	} 
-	return array;
-}
-
-function getScreenSize() {
-	//get width and height of the screen
-	sizeScreenHeight = screenHeight;
-	sizeScreenWidth = screenWidth;
-}
-
-function setLocation_ROIManager() {
-	roiManager("reset");
-	selectWindow("ROI Manager");
-	setLocation(0.77*screenWidth(), 0.60*screenHeight());
-}
-
-function setLocation_Log() {
-	print("");
-	setLocationAndSizeWindows("Log", 0, 0, 20, 90);
-}
-
-function setLocation_img() {
-	setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.90*screenHeight());
-}
-
-function setLocation_multipleImg() { 
-	imgArray = getList("image.titles");
-	for (img = 0; img < imgArray.length; img++) {
-		selectImage(imgArray[img]);
-		setLocation_img();
+		return 1;
 	}
-}
 
-function setLocation_Threshold() {
-	run("Threshold...");
-	selectWindow("Threshold");
-	setLocation(0.67*screenWidth(), 0.60*screenHeight());		
-}
+	function loadGeneralSetting() {
+		// Load the names of the channels from general_setting.csv
+		close("general_setting.csv");
+		Table.open(settingDir + "general_setting.csv");
+		if (!Table.columnExists("nameChannel", "general_setting.csv")) stopMacro("general_setting.csv is corrupted:\n" + settingDir);
+		nameChannelArray = Table.getColumn("nameChannel", "general_setting.csv");
+		nameChannelArray = Array.deleteValue(nameChannelArray, "");
+		close("general_setting.csv");
+		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+		print("Channels: ");
+		Array.print(nameChannelArray);
+		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+	}
 
-function setLocation_Dialog() {
-	Dialog.setLocation(screenWidth()*0.67,screenHeight()*0.12);
-}
+	function isInArray(valueStr, inputArray) {
+		// Return 1 if valueStr is an element of inputArray
+		for (i = 0; i < inputArray.length; i++) {
+			if ("" + inputArray[i] == valueStr) return 1;
+		}
+		return 0;
+	}
 
-function setLocationWindows(windows, percentageWidth, percentageHeight) {
-	// Function to relocate windows according a certain percentage of width and height of the screen.
-	
-	x = (percCoordWidth/100)*screenWidth;
-	y = (percCoordHeight/100)*screenWidth;
-	script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
-		 "if (lw!=null) {\n"+
-		 "   lw.setLocation("+x+", "+y+");\n"+        //position                                        
-		 "}\n";
-	eval("script", script);
-}
+	function isStopRequested(retStr) {
+		// 1 if a called macro was stopped by the user or aborted
+		if (retStr == "stop macro" || retStr == "[aborted]") return 1;
+		return 0;
+	}
 
-function setLocationAndSizeWindows(windows, percCoordWidth, percCoordHeight, percSizedWidth, percSizedHeight) {
-	// Function to relocate windows according a certain percentage of width and height of the screen, plus resize the window
-	
-	x = (percCoordWidth/100)*screenWidth;
-	y = (percCoordHeight/100)*screenWidth;
-	width = (percSizedWidth/100)*screenWidth;
-	height = (percSizedHeight/100)*screenWidth;
-	script = "lw = WindowManager.getFrame('"+windows+"');\n"+  //replace "log" with your window name
-		 "if (lw!=null) {\n"+
-		 "   lw.setLocation("+x+", "+y+");\n"+        //position
-		 "   lw.setSize("+width+", "+height+")\n"+
-		 "}\n";
-	eval("script", script);
+	function stopFromCalledMacro(retStr) {
+		// "stop macro": stopped by the user -> close everything. "[aborted]": error or cancelled dialog -> windows left open.
+		if (retStr == "[aborted]") {
+			setBatchMode("exit and display");
+			print("Segmentation stopped: a called macro ended with an error, or a dialog was cancelled.");
+			print("The windows are left open (see the Debug window in case of error).");
+			exit;
+		}
+		stopMacro("");
+	}
+
+	function stopMacro(messageStr) {
+		// Close everything and stop the macro (the Log and Debug windows are kept)
+		setBatchMode("exit and display");
+		print("Interactive_segmentation_(grayscale) stopped. " + messageStr);
+		runMacro(utilsDir + "closeAllWindows.ijm");
+		if (messageStr != "") exit(messageStr);
+		exit;
+	}
 }

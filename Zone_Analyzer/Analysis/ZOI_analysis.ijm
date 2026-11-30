@@ -1,179 +1,225 @@
-// This macro is part of CustomeZoneAnalyzer and come dowmstream CZA_drawer macro
+/**
+ * @name        ZOI_analysis
+ * @location    Fiji/plugins/Zone_Analyzer/Analysis/
+ * @description Script of the Zone Analyzer menu used to measure the area of the Zones Of Interest (ZOI) of each image
+ *              (calibrated unit), and the percentage of each zone relative to the total area of the zones of the image.
+ *
+ * @usage       Plugins > Zone Analyzer > Analysis > ZOI analysis
+ *                1. Choose the folder containing the images.
+ *                2. If several types of ZOI exist (several segmenters), choose one.
+ *
+ * @param       none (the parameters are asked in dialogs)
+ *
+ * @return      nothing
+ *
+ * @output      Quantification/zoi_area/<segmenter>_zoi_area.csv : one row per zone and per image
+ *              (image, zone, area, unit, total_area, perc_area)
+ *              HOW_TO_CITE.txt
+ */
 
-print("######################################");
-print("##### Start CZA_analysis #####");
-print("######################################");
+// Plan
+// 1. Initialization
+// 2. Main code
+//    2.1 Input folder
+//    2.2 Choice of the ZOI
+//    2.3 Measure of the zones of each image
+//    2.4 Final table
+// 3. Functions
 
+var macroNameStr = "ZOI_analysis"; // name of the macro: shows in the Debug window where the code stopped
+var coreDir, utilsDir;
 
-// Initialization
-run("Close All");
-close("ROI Manager");
-close("Summary");
-close("Results");
-close("Log");
-close("*");
-roiManager("reset");
+macro "ZOI_analysis" {
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	coreDir = getDirectory("macros") + "za_library/core/";
+	utilsDir = getDirectory("macros") + "za_library/utils/";
 
-// Get inuput path, Quantification path in CZA_setting path
-print("Ask user input directory");
-Dialog.create("Input directory");
-Dialog.addMessage("#### Start Measure ROI ####");
-Dialog.addMessage("This macro allow you to measure ROI.");
-Dialog.addMessage("");
-Dialog.addDirectory("Select folder containing images", "");
-Dialog.show();
+	retStr = runMacro(coreDir + "setupEnvironment.ijm", "ZOI analysis");
+	print("call: ZOI_analysis");
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
 
-inputDir = Dialog.getString();
-imgArray = getFileList(inputDir);
-parentDir = File.getParent(inputDir);
-quantiDir = parentDir+"/Quantification/";
-if (!File.exists(quantiDir)) exit("error message: the project seems to not have been initiated.\nQuantification directory not present");
+	//===========================================================//
+	// 2. Main code
 
-// Get ZOI subdirectory, ask to user to choose one to analyze
-print("Get ZOI...");
-zoiDir = parentDir+"/ZOI/";
-if (!File.exists(zoiDir)) exit("error message: the project seems to not have been initiated.\nZOI directory not present");
-zoiArray = getFileList(zoiDir);
-
-for (i = 0; i < zoiArray.length; i++) {
-	zoiArray[i] = replace(zoiArray[i], "/", "");
-	zoiArray[i] = replace(zoiArray[i], "\\", "");	
-}
-
-if(zoiArray.length > 1) {
-	print("Several ZOI found, ask user which one to analyze.");
-	Dialog.create("Choose ZOI");
-	Dialog.addMessage("Several ZOI were found");
-	Dialog.addChoice("Which one do you want to analyze?", zoiArray);
+	//------------------------------------------------------------
+	// 2.1 Input folder
+	Dialog.create("Input Directory");
+	Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+	Dialog.addMessage("#### Measure the Zones Of Interest ####");
+	Dialog.addMessage("This macro measures the area of the Zones Of Interest (ZOI).");
+	Dialog.addMessage("");
+	Dialog.addDirectory("Select the folder containing the images:", "");
 	Dialog.show();
-	
-	zoiName = Dialog.getChoice();
-} else {
-	print("Only one ZOI found");
-	zoiName = zoiArray[0];
-}
-print(zoiName + " will be analyzed");
-zoiDir = zoiDir+zoiName+"/";
+	imgDir = Dialog.getString();
+	if (imgDir == "") stopMacro("Please select the folder containing the images.");
+	if (!endsWith(imgDir, "/") && !endsWith(imgDir, "\\")) imgDir = imgDir + "/";
 
-// Get name segmented image in ZOI subdirectory, check if same nbr of image and segmented image
-segImgArray = getFileList(zoiDir);
+	retStr = runMacro(coreDir + "initializeProject.ijm", imgDir + "||ZOI_analysis||imagej");
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+	parentDir = File.getParent(imgDir) + "/";
+	imgArray = split(runMacro(utilsDir + "getImageList.ijm", imgDir), "(\\|\\|)");
+	quantifDir = runMacro(utilsDir + "ensureDirectory.ijm", "zoi_area||" + parentDir + "Quantification/");
 
-if (imgArray.length != segImgArray.length) {
-	Dialog.create("Différent number of input image and ROI");
-	Dialog.addMessage("There are a different number of input images and segmented images");
-	Dialog.addMessage("");
-	Dialog.addMessage("Input images");
-	Dialog.addMessage("Present in " + inputDir);
-	Dialog.addMessage("Number of image: " + imgArray.length);
-	Dialog.addMessage("");
-	Dialog.addMessage("Input images");
-	Dialog.addMessage("Present in " + zoiDir);
-	Dialog.addMessage("Number of image: " + segImgArray.length);
-	Dialog.addMessage("");
-	Dialog.addChoice("What do you want to do? ", newArray("Continue", "Stop"), "Continue");
-	Dialog.show();
-	
-	if (Dialog.getChoice() == "Stop") exit("Macro is stopped");
-}
-
-// remove .zip from ROI files
-segImgNameArray = newArray(segImgArray.length);
-for (segImg = 0; segImg < segImgArray.length; segImg++) {
-	segImgNameArray[segImg] = replace(segImgArray[segImg], ".zip", "");
-}
-
-
-// Perform analysis
-setBatchMode(true);
-finalImgColumn = newArray();
-finalZoneColumn = newArray();
-finalAreaColumn = newArray();
-finalUnitColumn = newArray();
-finalTotAreaColumn = newArray();
-finalPercTotAreaColumn = newArray();
-imgColumn = newArray();
-zoneColumn = newArray();
-areaColumn = newArray();
-unitColumn = newArray();
-totAreaColumn = newArray();
-percTotAreaColumn = newArray();
-
-for (img = 0; img < imgArray.length; img++) {
-	print("-----------------------------------------------------------------");
-	print("Progression... " + img + " out of " + imgArray.length + " done...");
-	imgTitle = imgArray[img];
-	
-	isFound = false;
-	for (segImg = 0; segImg < segImgArray.length; segImg++) {
-		if (imgTitle == segImgNameArray[segImg]) {
-			print("ROI found for image " + imgTitle);
-			isFound = true;
-			
-			//Reinitiatilization of array
-			imgColumn = newArray();
-			zoneColumn = newArray();
-			areaColumn = newArray();
-			unitColumn = newArray();
-			totAreaColumn = newArray();
-			percTotAreaColumn = newArray();
-
-			open(inputDir+imgTitle);
-			roiManager("open", zoiDir+segImgArray[segImg]);
-			getPixelSize(unit, pixelWidth, pixelHeight);
-			
-			totArea = 0; // sum of all area
-			for (roi = 0; roi < roiManager("count"); roi++) {
-				roiManager("select", roi);
-				imgColumn[roi] = imgTitle;
-				zoneColumn[roi] = Roi.getName();
-				areaColumn[roi] = getValue("Area");
-				unitColumn[roi] = unit;
-				totArea += areaColumn[roi];
-				print("Image: " + imgColumn[roi]);
-				print("Zone: " + zoneColumn[roi]);
-				print("Area: " + areaColumn[roi]);
-				print("Unit: " + unitColumn[roi]);
-			}
-			
-			for (roi = 0; roi < roiManager("count"); roi++) {
-				totAreaColumn[roi] = totArea;
-				percTotAreaColumn[roi] = (areaColumn[roi] / totArea) *100;
-				print("Zone: " + zoneColumn[roi]);
-				print("Total Area: " + totAreaColumn[roi]);
-				print("Perc total area: " + percTotAreaColumn[roi]);
-			}
-			finalImgColumn = Array.concat(finalImgColumn,imgColumn);
-			finalZoneColumn = Array.concat(finalZoneColumn,zoneColumn);
-			finalAreaColumn = Array.concat(finalAreaColumn,areaColumn);
-			finalUnitColumn = Array.concat(finalUnitColumn,unitColumn);
-			finalTotAreaColumn = Array.concat(finalTotAreaColumn,totAreaColumn);
-			finalPercTotAreaColumn = Array.concat(finalPercTotAreaColumn,percTotAreaColumn);	
-			break;
-		} 
+	//------------------------------------------------------------
+	// 2.2 Choice of the ZOI (one sub-folder per segmenter in the ZOI folder)
+	print("Get ZOI...");
+	zoiRootDir = parentDir + "ZOI/";
+	zoiArray = getSubFolderList(zoiRootDir);
+	if (zoiArray.length == 0) stopMacro("No ZOI found in " + zoiRootDir + "\nPlease define the ZOI first (ZOI segmentation).");
+	if (zoiArray.length > 1) {
+		print("Several ZOI found: the user chooses the ZOI to analyze");
+		Dialog.create("Choose A ZOI");
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addMessage("Several types of ZOI were found.");
+		Dialog.addChoice("Which one do you want to analyze?", zoiArray);
+		Dialog.show();
+		zoiNameStr = Dialog.getChoice();
+	} else {
+		zoiNameStr = zoiArray[0];
+		print("Only one ZOI found");
 	}
-	if(!isFound) print("ROI NOT found for image " + imgTitle);
-	close("*");
-	roiManager("reset");
+	print(zoiNameStr + " will be analyzed");
+	zoiDir = zoiRootDir + zoiNameStr + "/";
+
+	// Number of images with a ZOI
+	zoiCountInt = 0;
+	for (i = 0; i < imgArray.length; i++) {
+		if (File.exists(zoiDir + imgArray[i] + ".zip")) zoiCountInt++;
+	}
+	if (zoiCountInt == 0) stopMacro("No ZOI found for these images in " + zoiDir);
+	if (zoiCountInt != imgArray.length) {
+		Dialog.create("Different Number Of Images And ZOI");
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addMessage("The number of images and the number of images with a ZOI are different.");
+		Dialog.addMessage("");
+		Dialog.addMessage("Number of images: " + imgArray.length + " (in " + imgDir + ")");
+		Dialog.addMessage("Number of images with a ZOI: " + zoiCountInt + " (in " + zoiDir + ")");
+		Dialog.addMessage("");
+		Dialog.addMessage("Only the images with a ZOI will be analyzed.");
+		Dialog.addChoice("What do you want to do?", newArray("Continue", "Stop Macro"), "Continue");
+		Dialog.show();
+		if (toLowerCase(Dialog.getChoice()) != "continue") stopMacro("");
+	}
+
+	//------------------------------------------------------------
+	// 2.3 Measure of the zones of each image
+	setBatchMode(true);
+	finalImgArray = newArray();
+	finalZoneArray = newArray();
+	finalAreaArray = newArray();
+	finalUnitArray = newArray();
+	finalTotAreaArray = newArray();
+	finalPercTotAreaArray = newArray();
+	rowCountInt = 0;
+
+	for (i = 0; i < imgArray.length; i++) {
+		print("-----------------------------------------------------------------");
+		print("Progression... " + i + " out of " + imgArray.length + " done...");
+		imgTitle = imgArray[i];
+		if (!File.exists(zoiDir + imgTitle + ".zip")) {
+			print("ZOI NOT found for image " + imgTitle);
+			continue;
+		}
+		print("ZOI found for image " + imgTitle);
+
+		// Note: in batch mode, an image opened by another macro (runMacro) cannot be selected: open() is used here
+		open(imgDir + imgTitle);
+		selectImage(imgTitle);
+		getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
+		roiManager("reset");
+		roiManager("open", zoiDir + imgTitle + ".zip");
+
+		// Area of each zone, and total area of the zones of the image
+		firstRowInt = rowCountInt;
+		totAreaNum = 0;
+		for (r = 0; r < roiManager("count"); r++) {
+			roiManager("select", r);
+			areaNum = getValue("Area");
+			finalImgArray[rowCountInt] = imgTitle;
+			finalZoneArray[rowCountInt] = RoiManager.getName(r);
+			finalAreaArray[rowCountInt] = areaNum;
+			finalUnitArray[rowCountInt] = unitStr + "^2";
+			totAreaNum = totAreaNum + areaNum;
+			print("Zone: " + RoiManager.getName(r) + " - area: " + areaNum + " " + unitStr + "^2");
+			rowCountInt++;
+		}
+
+		// Percentage of each zone relative to the total area
+		for (row = firstRowInt; row < rowCountInt; row++) {
+			finalTotAreaArray[row] = totAreaNum;
+			finalPercTotAreaArray[row] = (finalAreaArray[row] / totAreaNum) * 100;
+		}
+		print("Total area: " + totAreaNum + " " + unitStr + "^2");
+
+		run("Close All");
+		roiManager("reset");
+	}
+	setBatchMode(false);
+	print("-----------------------------------------------------------------");
+
+	//------------------------------------------------------------
+	// 2.4 Final table
+	print("All ZOI of all images measured");
+	print("Create the final table");
+	tableNameStr = zoiNameStr + "_zoi_area.csv";
+	Table.create(tableNameStr);
+	Table.setColumn("image", finalImgArray, tableNameStr);
+	Table.setColumn("zone", finalZoneArray, tableNameStr);
+	Table.setColumn("area", finalAreaArray, tableNameStr);
+	Table.setColumn("unit", finalUnitArray, tableNameStr);
+	Table.setColumn("total_area", finalTotAreaArray, tableNameStr);
+	Table.setColumn("perc_area", finalPercTotAreaArray, tableNameStr);
+	Table.update(tableNameStr);
+	Table.save(quantifDir + tableNameStr, tableNameStr);
+	print("Table saved: " + quantifDir + tableNameStr);
+
+	showMessage("Zone Analyzer", "Congratulations! All ZOI of all images were measured.\nThe final table is in:\n" + quantifDir + tableNameStr);
+
+	//===========================================================//
+	// 3. Functions
+
+	function getSubFolderList(dir) {
+		// Names of the sub-folders of dir (without the final separator)
+		folderArray = newArray();
+		if (!File.isDirectory(dir)) return folderArray;
+		fileArray = getFileList(dir);
+		countInt = 0;
+		for (f = 0; f < fileArray.length; f++) {
+			nameStr = replace(fileArray[f], "/", "");
+			nameStr = replace(nameStr, "\\", "");
+			if (!File.isDirectory(dir + nameStr)) continue;
+			folderArray[countInt] = nameStr;
+			countInt++;
+		}
+		return folderArray;
+	}
+
+	function isStopRequested(retStr) {
+		// 1 if a called macro was stopped by the user or aborted
+		if (retStr == "stop macro" || retStr == "[aborted]") return 1;
+		return 0;
+	}
+
+	function stopFromCalledMacro(retStr) {
+		// "stop macro": stopped by the user -> close everything. "[aborted]": error or cancelled dialog -> windows left open.
+		if (retStr == "[aborted]") {
+			setBatchMode("exit and display");
+			print("ZOI analysis stopped: a called macro ended with an error, or a dialog was cancelled.");
+			print("The windows are left open (see the Debug window in case of error).");
+			exit;
+		}
+		stopMacro("");
+	}
+
+	function stopMacro(messageStr) {
+		// Close everything and stop the macro (the Log and Debug windows are kept)
+		setBatchMode("exit and display");
+		print("ZOI_analysis stopped. " + messageStr);
+		runMacro(utilsDir + "closeAllWindows.ijm");
+		if (messageStr != "") exit(messageStr);
+		exit;
+	}
 }
-setBatchMode(false);
-print("-----------------------------------------------------------------");
-
-print("");
-print("All ZOI of all images measured");
-print("Create final table");
-
-Table.create("ZOI_measure");
-Table.setColumn("image", finalImgColumn);
-Table.setColumn("zone", finalZoneColumn);
-Table.setColumn("area", finalAreaColumn);
-Table.setColumn("unit", finalUnitColumn);
-Table.setColumn("total_area", finalTotAreaColumn);
-Table.setColumn("perc_area", finalPercTotAreaColumn);
-Table.update();
-
-Table.save(quantiDir+"ZOI_area_measure.csv");
-
-waitForUser("Congrat ! All Zoi of all images were measured. Final table is present in\n" + quantiDir+"ZOI_area_measure.csv");
-
-
-

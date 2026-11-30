@@ -1,548 +1,296 @@
-// This macro is part of CustomeZoneAnalyzer and come dowmstream CZA_drawer macro and CZA_segmentation
-print("\\Clear");
-print("######################################");
-print("##### Start CZA_analysis #####");
-print("######################################");
+/**
+ * @name        SOI_analysis
+ * @location    Fiji/plugins/Zone_Analyzer/Analysis/
+ * @description Script of the Zone Analyzer menu used to measure, in each Zone Of Interest (ZOI), the area covered by
+ *              each Signal Of Interest (SOI). For each image and each SOI:
+ *                1. a black image of the same size (and calibration) as the image is created (mask image)
+ *                2. the SOI are filled in white on the mask image
+ *                3. the ZOI are measured on the mask image (Area and Area fraction).
+ *                   "Area fraction" = percentage of non-zero (white) pixels = percentage of the zone covered by the SOI.
+ *              Then, for each zone, the area of each SOI is compared to the total area of all SOI of the zone.
+ *
+ * @usage       Plugins > Zone Analyzer > Analysis > SOI analysis
+ *                1. Choose the folder containing the images.
+ *                2. Choose the ZOI (if several) and the SOI to quantify.
+ *
+ * @param       none (the parameters are asked in dialogs)
+ *
+ * @return      nothing
+ *
+ * @output      Quantification/soi_area/<segmenter>_<SOI names>.csv : one row per image, SOI and zone
+ *              (Image, Marker, Zone, Area_ZOI, perc_SOI_relativeto_ZOI, Area_SOI, totArea_SOI,
+ *              perc_SOI_relativeto_totSOI, Unit)
+ *              HOW_TO_CITE.txt
+ */
 
+// Plan
+// 1. Initialization
+// 2. Main code
+//    2.1 Input folder and check of the project
+//    2.2 Choice of the SOI to quantify
+//    2.3 Measure of each image
+//    2.4 Final table
+// 3. Functions
 
-// Initialization
-close("ROI Manager");
-close("Summary");
-close("Results");
+var macroNameStr = "SOI_analysis"; // name of the macro: shows in the Debug window where the code stopped
+var coreDir, utilsDir;
 
-// Get directory and image Array
-typeAnalysisArray = newArray("Perc_Area_stained", "check_image");
+macro "SOI_analysis" {
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	coreDir = getDirectory("macros") + "za_library/core/";
+	utilsDir = getDirectory("macros") + "za_library/utils/";
 
-Dialog.create("Directory");
-Dialog.addDirectory("Choose the directory that contains the images","");
-Dialog.addMessage("Note: the parent folder should contains SOI folder and ZOI folder");
-Dialog.addChoice("What do you want to do?", typeAnalysisArray);
-Dialog.show();
+	retStr = runMacro(coreDir + "setupEnvironment.ijm", "SOI analysis");
+	print("call: SOI_analysis");
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
 
-imgDir = Dialog.getString();
-typeAnalysis = Dialog.getChoice();
+	//===========================================================//
+	// 2. Main code
 
-imgArray = getFileList(imgDir);
-print("");
-print("Directory containing the images: " + imgDir);
-print("Number of folder: " + imgArray.length);
-print("");
-
-
-// Check whether appropriate folder required for the analysis are present.
-parentDir = File.getParent(imgDir);
-
-/// Check whether SOI folder exist, is empty or not, number of folder diff than number of images
-soiDir = parentDir + File.separator + "SOI";
-if (!File.exists(soiDir)) exit("The parent folder " +parentDir+ " does not contain SOI folder");
-soiArray = getFileList(soiDir);
-if (soiArray.length == 0) exit("SOI folder in " +parentDir+ " is empty");
-if (imgArray.length != soiArray.length) {
-	Dialog.create("WARNING");
-	Dialog.addMessage("The number of images and folders of Particule of Interest (within SOI folder) are different.");
-	Dialog.addChoice("What do you want to do?", newArray("Continue", "Cancel"));
-	Dialog.addMessage("");
-	Dialog.addMessage("Only images for which a SOI folder is found will be analyzed.");
+	//------------------------------------------------------------
+	// 2.1 Input folder and check of the project
+	Dialog.create("Directory");
+	Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+	Dialog.addDirectory("Choose the folder containing the images:", "");
+	Dialog.addMessage("Note: the parent folder should contain the SOI folder and the ZOI folder.");
 	Dialog.show();
-	
-	if (Dialog.getChoice() == "Cancel") exit("The user ask to stop CZA_analysis macro");
-}
-print("");
-print("Directory of SOI folder: " + soiDir);
-print("Number of folder: " + soiArray.length);
-print("");
+	imgDir = Dialog.getString();
+	if (imgDir == "") stopMacro("Please select the folder containing the images.");
+	if (!endsWith(imgDir, "/") && !endsWith(imgDir, "\\")) imgDir = imgDir + "/";
 
-/// Check whether SOI folder exist, is empty or not, number of folder diff than number of images
-drawerDir = parentDir + File.separator + "ZOI";
-if (!File.exists(drawerDir)) exit("The parent folder " +parentDir+ " does not contain ZOI folder");
-drawerArray = getFileList(drawerDir);
-if (drawerArray.length == 0) exit("ZOI folder in " +parentDir+ " is empty");
+	retStr = runMacro(coreDir + "initializeProject.ijm", imgDir + "||SOI_analysis||imagej");
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+	imgArray = split(runMacro(utilsDir + "getImageList.ijm", imgDir), "(\\|\\|)");
+	print("Directory containing the images: " + imgDir);
+	print("Number of images: " + imgArray.length);
 
-// If several drawer found, ask which one to use
-if (drawerArray.length > 1) {
-	Dialog.create("Choose drawer");
-	Dialog.addMessage("The images were preprocessed using several drawer algorithms,\nand several types of regions of interest were defined.");
-	Dialog.addChoice("Which one do you want to use", drawerArray);
-	Dialog.show();
-	
-	drawer = Dialog.getChoice();
-} else {
-	drawer = drawerArray[0];
-}
-if (endsWith(drawer, "/")) drawer = replace(drawer, "/", "");
-if (endsWith(drawer, "\\")) drawer = replace(drawer, "\\", "");
+	// Folders of the project (and choice of the ZOI)
+	retStr = runMacro(utilsDir + "checkPriorAnalysis.ijm", imgDir);
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+	dirArray = split(retStr, "(\\|\\|)");
+	soiDir = dirArray[2];
+	zoiDir = dirArray[3];
+	quantifDir = dirArray[4];
+	zoiNameStr = File.getName(zoiDir);
+	outputDir = runMacro(utilsDir + "ensureDirectory.ijm", "soi_area||" + quantifDir);
+	print("Directory of the output folder: " + outputDir);
 
-drawer = replace(drawer, "/", ""); // To avoid problem between linux and windows
-
-zoiDir = drawerDir + File.separator + drawer;
-imgSegArray = getFileList(zoiDir);
-if (imgSegArray.length == 0) exit(drawer + " folder in " +parentDir+ " is empty");
-if (imgArray.length != imgSegArray.length) {
-	Dialog.create("WARNING");
-	Dialog.addMessage("The number of images and folders of Zone of Interest (within ZOI folder) are different.");
-	Dialog.addChoice("What do you want to do?", newArray("Continue", "Cancel"));
-	Dialog.addMessage("");
-	Dialog.addMessage("Only images for which a ZOI folder is found will be analyzed.");
-	Dialog.show();
-	
-	if (Dialog.getChoice() == "Cancel") exit("The user ask to stop CZA_analysis macro");
-}
-print("");
-print("Zone of Interest chosen: " + drawer);
-print("Directory of ZOI folder: " + zoiDir);
-print("Number of folder: " + imgSegArray.length);
-print("");
-
-/// Check whether SOI folder and ZOI folder has the same number of folders
-if (soiArray.length != imgSegArray.length) {
-	Dialog.create("WARNING");
-	Dialog.addMessage("The number of folders of Particule of Interest (within SOI folder)\nand folders of Zone of Interest (within ZOI folder) are different.");
-	Dialog.addChoice("What do you want to do?", newArray("Continue", "Cancel"));
-	Dialog.addMessage("");
-	Dialog.addMessage("Only images for which a SOI and ZOI file is found will be analyzed.");
-	Dialog.show();
-	
-	if (Dialog.getChoice() == "Cancel") exit("The user ask to stop CZA_analysis macro");
-}
-
-/// Check whether the Quantification folder exist and has already some data.
-outputDir = parentDir + File.separator + "Quantification";
-if (!File.exists(outputDir)) File.makeDirectory(outputDir);
-outputDirArray = getFileList(outputDir);
-
-/// Ask which channel should be quantify among those segmented
-soiSetDir = parentDir + File.separator + "CZA_setting" + File.separator + "SOI";
-Table.open(soiSetDir+ File.separator +"thresholdSetting.csv");
-segChannel = Table.getColumn("channel"); // get Channel that were segmented
-trueArray = newArray(segChannel.length);
-for (i = 0; i < segChannel.length; i++) {
-	trueArray[i] = true;
-}
-
-Dialog.create("Choose channel");
-Dialog.addMessage("Indicate the channel you want to use for quantification:");
-Dialog.addCheckboxGroup(segChannel.length, 1, segChannel, trueArray);
-Dialog.show();
-
-channelUsedQuantifArray = newArray();
-count = 0;
-for (i = 0; i < segChannel.length; i++) {
-	if(Dialog.getCheckbox() == 1) {
-		channelUsedQuantifArray[count] = segChannel[i];
-		count++;
+	//------------------------------------------------------------
+	// 2.2 Choice of the SOI to quantify
+	soiNameListStr = runMacro(utilsDir + "getSoiNameList.ijm", soiDir);
+	if (soiNameListStr == "") stopMacro("No SOI found in " + soiDir);
+	soiNameArray = split(soiNameListStr, "(\\|\\|)");
+	trueArray = newArray(soiNameArray.length);
+	for (s = 0; s < soiNameArray.length; s++) {
+		trueArray[s] = 1;
 	}
-}
-
-if (channelUsedQuantifArray.length == 0) {
-	exit("error message: You need to choose at least one channel");
-} else {
-	print("User choose " + channelUsedQuantifArray.length + "marker for the quantification");
-	Array.print(channelUsedQuantifArray);
-	channelUsedQuantifStr = String.join(channelUsedQuantifArray, "_");
-}
-
-
-////////////////////
-////////////// Here's need to define output directory according type of analysis
-///////////////////
-if (typeAnalysis == "Perc_Area_stained") {
-	outputDir = outputDir + File.separator + "Area_Stained";
-	if (!File.exists(outputDir)) File.makeDirectory(outputDir);
-}
-
-outputArray = getFileList(outputDir);
-if(outputArray.length > 0) {
-	Dialog.create("Note");
-	Dialog.addMessage("Please note that the quantification already contains data");
-	Dialog.addMessage("Only images for which no quantification is found will be analyzed.");
+	Dialog.create("Choose The SOI");
+	Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+	Dialog.addMessage("Indicate the SOI (channels / markers / classes) you want to quantify:");
+	Dialog.addCheckboxGroup(soiNameArray.length, 1, soiNameArray, trueArray);
 	Dialog.show();
-}
-print("");
-print("Directory of output folder: " + outputDir);
-print("Number of folder: " + outputArray.length);
-print("");
+	usedSoiArray = newArray();
+	countInt = 0;
+	for (s = 0; s < soiNameArray.length; s++) {
+		if (Dialog.getCheckbox()) {
+			usedSoiArray[countInt] = soiNameArray[s];
+			countInt++;
+		}
+	}
+	if (countInt == 0) stopMacro("You need to choose at least one SOI.");
+	print("The user chose " + countInt + " SOI for the quantification:");
+	Array.print(usedSoiArray);
+	usedSoiStr = String.join(usedSoiArray, "_");
 
-/////////////////////
-// Start performing analysis
-print("######################################");
-print("Start of analysis");
-print("");
+	tableNameStr = zoiNameStr + "_" + usedSoiStr + ".csv";
+	if (File.exists(outputDir + tableNameStr)) {
+		Dialog.create("Warning");
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addMessage("A table of the same analysis already exists:");
+		Dialog.addMessage(outputDir + tableNameStr);
+		Dialog.addMessage("If you continue, it will be replaced.");
+		Dialog.addChoice("What do you want to do?", newArray("Continue", "Stop Macro"));
+		Dialog.show();
+		if (toLowerCase(Dialog.getChoice()) != "continue") stopMacro("");
+	}
 
-setBatchMode("hide");
-
-if (typeAnalysis == "Perc_Area_stained") {
-	// Analysis of percentage of Area stained is achieved as follow: 
-	/// First the dimension of the image if retrieve to be able to make a black and white image of the exacte same size, called mask image
-	/// Second, the ROI of signal of interest are loaded in ROI manager and used to draw on the mask image the ROI (using Fill tool)
-	/// Third, after clean ROI manager, ROI of the Zone of interest are loaded in ROI manager and Measure are performed with Area and Area Fraction
-	/// Note : "Area Fraction - The percentage of pixels in the image or selection that have been highlighted in red using Image>Adjust>Threshold. For non-thresholded images, the percentage of non-zero pixels."
-	/// In Mask image, Non-zero pixel correspond to the white signal coming from SOI.
-
-
-	// Initialization
+	//------------------------------------------------------------
+	// 2.3 Measure of each image
+	print("######################################");
+	print("Start of the analysis");
 	run("Set Measurements...", "area area_fraction redirect=None decimal=3");
-	setForegroundColor(255, 255, 255);
-	setBackgroundColor(0, 0, 0);
-	
-	measureCount=0;
-	
-	//Create all array that will be used to create the final table
-	// each array will be one column
-	// the array will be updated after each image by concatenate temp array to final arrat
+	setBatchMode(true);
+
+	// Arrays of the final table (one array per column, one element per row)
 	finalImgArray = newArray();
 	finalMarkerArray = newArray();
 	finalZoneArray = newArray();
-	finalAreaZOIArray = newArray();
-	finalPercSOIperZOIArray = newArray();	
-	finalAreaSOIArray = newArray();
-	finalTotAreaSOIArray = newArray();
-	finalPercSOIperTotSOIArray = newArray();
-	firstImg = true;
-	
-	// Analysis 
-	for (img = 0; img < imgArray.length; img++) {
-		if (endsWith(imgArray[img], ".tif") || endsWith(imgArray[img], ".tiff")) {
-			print("");
-			print("-----------------------------------------------------");
-			print("Image number "+ img+1 +" (total: "+imgArray.length+")");
-			print("Image ID: "+ imgArray[img]);
-			imgTitle = imgArray[img];
-			image = imgDir + File.separator + imgTitle;
-			
-			//zoiImgZIP : the ROI file produce by ROI manager that contains the ROI of the different zones
-			zoiImgZIP = zoiDir + File.separator + imgArray[img] + ".zip";
-			print("ZOI in: " + zoiImgZIP);
-		
-			//soiImgDir : folder contains the different .zip from roi Manager. There are 1 per markers segmented
-			soiImgDir = soiDir + File.separator + imgArray[img];
-			print("SOI in: " + soiImgDir);
-			soiImgArray = getFileList(soiImgDir); //soiImgArray : array of .zip : one by markers
-			
-			outputImgDir = outputDir + File.separator + imgArray[img]+".csv";
-			print("Save data in: " + outputImgDir);
-		
-			if (!File.exists(outputImgDir)) {
-				if (File.exists(zoiImgZIP) && File.exists(soiImgDir)) {
-					print("Open image and get dimension...");
-					open(image);
-					getDimensions(width, height, channels, slices, frames);
-				
-					close(imgArray[img]);
-					print("Close image...");
-					
-					// create array that will temporarly saved the information prior adding them to the final array
-					print("Create temporary arrays...");
-					tempImgArray = newArray();
-					tempMarkerArray = newArray();
-					tempZoneArray = newArray();
-					tempZoiArray = newArray();
-					tempAreaZOIArray = newArray();
-					tempPercSOIperZOIArray = newArray();	
-					tempAreaSOIArray = newArray();
-					tempTotAreaSOIArray = newArray();
-					tempPercSOIperTotSOIArray = newArray();
-					tempMeasureCount = 0; // count measure to fill temp table
-					
-					for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each signal of interest will be open one by one
-						markerZIP = soiImgArray[soi];
-						if (endsWith(markerZIP, ".zip")) marker = replace(markerZIP, ".zip", "");
-						if (endsWith(markerZIP, "_abs.txt")) marker = replace(markerZIP, "_abs.txt", "");
-						print("");
-						print("Processing " + marker);
-						
-						//Check whether the channel was chosen for quantification
-						isChosenForQuantif = false;
-						for (usedI = 0; usedI < channelUsedQuantifArray.length; usedI++) {
-							if (marker == channelUsedQuantifArray[usedI]) isChosenForQuantif = true;
-						}
-						
-						if (isChosenForQuantif) {
-							// First create a black image of the same size than the initial image with name composed of image name and markers/SOI
-							if (endsWith(markerZIP, ".zip")) {
-								print("Presence of " +marker+ " in " + imgArray[img]);
-								maskImgTitle = imgArray[img] + "__" + marker + "__";
-								newImage(maskImgTitle, "8-bit black", width, height, 1);
-								roiManager("open", soiImgDir + File.separator + markerZIP);	// Open ROI 
-								print("Create black image & Load SOI done...");
-						
-							} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
-								marker = replace(markerZIP, "_abs.txt", "");
-								print("Absence of " +marker+ " in " + imgArray[img]);
-								maskImgTitle = imgArray[img] + "__" + marker + "__";
-								newImage(maskImgTitle, "8-bit black", width, height, 1);
-								print("Create black image done...");
-							
-							
-								makeRectangle(0, 0, 1, 1); // Create a fake ROI
-								roiManager("add");
-								print("Fake ROI done...");
-							}
-		
-							selectImage(maskImgTitle);
-							roiManager("Fill"); // On a black image, SOI is fill in white
-							print("Create mask image done...");
-							
-							print("Open ZOI now");
-							roiManager("reset");
-							roiManager("open", zoiImgZIP);
-							print(roiManager("count") + " ZOI found: ");
-							for (zoi = 0; zoi < roiManager("count"); zoi++) {
-								roiManager("select", zoi);
-								tempZoiArray[zoi] =  Roi.getName();
-							}
-							Array.print(tempZoiArray);
-							
-							
-							roiManager("deselect");
-							selectImage(maskImgTitle);
-							
-							// roiManager Measure allow to get one measure for a single SOI for all Zone of Interest
-							roiManager("Measure");
-							selectWindow("Results");
-							
-							areaZOIArray = Table.getColumn("Area");
-							percSOIperZOIArray = Table.getColumn("%Area");
-							
-							areaSOIArray = newArray(tempZoiArray.length);
-							for (zoi = 0; zoi < areaZOIArray.length; zoi++) {
-								areaSOIArray[zoi] = areaZOIArray[zoi] * percSOIperZOIArray[zoi];
-							}
-							close("Results");
-							
-							print("Number of ZOI measured: : ");
-							print("Area of the ZOI - " + areaZOIArray.length + " measures ");
-							print("Percentage of the SOI per ZOI area - " + percSOIperZOIArray.length + " measures ");
-							print("Area of the SOI - " + areaSOIArray.length + " measures ");
-							
-							// Temporarily store the measurements in a temporary table until all SOI measurements from all ZOIs have been retrieved
-							for (measure = 0; measure < tempZoiArray.length; measure++) {
-								// Get results and name of ZOI
-								tempImgArray[tempMeasureCount] = imgTitle;
-								tempMarkerArray[tempMeasureCount] = marker;
-								tempZoneArray[tempMeasureCount] = tempZoiArray[measure];
-								tempAreaZOIArray[tempMeasureCount] = areaZOIArray[measure];
-								tempPercSOIperZOIArray[tempMeasureCount] = percSOIperZOIArray[measure];
-								tempAreaSOIArray[tempMeasureCount] = areaSOIArray[measure];
-								tempMeasureCount++;
-							}
-							roiManager("reset");
-							
-							/// At the end of each soi, there are 6 array updated
-							/// - imgArray = name of the image analyzed
-							/// - markerArray = name of the marker analyzed
-							/// - zoneArray = name of the zone in which the marker was analyzed
-						} else {
-							print(marker + " was not chosen for quantification");
-						}
-					}
-						
-					// Now that all the measurements have been collected, calculate for each ZOI the total area stained for each SOI,
-					// and then the percentage of the area corresponding to a specific SOI out of the total stained area.
-					tempTotAreaSOIArray = newArray(tempMeasureCount);
-					tempPercSOIperTotSOIArray = newArray(tempMeasureCount);
-					
-					for (zoi = 0; zoi < tempZoiArray.length; zoi++) {
-						totSOIArea = 0;
-						zoiName = tempZoiArray[zoi];
-						
-						for (row = 0; row < tempMeasureCount; row++) {
-							if (tempZoneArray[row] == zoiName) {
-								totSOIArea = totSOIArea + tempAreaSOIArray[row];
-							}
-						}
-						for (row = 0; row < tempMeasureCount; row++) {
-							if (tempZoneArray[row] == zoiName) {
-								tempTotAreaSOIArray[row] = totSOIArea;
-								tempPercSOIperTotSOIArray[row] = (tempAreaSOIArray[row] / totSOIArea) * 100;
-							}
-						}
-					}
-					
-					finalImgArray = Array.concat(finalImgArray, tempImgArray);
-					finalMarkerArray = Array.concat(finalMarkerArray, tempMarkerArray);
-					finalZoneArray = Array.concat(finalZoneArray, tempZoneArray);
-					finalAreaZOIArray = Array.concat(finalAreaZOIArray, tempAreaZOIArray);
-					finalPercSOIperZOIArray = Array.concat(finalPercSOIperZOIArray, tempPercSOIperZOIArray);		
-					finalAreaSOIArray = Array.concat(finalAreaSOIArray, tempAreaSOIArray);
-					finalTotAreaSOIArray = Array.concat(finalTotAreaSOIArray, tempTotAreaSOIArray);
-					finalPercSOIperTotSOIArray = Array.concat(finalPercSOIperTotSOIArray, tempPercSOIperTotSOIArray);
-				
-				} else {
-					print("No corresponding ZOI or SOI file found");
-				}
-			} else {
-				print("Data already exist for this image");
+	finalAreaZoiArray = newArray();
+	finalPercSoiPerZoiArray = newArray();
+	finalAreaSoiArray = newArray();
+	finalTotAreaSoiArray = newArray();
+	finalPercSoiPerTotSoiArray = newArray();
+	finalUnitArray = newArray();
+	rowCountInt = 0;
+
+	for (i = 0; i < imgArray.length; i++) {
+		imgTitle = imgArray[i];
+		print("");
+		print("-----------------------------------------------------");
+		print("Image number " + (i + 1) + " (total: " + imgArray.length + ")");
+		print("Image ID: " + imgTitle);
+		zoiPath = zoiDir + imgTitle + ".zip";      // ZOI of the image (one ROI per zone)
+		imgSoiDir = soiDir + imgTitle + "/";       // SOI of the image (one file per SOI)
+		if (!File.exists(zoiPath) || !File.isDirectory(imgSoiDir)) {
+			print("No corresponding ZOI or SOI found: image skipped");
+			continue;
+		}
+
+		// Dimension and calibration of the image
+		print("Open image and get dimensions...");
+		// Note: in batch mode, an image opened by another macro (runMacro) cannot be selected: open() is used here
+		open(imgDir + imgTitle);
+		selectImage(imgTitle);
+		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
+		getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
+		close(imgTitle);
+
+		// Names of the zones
+		roiManager("reset");
+		roiManager("open", zoiPath);
+		zoneCountInt = roiManager("count");
+		zoneNameArray = newArray(zoneCountInt);
+		for (z = 0; z < zoneCountInt; z++) {
+			zoneNameArray[z] = RoiManager.getName(z);
+		}
+		print(zoneCountInt + " ZOI found: ");
+		Array.print(zoneNameArray);
+		roiManager("reset");
+
+		firstRowInt = rowCountInt;
+		for (s = 0; s < usedSoiArray.length; s++) {
+			soiNameStr = usedSoiArray[s];
+			soiZipPath = getSoiZipPath(imgSoiDir, soiNameStr);
+			isSoiAbsent = File.exists(imgSoiDir + soiNameStr + "_abs.txt");
+			if (soiZipPath == "" && !isSoiAbsent) {
+				print(soiNameStr + ": no SOI file found for this image");
+				continue;
 			}
+			print("Processing " + soiNameStr);
+
+			// Mask image: black image of the same size and calibration as the image, SOI filled in white
+			maskTitleStr = imgTitle + "__" + soiNameStr + "__";
+			newImage(maskTitleStr, "8-bit black", widthInt, heightInt, 1);
+			setVoxelSize(pixelWidthNum, pixelHeightNum, 1, unitStr);
+			if (soiZipPath != "") {
+				print("Presence of " + soiNameStr);
+				roiManager("open", soiZipPath);
+				selectImage(maskTitleStr);
+				setForegroundColor(255, 255, 255);
+				roiManager("deselect");
+				roiManager("Fill");
+				roiManager("reset");
+			} else {
+				print("Absence of " + soiNameStr + " (the mask stays black)");
+			}
+
+			// Measure of the zones on the mask image
+			roiManager("open", zoiPath);
+			selectImage(maskTitleStr);
+			run("Clear Results");
+			roiManager("deselect");
+			roiManager("Measure");
+			for (z = 0; z < zoneCountInt; z++) {
+				areaZoiNum = getResult("Area", z);
+				percSoiPerZoiNum = getResult("%Area", z);
+				finalImgArray[rowCountInt] = imgTitle;
+				finalMarkerArray[rowCountInt] = soiNameStr;
+				finalZoneArray[rowCountInt] = zoneNameArray[z];
+				finalAreaZoiArray[rowCountInt] = areaZoiNum;
+				finalPercSoiPerZoiArray[rowCountInt] = percSoiPerZoiNum;
+				finalAreaSoiArray[rowCountInt] = areaZoiNum * percSoiPerZoiNum / 100; // %Area is a percentage
+				finalUnitArray[rowCountInt] = unitStr + "^2";
+				rowCountInt++;
+			}
+			run("Clear Results");
+			roiManager("reset");
+			close(maskTitleStr);
+			print(soiNameStr + " measured in " + zoneCountInt + " zone(s)");
+		}
+
+		// For each zone: total area of all SOI, and percentage of each SOI relative to this total
+		for (row = firstRowInt; row < rowCountInt; row++) {
+			totSoiAreaNum = 0;
+			for (row2 = firstRowInt; row2 < rowCountInt; row2++) {
+				if (finalZoneArray[row2] == finalZoneArray[row]) totSoiAreaNum = totSoiAreaNum + finalAreaSoiArray[row2];
+			}
+			finalTotAreaSoiArray[row] = totSoiAreaNum;
+			finalPercSoiPerTotSoiArray[row] = 0;
+			if (totSoiAreaNum > 0) finalPercSoiPerTotSoiArray[row] = (finalAreaSoiArray[row] / totSoiAreaNum) * 100;
 		}
 	}
-	
+	setBatchMode(false);
+
+	//------------------------------------------------------------
+	// 2.4 Final table
+	if (rowCountInt == 0) stopMacro("No image could be analyzed (no image with both ZOI and SOI).");
 	Table.create("Measure");
-	Table.setColumn("Image", finalImgArray);
-	Table.setColumn("Marker", finalMarkerArray);
-	Table.setColumn("Zone", finalZoneArray);
-	Table.setColumn("Area_ZOI", finalAreaZOIArray);
-	Table.setColumn("perc_SOI_relativeto_ZOI", finalPercSOIperZOIArray);
-	Table.setColumn("Area_SOI", finalAreaSOIArray);
-	Table.setColumn("totArea_SOI", finalTotAreaSOIArray);
-	Table.setColumn("perc_SOI_relativeto_totSOI", finalPercSOIperTotSOIArray);
-	Table.update;
-	Table.save(outputDir + File.separator + drawer + "_" + channelUsedQuantifStr + ".csv");
-	
-	run("Close All");
-	close("Measure");
-	setBatchMode("exit and display");
-	print("Analysis done !");
-}
+	Table.setColumn("Image", finalImgArray, "Measure");
+	Table.setColumn("Marker", finalMarkerArray, "Measure");
+	Table.setColumn("Zone", finalZoneArray, "Measure");
+	Table.setColumn("Area_ZOI", finalAreaZoiArray, "Measure");
+	Table.setColumn("perc_SOI_relativeto_ZOI", finalPercSoiPerZoiArray, "Measure");
+	Table.setColumn("Area_SOI", finalAreaSoiArray, "Measure");
+	Table.setColumn("totArea_SOI", finalTotAreaSoiArray, "Measure");
+	Table.setColumn("perc_SOI_relativeto_totSOI", finalPercSoiPerTotSoiArray, "Measure");
+	Table.setColumn("Unit", finalUnitArray, "Measure");
+	Table.update("Measure");
+	Table.save(outputDir + tableNameStr, "Measure");
+	print("Table saved: " + outputDir + tableNameStr);
 
-if(typeAnalysis == "check_image") {
-	//Initialization
-	close("*");
-	close("Results");
-	close("goodSection.csv");
+	runMacro(utilsDir + "closeAllWindows.ijm");
+	print("Analysis done!");
+	showMessage("Zone Analyzer", "Analysis done!\nThe table is in:\n" + outputDir + tableNameStr);
 
-	// Get directory and image Array
-	Dialog.create("Directory");
-	Dialog.addDirectory("Choose the directory that contains the images","");
-	Dialog.show();
+	//===========================================================//
+	// 3. Functions
 
-	imgDir = Dialog.getString();
-	imgArray = getFileList(imgDir);
-	parentDir = File.getParent(imgDir);
-	quantifDir = parentDir + File.separator + "Quantification";
-
-	Table.create("goodSection.csv");
-
-	for (img = 0; img < imgArray.length; img++) {
-		if (endsWith(imgArray[img], ".tif") || endsWith(imgArray[img], ".tiff")) {
-			print("Image number "+ img+1 +" (total: "+imgArray.length+")");
-			print("Image ID: "+ imgArray[img]);
-			image = imgDir + File.separator + imgArray[img];
-		
-			zoiImgZIP = zoiDir + imgArray[img] + ".zip";
-			print("ZOI in: " + zoiImgZIP);
-		
-			soiImgDir = soiDir + File.separator + imgArray[img];
-			print("SOI in: " + soiImgDir);
-			soiImgArray = getFileList(soiImgDir);
-			
-			
-			open(imgDir + File.separator + imgArray[img]);
-			title = getTitle();
-			
-			for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each soi of interest will be open one by one
-					// First create a black image of the same size than the initial image with name composed of image name and markers/SOI
-					markerZIP = soiImgArray[soi];
-					
-					if (endsWith(markerZIP, ".zip")) {
-						marker = replace(markerZIP, ".zip", "");
-						print("Presence of " +marker+ " in " + imgArray[img]);
-						roiManager("open", soiImgDir+"/"+markerZIP);	// Open ROI 
-						roiManager("draw");
-					
-					} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
-						marker = replace(markerZIP, "_abs.txt", "");
-						print("Absence of " +marker+ " in " + imgArray[img]);
-						maskImgTitle = imgArray[img] + "__" + marker + "__";
-						newImage(maskImgTitle, "8-bit black", width, height, 1);
-						
-						
-						makeRectangle(0, 0, 1, 1); // Create a fake ROI
-						roiManager("add");
-					}
-			
-			
-			
-			
-	
-		Dialog.create("Is the image good for analysis?");
-		Dialog.addChoice("Is the image good for analysis?", newArray("yes","no"));
-		Dialog.show();
-	
-		choice = Dialog.getChoice();
-		selectWindow("goodSection.csv");
-		Table.set("image", img, title);
-		Table.set("isGood", img, choice);
-		Table.update;
-		Table.save(quantifDir + File.separator + "goodSection.csv");
-		close(title);
-	
-		for (soi = 0; soi < soiImgArray.length; soi++) { // Each roi.zip of each soi of interest will be open one by one
-					
-					// First create a black image of the same size than the initial image with name composed of image name and markers/SOI
-					markerZIP = soiImgArray[soi];
-					
-					if (endsWith(markerZIP, ".zip")) {
-						marker = replace(markerZIP, ".zip", "");
-						print("Presence of " +marker+ " in " + imgArray[img]);
-						maskImgTitle = imgArray[img] + "__" + marker + "__";
-						newImage(maskImgTitle, "8-bit black", width, height, 1);
-						
-					
-						roiManager("open", soiImgDir + File.separator + markerZIP);	// Open ROI 
-					
-					} else if (endsWith(markerZIP, "_abs.txt")) { // If no signal detected, _abs.txt file created
-						marker = replace(markerZIP, "_abs.txt", "");
-						print("Absence of " +marker+ " in " + imgArray[img]);
-						maskImgTitle = imgArray[img] + "__" + marker + "__";
-						newImage(maskImgTitle, "8-bit black", width, height, 1);
-						
-						
-						makeRectangle(0, 0, 1, 1); // Create a fake ROI
-						roiManager("add");
-					}
-	
-}
-
-//Function 
-
-function setMeasurements() {
-	measureSettingUser = newArray("Area", "Mean gray value", "Standard deviation" , "Modal gray value", "Min & Max gray value", "Centroid","Center of mass", "Perimeter","Bounding rectangle", "Fit ellipse", "Shape descriptors", "Feret's diameter", "Integrated density", "Median", "Skewness", "Kurtosis", "Area fraction");
-	measureSettingCode = newArray("area","mean","standard","modal","min","centroid","center","perimeter","bounding","fit","shape","feret's","integrated","median","skewness","kurtosis","area_fraction");
-	measureCheckArray = newArray(measureSettingUser.length);
-	for (i = 0; i < measureSettingUser.length; i++) {
-		measureCheckArray[i] = false;
+	function getSoiZipPath(imgSoiDir, soiNameStr) {
+		// Path of the SOI file of an image (<name>.zip, or __<name>.zip saved by previous versions of the RGB script),
+		// or "" if there is no SOI file
+		zipPath = imgSoiDir + soiNameStr + ".zip";
+		if (File.exists(zipPath)) return zipPath;
+		zipPath = imgSoiDir + "__" + soiNameStr + ".zip";
+		if (File.exists(zipPath)) return zipPath;
+		return "";
 	}
 
-	chosenMesureArray = newArray();
-	chosenMeasureCount = 0;
+	function isStopRequested(retStr) {
+		// 1 if a called macro was stopped by the user or aborted
+		if (retStr == "stop macro" || retStr == "[aborted]") return 1;
+		return 0;
+	}
 
-	Dialog.create("Set Measurements");
-	Dialog.addMessage("Select the measurements you want to take: ");
-	Dialog.addCheckboxGroup(9, 2, measureSettingUser, measureCheckArray);
-	Dialog.addMessage("");
-	Dialog.addNumber("Decimal places (0-9): ", 3);
-	Dialog.addHelp("https://imagej.net/ij/docs/menus/analyze.html#set");
-	Dialog.addMessage("");
-	Dialog.addMessage("Click “Help” to learn about the features of each measurement.");
-	Dialog.show();
-
-	for (i = 0; i < measureSettingUser.length; i++) {
-		if (Dialog.getCheckbox()) {
-			chosenMesureArray[chosenMeasureCount] = measureSettingCode[i];
-			chosenMeasureCount++;
+	function stopFromCalledMacro(retStr) {
+		// "stop macro": stopped by the user -> close everything. "[aborted]": error or cancelled dialog -> windows left open.
+		if (retStr == "[aborted]") {
+			setBatchMode("exit and display");
+			print("SOI analysis stopped: a called macro ended with an error, or a dialog was cancelled.");
+			print("The windows are left open (see the Debug window in case of error).");
+			exit;
 		}
+		stopMacro("");
 	}
-	decimal = Dialog.getNumber();
 
-
-	chosenMesureStr = String.join(chosenMesureArray);
-	chosenMesureStr = chosenMesureStr.replace(",", " ");
-
-
-	run("Set Measurements...", ""+chosenMesureStr+" redirect=None decimal="+decimal);	
+	function stopMacro(messageStr) {
+		// Close everything and stop the macro (the Log and Debug windows are kept)
+		setBatchMode("exit and display");
+		print("SOI_analysis stopped. " + messageStr);
+		runMacro(utilsDir + "closeAllWindows.ijm");
+		if (messageStr != "") exit(messageStr);
+		exit;
+	}
 }
-	
-
-
-
-
-
-
-
-
-
-
-
-
-
-

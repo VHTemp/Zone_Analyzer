@@ -1,53 +1,58 @@
-//Macro need a str with:
-/// - first : imageDirectory
-/// - second : zoiDirectory 
-/// all separated with ||
+/**
+ * @name        findUnprocessedImages
+ * @location    Fiji/macros/za_library/core/
+ * @description List the images of imgDir that do not have a ZOI file (imgTitle.zip) in zoiDir yet.
+ *
+ * @usage       toBeAnalyzedStr = runMacro(coreDir + "findUnprocessedImages.ijm", imgDir + "||" + zoiDir);
+ *              toBeAnalyzedArray = split(toBeAnalyzedStr, "(\\|\\|)");
+ *
+ * @param imgDir  folder containing the images
+ * @param zoiDir  folder containing the ZOI (.zip) of one segmenter
+ *
+ * @return      names of the images to process separated by "||" (empty string if all images are processed)
+ *
+ * @output      nothing
+ */
+
+// Plan
+// 1. Initialization
+// 2. Main code
+
+var macroNameStr = "findUnprocessedImages"; // name of the macro: shows in the Debug window where the code stopped
 
 macro "findUnprocessedImages" {
-	print("");
-	print("Start finding unprocessed images");
-	print("");
-	arg = getArgument();
-	arg = split(arg, "||");
-	
-	imageDirectory = arg[0];
-	print("Image folder: " + imageDirectory);
-	imgArray = getFileList(imageDirectory);
-	print(imgArray.length + " images found");
-		
-	zoiDirectory = arg[1];
-	print("output folder: " + zoiDirectory);
-	zoiArray = getFileList(zoiDirectory);
-	print(zoiArray.length + " zip found");
-	
-	/// Remove the .zip extension so that the image name and the name zoi match
-	for (i = 0; i < zoiArray.length; i++) {
-			zoiArray[i] = replace(zoiArray[i], ".zip", "");
-	}
-		
-	/// Creation of array of image to analyze
-	toBeAnalyzed = newArray();
-	if (zoiArray.length != 0) {
-		n = 0;
-		for (img = 0; img < imgArray.length; img++) {
-			isImageAnalyzed = false; 
-			for (zoi = 0; zoi < zoiArray.length; zoi++) {
-				if (imgArray[img] == zoiArray[zoi]) {
-					isImageAnalyzed = true;
-				}
-			}
-			if(!isImageAnalyzed) {
-				toBeAnalyzed[n] = imgArray[img];
-				n++;
-			}
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	print("call: findUnprocessedImages");
+	utilsDir = getDirectory("macros") + "za_library/utils/";
+
+	argArray = split(getArgument(), "(\\|\\|)");
+	if (argArray.length < 2) exit("findUnprocessedImages: 2 arguments expected (imgDir||zoiDir)");
+	imgDir = argArray[0];
+	zoiDir = argArray[1];
+	if (!endsWith(zoiDir, "/") && !endsWith(zoiDir, "\\")) zoiDir = zoiDir + "/";
+
+	//===========================================================//
+	// 2. Main code
+	print("Image folder: " + imgDir);
+	imgListStr = runMacro(utilsDir + "getImageList.ijm", imgDir);
+	if (imgListStr == "") return "";
+	imgArray = split(imgListStr, "(\\|\\|)");
+	print("Output folder: " + zoiDir);
+
+	// Creation of the array of the images to analyze
+	toBeAnalyzedArray = newArray();
+	countInt = 0;
+	for (i = 0; i < imgArray.length; i++) {
+		if (!File.exists(zoiDir + imgArray[i] + ".zip")) {
+			toBeAnalyzedArray[countInt] = imgArray[i];
+			countInt++;
 		}
-	} else {
-		toBeAnalyzed = imgArray;
 	}
-	nbrImgToAnalyzed = toBeAnalyzed.length;
-	toBeAnalyzed = String.join(toBeAnalyzed, "||");
-	
-	print(nbrImgToAnalyzed + "image(s) out of " + imgArray.length + " image(s) need to be processed");
-	
-	return toBeAnalyzed;
+	print(countInt + " image(s) out of " + imgArray.length + " image(s) need to be processed");
+	if (countInt == 0) return "";
+	toBeAnalyzedStr = String.join(toBeAnalyzedArray, "||");
+	return toBeAnalyzedStr;
 }

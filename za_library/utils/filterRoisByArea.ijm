@@ -1,49 +1,70 @@
+/**
+ * @name        filterRoisByArea
+ * @location    Fiji/macros/za_library/utils/
+ * @description Run "Analyze Particles" on a mask image, add all particles to the ROI Manager,
+ *              then delete the ROIs that have an area smaller than minAreaNum (in calibrated units).
+ *
+ * @usage       deletedCountStr = runMacro(utilsDir + "filterRoisByArea.ijm", maskTitleStr + "||" + minAreaNum);
+ *
+ * @param maskTitleStr  title of the binary (mask) image
+ * @param minAreaNum    minimal area of the ROIs to keep (calibrated unit^2)
+ *
+ * @return      number of deleted ROIs (as a string), or "-1" if Analyze Particles did not find any particle
+ *
+ * @output      nothing (the ROI Manager is modified)
+ */
+
+// Plan
+// 1. Initialization
+// 2. Main code
+
+var macroNameStr = "filterRoisByArea"; // name of the macro: shows in the Debug window where the code stopped
+
 macro "filterRoisByArea" {
-	// Delete all Rois from roiManager with an area smaller than minArea
-	// return number of Rois with an area smaller than minArea or -1 if no ROI define by Analyze particle.
-	
-	
-	arg = getArgument();
-	arg = split(arg, "||");
-	
-	maskImgTitle = arg[0];
-	minArea = arg[1];
-	
-	close("Results");
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	print("call: filterRoisByArea");
+
+	argArray = split(getArgument(), "(\\|\\|)");
+	if (argArray.length < 2) exit("filterRoisByArea: 2 arguments expected (maskTitleStr||minAreaNum)");
+	maskTitleStr = argArray[0];
+	minAreaNum = parseFloat(argArray[1]);
+
+	//===========================================================//
+	// 2. Main code
 	roiManager("reset");
-	roiManager("deselect");
+	selectImage(maskTitleStr);
 	run("Select None");
-	run("Set Measurements...", "area display redirect=None decimal=3");
-	
-	selectImage(maskImgTitle);
-	run("Analyze Particles...", "  show=Overlay display add");
-	
-	if (roiManager("count") == 0) {
-		print("filterRoisByArea: Analyze Particle did not return any regions of interest ");
-		return "-1"
+	run("Analyze Particles...", "  show=Overlay add");
+
+	roiCountInt = roiManager("count");
+	if (roiCountInt == 0) {
+		print("filterRoisByArea: Analyze Particles did not return any region of interest");
+		return "-1";
 	}
-	
-	val = Table.getColumn("Area");
-	
-	// Delete all ROI with Area smaller than 5000
+
+	// Find all ROIs with an area smaller than minAreaNum
 	smallRoiIndexArray = newArray();
-	nSmallROI = 0;
-	
-	for (i = 0; i < val.length; i++) {
-		if (val[i] < minArea) 	{
-			smallRoiIndexArray[nSmallROI] = i;
-			nSmallROI++;
+	smallRoiCountInt = 0;
+	for (r = 0; r < roiCountInt; r++) {
+		roiManager("select", r);
+		if (getValue("Area") < minAreaNum) {
+			smallRoiIndexArray[smallRoiCountInt] = r;
+			smallRoiCountInt++;
 		}
 	}
-	
-	if (nSmallROI == 0) {
-		print("filterRoisByArea: No ROI with an area smaller than " + minArea);
+	roiManager("deselect");
+	run("Select None");
+
+	if (smallRoiCountInt == 0) {
+		print("filterRoisByArea: no ROI with an area smaller than " + minAreaNum);
 		return "0";
-	
-	} else {
-		print("filterRoisByArea: "+ nSmallROI+ " ROIs deleted with an area smaller than " + minArea);
-		roiManager("select", smallRoiIndexArray);
-		roiManager("delete");
-		nSmallROI = ""+nSmallROI;
-		return nSmallROI;
+	}
+	print("filterRoisByArea: " + smallRoiCountInt + " ROIs deleted with an area smaller than " + minAreaNum);
+	roiManager("select", smallRoiIndexArray);
+	roiManager("delete");
+	smallRoiCountStr = "" + smallRoiCountInt;
+	return smallRoiCountStr;
 }

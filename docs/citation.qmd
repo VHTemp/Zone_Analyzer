@@ -1,0 +1,31 @@
+---
+title: "How to cite"
+---
+
+Each script of the menu writes the file `HOW_TO_CITE.txt` in the project folder (parent folder of the images).
+It thanks the user, gives the version of Zone Analyzer and lists the references to cite, according to the tools
+used in the project.
+
+## Zone Analyzer
+
+Publication in preparation: the reference will be added here. In the meantime, please cite the repository:
+
+- Hisler V. Zone Analyzer. <https://github.com/VHTemp/Zone_Analyzer>
+
+## ImageJ / Fiji (always used)
+
+- Schneider CA, Rasband WS, Eliceiri KW. NIH Image to ImageJ: 25 years of image analysis.
+  *Nature Methods*. 2012;9(7):671-675. doi:10.1038/nmeth.2089
+- Schindelin J, Arganda-Carreras I, Frise E, et al. Fiji: an open-source platform for biological-image analysis.
+  *Nature Methods*. 2012;9(7):676-682. doi:10.1038/nmeth.2019
+
+## MorphoLibJ (Whole-tissue / Whole-section segmenters)
+
+- Legland D, Arganda-Carreras I, Andrey P. MorphoLibJ: integrated library and plugins for mathematical morphology
+  with ImageJ. *Bioinformatics*. 2016;32(22):3532-3534. doi:10.1093/bioinformatics/btw413
+
+## Trainable Weka Segmentation (Weka scripts)
+
+- Arganda-Carreras I, Kaynig V, Rueden C, Eliceiri KW, Schindelin J, Cardona A, Seung HS. Trainable Weka
+  Segmentation: a machine learning tool for microscopy pixel classification. *Bioinformatics*. 2017;33(15):2424-2426.
+  doi:10.1093/bioinformatics/btx180

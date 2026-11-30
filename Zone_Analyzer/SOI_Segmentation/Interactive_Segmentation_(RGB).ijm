@@ -1,462 +1,533 @@
-// Segmentation of RGB images
+/**
+ * @name        Interactive_segmentation_(RGB)
+ * @location    Fiji/plugins/Zone_Analyzer/SOI_segmentation/
+ * @description Script of the Zone Analyzer menu used to define the Signals Of Interest (SOI) of RGB images
+ *              (e.g. histological stainings), with the Color Threshold of ImageJ.
+ *              For each marker, the user defines on the first image the color threshold (color space, min/max and
+ *              pass/stop filter of the 3 panels, optional Gaussian blur) and the settings of Analyze Particles.
+ *              The result is checked on the next images until the user decides to keep the same settings for all images.
+ *
+ * @usage       Plugins > Zone Analyzer > SOI segmentation > Interactive segmentation (RGB)
+ *                1. Choose the folder containing the images (and optionally a specific image to set up the threshold).
+ *                2. Give the names of the markers to segment.
+ *                3. For each marker, define the color threshold in the 'Threshold Color' window, then report the
+ *                   values in the dialog; check the result.
+ *
+ * @param       none (the parameters are asked in dialogs)
+ *
+ * @return      nothing
+ *
+ * @output      SOI/<imgTitle>/<marker>.zip : SOI of each marker (or <marker>_abs.txt if no signal)
+ *              za_setting/SOI/colorThresholdSetting.csv : settings used for each marker (record)
+ *              HOW_TO_CITE.txt
+ */
 
-close("Log");
-run("Close All");
+// Plan
+// 1. Initialization
+// 2. Main code
+//    2.1 Input folder and options
+//    2.2 Markers
+//    2.3 Segmentation of each image
+// 3. Functions
+//    3.1 Color threshold
+//    3.2 Markers, settings and SOI
+//    3.3 Tools
 
-print("#######################################");
-print("### Start define Signal Of Interest (SOI) from RGB images ###");
-print("#######################################");
+var macroNameStr = "Interactive_segmentation_(RGB)"; // name of the macro: shows in the Debug window where the code stopped
+var coreDir, utilsDir;
+var imgDir, parentDir, settingDir, soiSettingDir, soiDir;
+var markerArray, colorSpaceArray, blurSigmaArray, topArray, middleArray, bottomArray;
+var minSizeArray, maxSizeArray, minCircularityArray, maxCircularityArray;
+var isWatershedArray, isEdgesExcludedArray, isHolesIncludedArray, isCheckArray;
+var filterArray, minArray, maxArray;
 
-// Initialization
-run("Set Measurements...", "  redirect=None decimal=0");
+macro "Interactive_segmentation_(RGB)" {
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	coreDir = getDirectory("macros") + "za_library/core/";
+	utilsDir = getDirectory("macros") + "za_library/utils/";
 
-// Ask input folder and get/created output directory
-print("");
-print("~~~~~~~~~~~~~~~~~~~~~~~~~");
-print("User choose image folder ");
-print("~~~~~~~~~~~~~~~~~~~~~~~~~");
-print("");
+	retStr = runMacro(coreDir + "setupEnvironment.ijm", "Interactive segmentation (RGB)");
+	print("call: Interactive_segmentation_(RGB)");
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+	run("Set Measurements...", "area redirect=None decimal=0");
 
-Dialog.create("Choose Directory");
-Dialog.addDirectory("Indicate the folder containing the images","");
-Dialog.addCheckbox("Check the box if you want to open a specific image to set up threshold: ", false);
-Dialog.addMessage("If not checked, the first image present on the folder will be used to set up threshold");
-Dialog.show();
+	//===========================================================//
+	// 2. Main code
 
-print("Get input file names");
-inputDir = Dialog.getString();
-print("Directory containing the images: " + inputDir);
+	//------------------------------------------------------------
+	// 2.1 Input folder and options
+	Dialog.create("Choose Directory");
+	Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+	Dialog.addDirectory("Folder containing the images:", "");
+	Dialog.addCheckbox("Open a specific image to set up the threshold", false);
+	Dialog.addMessage("If not checked, the first image of the folder is used to set up the threshold.");
+	Dialog.show();
 
-useRefImg = Dialog.getCheckbox();
+	imgDir = Dialog.getString();
+	isRefImgUsed = Dialog.getCheckbox();
+	if (imgDir == "") stopMacro("Please select the folder containing the images.");
+	if (!endsWith(imgDir, "/") && !endsWith(imgDir, "\\")) imgDir = imgDir + "/";
+	print("Directory containing the images: " + imgDir);
 
-imgList = getFileList(inputDir);
-print("Number of images detected: " + imgList.length);
+	retStr = runMacro(coreDir + "initializeProject.ijm", imgDir + "||Interactive_segmentation_(RGB)||imagej");
+	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
 
-print("Set up output folder...");
-parentDir = File.getParent(inputDir);
-print("Parent directory: " + parentDir);
+	parentDir = File.getParent(imgDir) + "/";
+	settingDir = parentDir + "za_setting/";
+	soiSettingDir = settingDir + "SOI/";
+	soiDir = parentDir + "SOI/";
+	print("Directory where the Signals Of Interest will be saved: " + soiDir);
 
-soiDir = parentDir + "/SOI/";
-print("Directory where Particule of Interest will be saved: " + soiDir);
-
-if (!File.exists(soiDir)) {
-	File.makeDirectory(soiDir);
-	print("Output directory not found.\n SOI folder was created.");
-}
-
-for (img = 0; img < imgList.length; img++) {
-	if (!File.exists(soiDir+imgList[img])) {
-		File.makeDirectory(soiDir);
+	// List of the images to process (the reference image first, if any)
+	imgArray = split(runMacro(utilsDir + "getImageList.ijm", imgDir), "(\\|\\|)");
+	print("Number of images detected: " + imgArray.length);
+	imgPathArray = newArray();
+	imgCountInt = 0;
+	refImgTitleStr = "";
+	if (isRefImgUsed) {
+		refImgPath = File.openDialog("Select the reference image:");
+		refImgTitleStr = File.getName(refImgPath);
+		imgPathArray[imgCountInt] = refImgPath;
+		imgCountInt++;
 	}
-}
-
-print("Define required array...");
-// Define Array that will be used to define thresholding, size circularity for analyze particule.
-markerArray = newArray(); // name of the marker
-/// variable for Threshold color
-colorSpace = newArray(); // Need to choose between HSB, RGB, Lab, YUV
-possibleColorSpace = newArray("HSB", "RGB", "Lab", "YUV");
-blurSigma = newArray();
-
-// following array containg for each marker (one marker per index) a str that will contain information for thresholding (filtre, min, max) separated by |
-tops = newArray(); // For each color, whether the signal is pass or not, the min and the max threshold
-middles = newArray();
-bottoms = newArray();
-
-/// variable for Analyze particle
-minThresholdingArray = newArray();
-maxThresholdingArray = newArray();
-checkThresholdingArray = newArray();
-minSize = newArray();
-maxSize = newArray();
-minCircularity = newArray();
-maxCircularity = newArray();
-watershed = newArray();
-edgesExclusion = newArray();
-holesInclusion = newArray();
-yesno=newArray("yes","no"); 
-
-// Start loop to open and analyse each probability maps
-print("User define markers...");
-roiManager("reset");
-close("*");
-imgCount = 0;
-
-for (img = 0; img < imgList.length; img++) {
-		setBatchMode("hide");
-		
-		if (imgCount == 0 && useRefImg) {
-			imgDir = File.openDialog("Select image : ");
-			open(imgDir);
-			refImgName = getTitle();
-			img--; // In case ref image used, substract one to index img to start again from the same image of the folder containing image
-		} else {
-			imgDir = inputDir+File.separator+imgList[img];
-			open(imgDir);
-			refImgName = false;
-		}
-		imgTitle = getTitle();
-	
-	if (imgCount == 0) {
-		setBatchMode("exit and display");
-		
-		moreMarker=true;
-		markerIndex = 0;
-		if (moreMarker) {
-			markerIndex+=4;
-			Dialog.create("Marker");
-			Dialog.addMessage("Indicate the name of marke you want to analyze");
-			Dialog.addString("Marker "+markerIndex-3+" : ", "");
-			Dialog.addString("Marker "+markerIndex-2+" : ", "");
-			Dialog.addString("Marker "+markerIndex-1+" : ", "");
-			Dialog.addString("Marker "+markerIndex+" : ", "");
-			Dialog.addChoice("Do you want to analyze more markers?", yesno, "no");
-			Dialog.show();
-		
-			nbrOfMarker = 0;
-			for (str = 0; str < 4; str++) {
-				markerName = Dialog.getString();
-				if (markerName != "") {
-					markerArray[nbrOfMarker] = markerName;
-					nbrOfMarker++;
-				}
-			}
-			print("User define " + nbrOfMarker + " : ");
-			Array.print(markerArray);
-	
-			for (marker = 0; marker < nbrOfMarker; marker++) {
-				//Define name of the marker from ProbaMaps image name as well as array to save min for thresholding
-				colorSpace[marker] = "Lab";
-				blurSigma[marker] = "0";
-				tops[marker] = "Pass|0|255";
-				middles[marker] = "Pass|0|255";
-				bottoms[marker] = "Pass|0|255";
-				minThresholdingArray[marker] = 0.60;
-				maxThresholdingArray[marker] = 1;
-				minSize[marker] = "0";
-				maxSize[marker] = "Infinity";
-				minCircularity[marker] = "0";
-				maxCircularity[marker] = "1";
-				watershed[marker] = false;
-				edgesExclusion[marker] = true;
-				holesInclusion[marker] = true;
-				checkThresholdingArray[marker] = true; // In case user want to manually define signal of interest
-			
-				// Creation array required to extract from string parametre of Threshold color
-				min=newArray(3);
-				max=newArray(3);
-				filtre=newArray(3);
-			}
-		}
-		run("Close All");
-		setBatchMode("hide");
+	for (i = 0; i < imgArray.length; i++) {
+		if (imgArray[i] == refImgTitleStr) continue; // the reference image is processed only once
+		imgPathArray[imgCountInt] = imgDir + imgArray[i];
+		imgCountInt++;
 	}
-	
-	if (imgCount == 0 || imgTitle != refImgName) {
-		outputDir = soiDir + imgTitle + File.separator;
-		if (!File.exists(outputDir)) File.makeDirectory(outputDir);
-		
-		tryAgain = true;
-		for (marker = 0; marker < nbrOfMarker; marker++) {
-			isFirstRound = true; // variable to reask user to define thresholding if current thresholding not good
-			markerName = markerArray[marker];
-			
-			while (tryAgain) {
+
+	//------------------------------------------------------------
+	// 2.2 Markers
+	askMarkers();
+	initializeSettings();
+
+	//------------------------------------------------------------
+	// 2.3 Segmentation of each image
+	roiManager("reset");
+	for (i = 0; i < imgPathArray.length; i++) {
+		imgPath = imgPathArray[i];
+		imgTitle = File.getName(imgPath);
+		isFirstImg = 0;
+		if (i == 0) isFirstImg = 1;
+		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+		print("Analyze image " + (i + 1) + "/" + imgPathArray.length + ": " + imgTitle);
+		outputDir = runMacro(utilsDir + "ensureDirectory.ijm", imgTitle + "||" + soiDir);
+
+		for (m = 0; m < markerArray.length; m++) {
+			print("Marker n" + (m + 1) + ": " + markerArray[m]);
+			isFirstRound = 1; // to ask the user again to define the threshold if the current threshold is not good
+			isTryAgain = 1;
+			while (isTryAgain) {
 				roiManager("reset");
-				print("Analyse image "+imgCount+1+"/"+imgList.length);
-				print("Name image : " + imgTitle);
-				setfiltreMinMax(marker, tops, middles, bottoms, filtre, min, max); // See function to understand the variable
-				
-				for (filtreI = 0; filtreI < 3; filtreI++) {
-					filtre[filtreI] = setFiltreFromStr(filtre[filtreI]);
+				if (isCheckArray[m] && (isFirstImg || !isFirstRound)) {
+					// The user defines the settings
+					retStr = defineColorThreshold(m, imgPath);
+					if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
 				}
-				
-				if (checkThresholdingArray[marker] && (imgCount == 0 || !isFirstRound)) {
-					// First user manually select the signal of interest
-					print("");
-					print("~~~~~~~~~~~~~~~~~~~~~~~");
-					print("User defines setting...");
-					print("~~~~~~~~~~~~~~~~~~~~~~~");
-				
-					print("Marker n°"+marker);
-					print("Define Particule of Interest for " + markerName);
 
-					while (true) {
-						open(imgDir);
-						selectImage(imgTitle);
-						run("Duplicate...","title="+markerName);
-						initBlur = blurSigma[marker];
-						if (blurSigma[marker] > 0) run("Gaussian Blur...", "size="+blurSigma[marker]);
-						setBatchMode("exit and display");
-						run("Color Threshold...");
-					
-						Dialog.createNonBlocking("Manual thresholding");
-						Dialog.addMessage("Define manual thresholding setting for : " + markerName);
-						Dialog.addMessage("-----------------------------------------");
-						Dialog.addMessage("In the Threshold window, define for each pannel :  ");
-						Dialog.addMessage("		- Color space");
-						Dialog.addMessage("		- min and max.");
-						Dialog.addMessage("By clicking on the checlbox Pass, you can indicate if you want to use this specific filtre ");
-						Dialog.addMessage("");
-						Dialog.addMessage("Blurring a little bit the image can make easier the selection of the signal of interest");
-						Dialog.addNumber("Gaussian Blur - Sigma : ", blurSigma[marker]);
-						Dialog.addMessage("When you managed to select signal of interest (SOI), fill the entry bellow.");
-						Dialog.addChoice("Color space : ", possibleColorSpace, colorSpace[marker]);
-						Dialog.addMessage("~~~ Top pannel ~~~");
-						Dialog.addNumber("Min : ", min[0]);
-						Dialog.addNumber("Max : ", max[0]);
-						Dialog.addCheckbox("Pass : ", filtre[0]);
-						Dialog.addMessage("~~~~~~~~~~~~~~~~~~");
-						Dialog.addMessage("~~~ Middle pannel ~~~");
-						Dialog.addNumber("Min : ", min[1]);
-						Dialog.addNumber("Max : ", max[1]);
-						Dialog.addCheckbox("Pass : ", filtre[1]);
-						Dialog.addMessage("~~~~~~~~~~~~~~~~~~");
-						Dialog.addMessage("~~~ Bottom pannel ~~~");
-						Dialog.addNumber("Min : ", min[2]);
-						Dialog.addNumber("Max : ", max[2]);
-						Dialog.addCheckbox("Pass : ", filtre[2]);
-						Dialog.addMessage("~~~~~~~~~~~~~~~~~~");
-						Dialog.show();
-				
-						colorSpace[marker] = Dialog.getChoice();
-						blurSigma[marker] = Dialog.getNumber();
-						topMin = Dialog.getNumber();
-						topMax = Dialog.getNumber();
-						topFiltre = setFiltreFromBoolean(Dialog.getCheckbox());
-						midMin = Dialog.getNumber();
-						midMax = Dialog.getNumber();
-						midFiltre = setFiltreFromBoolean(Dialog.getCheckbox());
-						botMin = Dialog.getNumber();
-						botMax = Dialog.getNumber();
-						botFiltre = setFiltreFromBoolean(Dialog.getCheckbox());
-						
-						if (initBlur == blurSigma[marker]) break;
-					}
-				
-					print("For marker " + markerName);
-					print("topMin : " + topMin);
-					print("topMax : " + topMax);
-					print("topFiltre : " + topFiltre);
-					print("midMin : " + midMin);
-					print("midMax : " + midMax);
-					print("midFiltre : " + midFiltre);
-					print("botMin : " + botMin);
-					print("botMax : " + botMax);
-					print("botFiltre : " + botFiltre);
-					
-					tops[marker] = topFiltre + "|" + topMin + "|" + topMax;
-					print("tops : ");
-					Array.print(tops);
-					middles[marker] = midFiltre + "|" + midMin + "|" + midMax;
-					print("middles : ");
-					Array.print(middles);
-					bottoms[marker] = botFiltre + "|" + botMin + "|" + botMax;
-					print("bottoms : ");
-					Array.print(bottoms);
-					
-					Dialog.createNonBlocking("Analyze particle parameter");
-					Dialog.addString("Minimal Size (µm^2): ", minSize[marker]);
-					Dialog.addString("Maximal Size (µm^2): ", maxSize[marker]);
-					Dialog.addString("Minimal Circulariy: ", minCircularity[marker]);
-					Dialog.addString("Maximal Circulariy: ", maxCircularity[marker]);
-					Dialog.addChoice("Perform watershed prior Analyze Particles", yesno, watershed[marker]);
-					Dialog.addChoice("Exclude on edges during Analyze Particles", yesno, edgesExclusion[marker]);
-					Dialog.addChoice("Include holes during Analyze Particles", yesno, holesInclusion[marker]);
-					Dialog.show();
-					
-					minSize[marker] = Dialog.getString();
-					maxSize[marker] = Dialog.getString();
-					minCircularity[marker] = Dialog.getString();
-					maxCircularity[marker] = Dialog.getString();
-					if (Dialog.getChoice() == "yes") watershed[marker] = true;
-					if (Dialog.getChoice() == "no") edgesExclusion[marker] = false;
-					if (Dialog.getChoice() == "no") holesInclusion[marker] = false;
-					
-					run("Close All");
-					setBatchMode("hide");
-				}
-				
-				// Perform Thresholding and masking
-				// Colour Thresholding-------------
-				// Color Thresholder 2.16.0/1.54p
-				// Adapted from Autogenerated macro when clicking on 'Macro' button within Threshold Color
-				print("");
-				print("~~~~~~~~~~~~~~~~~~~~~~~");
-				print("Perfrom thresholding, analyzer particle and generate mask...");
-				print("~~~~~~~~~~~~~~~~~~~~~~~");
-				open(imgDir);
-				selectImage(imgTitle);
-				
-				if (blurSigma[marker] > 0) run("Gaussian Blur...", "size="+blurSigma[marker]);
-				print("Select Color Space : " + colorSpace[marker]);			
-				if (colorSpace[marker] == "HSB") {
-					run("HSB Stack");
-					run("Convert Stack to Images");
-					selectWindow("Hue");
-					rename("0");
-					selectWindow("Saturation");
-					rename("1");
-					selectWindow("Brightness");
-					rename("2");
+				// Thresholding, mask and Analyze Particles
+				retStr = doColorThreshold(m, imgPath);
+				if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
+
+				if (isCheckArray[m]) {
+					isRedefined = askUserCheck(m, imgPath, imgTitle, i);
+					if (isRedefined) isFirstRound = 0;
+					else isTryAgain = 0;
 				} else {
-					if (colorSpace[marker] == "Lab") call("ij.plugin.frame.ColorThresholder.RGBtoLab");
-					if (colorSpace[marker] == "YUV") call("ij.plugin.frame.ColorThresholder.RGBtoYUV");
-					run("RGB Stack");			
-					run("Convert Stack to Images");
-					selectWindow("Red");
-					rename("0");
-					selectWindow("Green");
-					rename("1");
-					selectWindow("Blue");
-					rename("2");
+					isTryAgain = 0;
 				}
-				
-				print("Get Color Threshold setting");	
-				setfiltreMinMax(marker, tops, middles, bottoms, filtre, min, max);
-				
-				for (i=0;i<3;i++){
-					selectWindow(""+i);
-					setThreshold(min[i], max[i]);
-					run("Convert to Mask");
-					if (filtre[i]=="stop")  run("Invert");
-				}
-				imageCalculator("AND create", "0","1");
-				imageCalculator("AND create", "Result of 0","2");
-				for (i=0;i<3;i++){
-					  selectWindow(""+i);
-					  close();
-				}
-				selectWindow("Result of 0");
-				close();
-				selectWindow("Result of Result of 0");
-				rename(markerName); // the resulting image should be a mask of the signal of interest.
-				
-				if (watershed[marker]) run("Watershed");
-				roiManager("reset");	
-				if (edgesExclusion[marker] && holesInclusion[marker]) {
-					run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" exclude clear include add");
-				} else if (edgesExclusion[marker] && !holesInclusion[marker]) {
-					run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" exclude clear add");
-				} else if (!edgesExclusion[marker] && holesInclusion[marker]) {
-					run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" clear include add");
-				} else if (!edgesExclusion[marker] && !holesInclusion[marker]) {
-					run("Analyze Particles...", "size="+minSize[marker]+"-"+maxSize[marker]+" circularity="+minCircularity[marker]+"-"+maxCircularity[marker]+" clear add");
-				}
-			
-				if (checkThresholdingArray[marker]) {
-					setBatchMode("exit and display");
-					open(imgDir);
-				
-					roiManager("deselect");
-					roiManager("Show All without labels");
-							
-					Dialog.createNonBlocking("Checking");
-					Dialog.addMessage("Image n° " + imgCount+1);
-					Dialog.addMessage("Image name : " + imgTitle);
-					Dialog.addMessage("");
-					Dialog.addMessage("Segmentation of " + markerName);
-					Dialog.addMessage("");
-					Dialog.addChoice("Do you want to redefine the thresholding? ", newArray("no", "yes"), "no");
-					Dialog.addChoice("Do you want to keep the same setting for all images", newArray("no", "yes"), "no");
-					Dialog.show();
-				
-					if (Dialog.getChoice() == "no") {
-						tryAgain = false;
-					} else {
-						isFirstRound = false;
-					}
-					
-					if (Dialog.getChoice() == "yes") {
-						checkThresholdingArray[marker] = false;
-					}
-					
-				} else {
-					tryAgain = false;
-				}
-				setBatchMode("hide");
 			}
-		
-			print("Save SOI...");
-			
-			if (roiManager("count") == 0) {
-				roi = File.open(outputDir+markerArray[marker]+"_abs.txt"); // ROI manager can not save if empty. Workaround : save txt indicate the absence of signal
-				File.close(roi);
-			} else {
-				roiManager("save", outputDir+"__"+markerArray[marker]+".zip");
-			}
-			print(markerName + " segmented !");
-			tryAgain = true;
+			saveSoi(outputDir, markerArray[m]);
+			run("Close All");
 		}
-		
-		print("Image n°" + imgCount + " done !");
-		print("~~~~~~~~~~~~~~~~~~~~~~~~~~");
-		imgCount++;
-		close("*");
+		saveColorThresholdSetting();
+		print("Image " + (i + 1) + " done!");
+	}
+	runMacro(utilsDir + "closeAllWindows.ijm");
+	print("Work done");
+	showMessage("Zone Analyzer", "Congratulations! All images were segmented.");
+
+	//===========================================================//
+	// 3. Functions
+
+	//------------------------------------------------------------
+	// 3.1 Color threshold
+
+	function defineColorThreshold(m, imgPath) {
+		// The user defines the color threshold of the marker m in the 'Threshold Color' window, then reports the
+		// values in a dialog. If the blur is changed, the image is displayed again with the new blur.
+		// Then the user defines the settings of Analyze Particles. Return "ok" or "stop macro".
+		setBatchMode("exit and display");
+		markerNameStr = markerArray[m];
+		print("~~~~~~~~~~~~~~~~~~~~~~~");
+		print("User defines the settings of " + markerNameStr);
+		possibleColorSpaceArray = newArray("HSB", "RGB", "Lab", "YUV");
+		yesNoArray = newArray("Yes", "No");
+
+		while (true) {
+			run("Close All");
+			open(imgPath);
+			imgTitle = getTitle();
+			if (bitDepth() != 24) {
+				showMessage("Zone Analyzer", imgTitle + " is not an RGB image.\nPlease use 'Interactive segmentation (grayscale)'.");
+				return "stop macro";
+			}
+			getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
+			run("Duplicate...", "title=[" + markerNameStr + "]");
+			initBlurNum = blurSigmaArray[m];
+			if (blurSigmaArray[m] > 0) run("Gaussian Blur...", "sigma=" + blurSigmaArray[m]);
+			runMacro(utilsDir + "setMultipleImagesLocation.ijm");
+			selectImage(markerNameStr);
+			run("Color Threshold...");
+			getPanelSettings(m);
+
+			Dialog.createNonBlocking("Color Threshold");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("Define the color threshold of: " + markerNameStr);
+			Dialog.addMessage("-----------------------------------------");
+			Dialog.addMessage("In the 'Threshold Color' window, define for each panel the color space and the min and max.");
+			Dialog.addMessage("With 'Pass', the pixels between min and max are kept; otherwise they are removed (Stop).");
+			Dialog.addMessage("Blurring the image a little can make the selection of the signal of interest easier.");
+			Dialog.addNumber("Gaussian blur - sigma (0 = none):", blurSigmaArray[m]);
+			Dialog.addMessage("When the signal of interest (SOI) is selected, report the settings below:");
+			Dialog.addChoice("Color space:", possibleColorSpaceArray, colorSpaceArray[m]);
+			Dialog.addMessage("~~~ Top panel ~~~");
+			Dialog.addNumber("Min:", minArray[0]);
+			Dialog.addNumber("Max:", maxArray[0]);
+			Dialog.addCheckbox("Pass", filterArray[0]);
+			Dialog.addMessage("~~~ Middle panel ~~~");
+			Dialog.addNumber("Min:", minArray[1]);
+			Dialog.addNumber("Max:", maxArray[1]);
+			Dialog.addCheckbox("Pass", filterArray[1]);
+			Dialog.addMessage("~~~ Bottom panel ~~~");
+			Dialog.addNumber("Min:", minArray[2]);
+			Dialog.addNumber("Max:", maxArray[2]);
+			Dialog.addCheckbox("Pass", filterArray[2]);
+			Dialog.show();
+
+			// Dialog.getNumber returns the numbers in the order in which they were added (same for choices and checkboxes)
+			blurSigmaArray[m] = Dialog.getNumber();
+			topMinNum = Dialog.getNumber();
+			topMaxNum = Dialog.getNumber();
+			middleMinNum = Dialog.getNumber();
+			middleMaxNum = Dialog.getNumber();
+			bottomMinNum = Dialog.getNumber();
+			bottomMaxNum = Dialog.getNumber();
+			colorSpaceArray[m] = Dialog.getChoice();
+			topFilterStr = getFilterFromBoolean(Dialog.getCheckbox());
+			middleFilterStr = getFilterFromBoolean(Dialog.getCheckbox());
+			bottomFilterStr = getFilterFromBoolean(Dialog.getCheckbox());
+
+			topArray[m] = topFilterStr + "|" + topMinNum + "|" + topMaxNum;
+			middleArray[m] = middleFilterStr + "|" + middleMinNum + "|" + middleMaxNum;
+			bottomArray[m] = bottomFilterStr + "|" + bottomMinNum + "|" + bottomMaxNum;
+			print("Color space: " + colorSpaceArray[m] + ", blur: " + blurSigmaArray[m]);
+			print("Top: " + topArray[m] + ", middle: " + middleArray[m] + ", bottom: " + bottomArray[m]);
+
+			if (initBlurNum == blurSigmaArray[m]) break;
+			print("The blur was changed: the image is displayed again");
+		}
+
+		// Settings of Analyze Particles
+		watershedStr = getYesNo(isWatershedArray[m]);
+		edgesStr = getYesNo(isEdgesExcludedArray[m]);
+		holesStr = getYesNo(isHolesIncludedArray[m]);
+		Dialog.createNonBlocking("Analyze Particles Settings");
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addString("Minimal size (" + unitStr + "^2):", minSizeArray[m]);
+		Dialog.addString("Maximal size (" + unitStr + "^2):", maxSizeArray[m]);
+		Dialog.addNumber("Minimal circularity:", minCircularityArray[m]);
+		Dialog.addNumber("Maximal circularity:", maxCircularityArray[m]);
+		Dialog.addChoice("Perform a watershed before Analyze Particles", yesNoArray, watershedStr);
+		Dialog.addChoice("Exclude on edges", yesNoArray, edgesStr);
+		Dialog.addChoice("Include holes", yesNoArray, holesStr);
+		Dialog.show();
+
+		minSizeArray[m] = String.trim(Dialog.getString());
+		maxSizeArray[m] = String.trim(Dialog.getString());
+		if (minSizeArray[m] == "") minSizeArray[m] = "0";
+		if (maxSizeArray[m] == "") maxSizeArray[m] = "Infinity";
+		minCircularityArray[m] = Dialog.getNumber();
+		maxCircularityArray[m] = Dialog.getNumber();
+		isWatershedArray[m] = 0;
+		isEdgesExcludedArray[m] = 0;
+		isHolesIncludedArray[m] = 0;
+		if (toLowerCase(Dialog.getChoice()) == "yes") isWatershedArray[m] = 1;
+		if (toLowerCase(Dialog.getChoice()) == "yes") isEdgesExcludedArray[m] = 1;
+		if (toLowerCase(Dialog.getChoice()) == "yes") isHolesIncludedArray[m] = 1;
+
+		run("Close All");
+		close("Threshold Color");
+		return "ok";
+	}
+
+	function doColorThreshold(m, imgPath) {
+		// Apply the color threshold of the marker m to the image, make the mask and run Analyze Particles
+		// (the SOI are added to the ROI Manager). Adapted from the macro generated by the Color Thresholder.
+		// Return "ok" or "stop macro".
+		markerNameStr = markerArray[m];
+		print("~~~~~~~~~~~~~~~~~~~~~~~");
+		print("Perform thresholding, generate the mask and Analyze Particles...");
+		setBatchMode(true);
+		open(imgPath);
+		imgTitle = getTitle();
+		if (bitDepth() != 24) {
+			setBatchMode("exit and display");
+			showMessage("Zone Analyzer", imgTitle + " is not an RGB image.\nPlease use 'Interactive segmentation (grayscale)'.");
+			return "stop macro";
+		}
+		if (blurSigmaArray[m] > 0) run("Gaussian Blur...", "sigma=" + blurSigmaArray[m]);
+
+		print("Color space: " + colorSpaceArray[m]);
+		if (colorSpaceArray[m] == "HSB") {
+			run("HSB Stack");
+			run("Convert Stack to Images");
+			selectImage("Hue");
+			rename("0");
+			selectImage("Saturation");
+			rename("1");
+			selectImage("Brightness");
+			rename("2");
+		} else {
+			if (colorSpaceArray[m] == "Lab") call("ij.plugin.frame.ColorThresholder.RGBtoLab");
+			if (colorSpaceArray[m] == "YUV") call("ij.plugin.frame.ColorThresholder.RGBtoYUV");
+			run("RGB Stack");
+			run("Convert Stack to Images");
+			selectImage("Red");
+			rename("0");
+			selectImage("Green");
+			rename("1");
+			selectImage("Blue");
+			rename("2");
+		}
+
+		getPanelSettings(m);
+		for (p = 0; p < 3; p++) {
+			selectImage("" + p);
+			setThreshold(minArray[p], maxArray[p]);
+			run("Convert to Mask");
+			if (!filterArray[p]) run("Invert"); // "Stop" filter: the pixels between min and max are removed
+		}
+		imageCalculator("AND create", "0", "1");
+		imageCalculator("AND create", "Result of 0", "2");
+		for (p = 0; p < 3; p++) {
+			close("" + p);
+		}
+		close("Result of 0");
+		selectImage("Result of Result of 0");
+		rename(markerNameStr); // mask of the signal of interest
+
+		if (isWatershedArray[m]) run("Watershed");
+		roiManager("reset");
+		optionStr = "size=" + minSizeArray[m] + "-" + maxSizeArray[m] + " circularity=" + minCircularityArray[m] + "-" + maxCircularityArray[m];
+		if (isEdgesExcludedArray[m]) optionStr = optionStr + " exclude";
+		optionStr = optionStr + " clear";
+		if (isHolesIncludedArray[m]) optionStr = optionStr + " include";
+		optionStr = optionStr + " add";
+		run("Analyze Particles...", optionStr);
+		print(roiManager("count") + " SOI found for " + markerNameStr);
+		close(markerNameStr);
+		close(imgTitle);
+		setBatchMode("exit and display");
+		return "ok";
+	}
+
+	function askUserCheck(m, imgPath, imgTitle, imgIndexInt) {
+		// Show the SOI on the image and ask the user whether the threshold must be redefined.
+		// Return 1 if the user wants to redefine it.
+		run("Close All");
+		open(imgPath);
+		runMacro(utilsDir + "setImgLocation.ijm");
+		roiManager("deselect");
+		roiManager("Show All without labels");
+
+		Dialog.createNonBlocking("Checking");
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addMessage("Image n" + (imgIndexInt + 1) + ": " + imgTitle);
+		Dialog.addMessage("");
+		Dialog.addMessage("Segmentation of " + markerArray[m] + ": " + roiManager("count") + " SOI");
+		Dialog.addMessage("");
+		Dialog.addChoice("Do you want to redefine the thresholding?", newArray("No", "Yes"), "No");
+		Dialog.addChoice("Do you want to keep the same settings for all the next images (no more checking)?", newArray("No", "Yes"), "No");
+		Dialog.show();
+
+		isRedefined = 0;
+		if (toLowerCase(Dialog.getChoice()) == "yes") isRedefined = 1;
+		if (toLowerCase(Dialog.getChoice()) == "yes") isCheckArray[m] = 0;
+		roiManager("Show None");
+		return isRedefined;
+	}
+
+	function getPanelSettings(m) {
+		// Extract the filter (1 = Pass, 0 = Stop), min and max of the 3 panels of the marker m into
+		// filterArray, minArray and maxArray (index 0 = top, 1 = middle, 2 = bottom).
+		// Each panel is saved as a text: "Pass|min|max" or "Stop|min|max".
+		panelArray = newArray(topArray[m], middleArray[m], bottomArray[m]);
+		for (p = 0; p < 3; p++) {
+			valueArray = split(panelArray[p], "|");
+			filterArray[p] = 0;
+			if (toLowerCase(valueArray[0]) == "pass") filterArray[p] = 1;
+			minArray[p] = parseFloat(valueArray[1]);
+			maxArray[p] = parseFloat(valueArray[2]);
+		}
+	}
+
+	//------------------------------------------------------------
+	// 3.2 Markers, settings and SOI
+
+	function askMarkers() {
+		// Ask the names of the markers to analyze (4 per dialog, as many dialogs as needed)
+		markerArray = newArray();
+		markerCountInt = 0;
+		isMoreMarker = 1;
+		while (isMoreMarker) {
+			firstNumberInt = markerCountInt + 1;
+			Dialog.create("Markers");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("Indicate the names of the markers you want to analyze (empty fields are ignored).");
+			for (f = 0; f < 4; f++) {
+				Dialog.addString("Marker " + (firstNumberInt + f) + ":", "", 20);
+			}
+			Dialog.addChoice("Do you want to analyze more markers?", newArray("No", "Yes"), "No");
+			Dialog.show();
+			for (f = 0; f < 4; f++) {
+				markerNameStr = cleanName(String.trim(Dialog.getString()));
+				if (markerNameStr != "") {
+					markerArray[markerCountInt] = markerNameStr;
+					markerCountInt++;
+				}
+			}
+			isMoreMarker = 0;
+			if (toLowerCase(Dialog.getChoice()) == "yes") isMoreMarker = 1;
+		}
+		if (markerCountInt == 0) stopMacro("No marker was given.");
+		print("User defines " + markerCountInt + " marker(s):");
+		Array.print(markerArray);
+	}
+
+	function initializeSettings() {
+		// Default settings of each marker
+		colorSpaceArray = newArray(markerArray.length);
+		blurSigmaArray = newArray(markerArray.length);
+		topArray = newArray(markerArray.length);
+		middleArray = newArray(markerArray.length);
+		bottomArray = newArray(markerArray.length);
+		minSizeArray = newArray(markerArray.length);
+		maxSizeArray = newArray(markerArray.length);
+		minCircularityArray = newArray(markerArray.length);
+		maxCircularityArray = newArray(markerArray.length);
+		isWatershedArray = newArray(markerArray.length);
+		isEdgesExcludedArray = newArray(markerArray.length);
+		isHolesIncludedArray = newArray(markerArray.length);
+		isCheckArray = newArray(markerArray.length);
+		for (m = 0; m < markerArray.length; m++) {
+			colorSpaceArray[m] = "Lab";
+			blurSigmaArray[m] = 0;
+			topArray[m] = "Pass|0|255";
+			middleArray[m] = "Pass|0|255";
+			bottomArray[m] = "Pass|0|255";
+			minSizeArray[m] = "0";
+			maxSizeArray[m] = "Infinity";
+			minCircularityArray[m] = 0;
+			maxCircularityArray[m] = 1;
+			isWatershedArray[m] = 0;
+			isEdgesExcludedArray[m] = 1;
+			isHolesIncludedArray[m] = 1;
+			isCheckArray[m] = 1; // the user checks the segmentation until he/she keeps the same settings for all images
+		}
+		filterArray = newArray(1, 1, 1);
+		minArray = newArray(0, 0, 0);
+		maxArray = newArray(255, 255, 255);
+	}
+
+	function saveSoi(outputDir, markerNameStr) {
+		// Save the ROIs of the ROI Manager as SOI of the marker. The ROI Manager cannot save an empty list:
+		// the absence of signal is saved as an empty text file <marker>_abs.txt
+		print("Save SOI...");
+		if (roiManager("count") == 0) {
+			File.saveString("", outputDir + markerNameStr + "_abs.txt");
+			if (File.exists(outputDir + markerNameStr + ".zip")) File.delete(outputDir + markerNameStr + ".zip");
+		} else {
+			roiManager("deselect");
+			roiManager("save", outputDir + markerNameStr + ".zip");
+			if (File.exists(outputDir + markerNameStr + "_abs.txt")) File.delete(outputDir + markerNameStr + "_abs.txt");
+		}
+		print(markerNameStr + " segmented!");
 		roiManager("reset");
 	}
-}
-close("*");
-print("Work Done");
 
+	function saveColorThresholdSetting() {
+		// Record of the settings used for each marker (za_setting/SOI/colorThresholdSetting.csv)
+		close("colorThresholdSetting.csv");
+		Table.create("colorThresholdSetting.csv");
+		Table.setColumn("marker", markerArray);
+		Table.setColumn("colorSpace", colorSpaceArray);
+		Table.setColumn("blurSigma", blurSigmaArray);
+		Table.setColumn("top", topArray);
+		Table.setColumn("middle", middleArray);
+		Table.setColumn("bottom", bottomArray);
+		Table.setColumn("minSize", minSizeArray);
+		Table.setColumn("maxSize", maxSizeArray);
+		Table.setColumn("minCircularity", minCircularityArray);
+		Table.setColumn("maxCircularity", maxCircularityArray);
+		Table.setColumn("watershed", isWatershedArray);
+		Table.setColumn("edgesExclusion", isEdgesExcludedArray);
+		Table.setColumn("holesInclusion", isHolesIncludedArray);
+		Table.update;
+		Table.save(soiSettingDir + "colorThresholdSetting.csv");
+		close("colorThresholdSetting.csv");
+		print("Settings saved in " + soiSettingDir + "colorThresholdSetting.csv");
+	}
 
-// FUNCTION
+	//------------------------------------------------------------
+	// 3.3 Tools
 
-function setfiltreMinMax(marker, tops, middles, bottoms, filtre, min, max) {
-	//Meaning of the variable
-	/// marker = index from 0 to number of marker named by the user
-	/// tops, middles and bottoms = str having value for the filtre, min and max of the top pannel
-	/// filtre, min and max = arrays with value of filtre, min and max for top (0), middle, (1) and bottom (2) pannels
-	print("");
-	print("Extract from tops : ");
-	Array.print(tops);
-	top = tops[marker];
-	top = split(top, "|");
-	filtre[0]=top[0];
-	print("filtre : " + filtre[0]);
-	min[0]=top[1];
-	print("min : " + min[0]);
-	max[0]=top[2];
-	print("max : " + max[0]);
-	
-	print("");
-	print("Extract from middles : ");
-	Array.print(middles);
-	middle = middles[marker];
-	middle = split(middle, "|");
-	filtre[1]=middle[0];
-	print("filtre : " + filtre[1]);
-	min[1]=middle[1];
-	print("min : " + min[1]);
-	max[1]=middle[2];
-	print("max : " + max[1]);
-	
-	print("");
-	print("Extract from bottoms : ");
-	Array.print(bottoms);
-	bottom = bottoms[marker];
-	bottom = split(bottom, "|");
-	filtre[2]=bottom[0];
-	print("filtre : " + filtre[2]);
-	min[2]=bottom[1];
-	print("min : " + min[2]);
-	max[2]=bottom[2];
-	print("max : " + max[2]);
-}
+	function getFilterFromBoolean(isPass) {
+		// "Pass" if the checkbox is checked, "Stop" otherwise
+		if (isPass) return "Pass";
+		return "Stop";
+	}
 
-function setFiltreFromBoolean(boolean) {
-	if (boolean) {
-		return "Pass";
-	} else {
-		return "Stop"
+	function getYesNo(isYes) {
+		// "Yes" or "No" for a choice of a dialog
+		if (isYes) return "Yes";
+		return "No";
+	}
+
+	function cleanName(nameStr) {
+		// Marker names are used in file names: spaces, "," and "|" are replaced by "_"
+		cleanNameStr = replace(nameStr, " ", "_");
+		cleanNameStr = replace(cleanNameStr, ",", "_");
+		cleanNameStr = replace(cleanNameStr, "|", "_");
+		return cleanNameStr;
+	}
+
+	function isStopRequested(retStr) {
+		// 1 if a called macro was stopped by the user or aborted
+		if (retStr == "stop macro" || retStr == "[aborted]") return 1;
+		return 0;
+	}
+
+	function stopFromCalledMacro(retStr) {
+		// "stop macro": stopped by the user -> close everything. "[aborted]": error or cancelled dialog -> windows left open.
+		if (retStr == "[aborted]") {
+			setBatchMode("exit and display");
+			print("Segmentation stopped: a called macro ended with an error, or a dialog was cancelled.");
+			print("The windows are left open (see the Debug window in case of error).");
+			exit;
+		}
+		stopMacro("");
+	}
+
+	function stopMacro(messageStr) {
+		// Close everything and stop the macro (the Log and Debug windows are kept)
+		setBatchMode("exit and display");
+		print("Interactive_segmentation_(RGB) stopped. " + messageStr);
+		runMacro(utilsDir + "closeAllWindows.ijm");
+		if (messageStr != "") exit(messageStr);
+		exit;
 	}
 }
-
-function setFiltreFromStr(str) {
-	if (str == "Pass") {
-		return true;
-	} else {
-		return false
-	}
-}
-

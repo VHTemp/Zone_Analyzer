@@ -1,228 +1,370 @@
-//Macro need a str with all possible action possible, all separated with ||
-//possibleActionArray can be newArray("Continue/Open next image", "Redraw manually", "Combine", "Remove", "Delete", "Open previous image", "Stop Segmentation");
-var utils;
+/**
+ * @name        correctZoi
+ * @location    Fiji/macros/za_library/core/
+ * @description Let the user check and correct the Zones Of Interest (ROIs of the ROI Manager) drawn on an image,
+ *              then save them in zoiDir/imgTitle.zip. Each zone always has the same color (see setZoneColors).
+ *              Zones cannot overlap: when a zone is redrawn or enlarged (Combine), the overlapping area is
+ *              removed from the other zones. A zone that becomes empty is deleted (reported in the Log).
+ *
+ * @usage       actionStr = runMacro(coreDir + "correctZoi.ijm", "next,redraw,combine,remove,delete,previous,stop" + "||" + imgTitle + "||" + zoiDir);
+ *              if (actionStr == "stop macro" || actionStr == "[aborted]") ...
+ *
+ * @param actionKeysStr  actions proposed to the user, separated by ",":
+ *                         next     = validate the zones (continue / open the next image)
+ *                         redraw   = redraw completely the chosen zone
+ *                         combine  = add the drawn area to the chosen zone
+ *                         remove   = remove the drawn area from the chosen zone
+ *                         delete   = delete the ZOI file of the image (the image will be segmented again later)
+ *                         previous = validate the zones and open the previous image
+ *                         stop     = save the zones and stop the macro
+ * @param imgTitle       title of the image on which the zones are displayed
+ * @param zoiDir         folder where the zones are saved (imgTitle.zip)
+ *
+ * @return      "next", "previous", "delete" or "stop macro"
+ *
+ * @output      zoiDir/imgTitle.zip (except for "delete", which deletes this file)
+ */
+
+// Plan
+// 1. Initialization
+// 2. Main code
+// 3. Functions
+//    3.1 Correction actions (redraw, combine, remove)
+//    3.2 Non-overlapping zones
+//    3.3 ROI Manager tools
+
+var macroNameStr = "correctZoi"; // name of the macro: shows in the Debug window where the code stopped
+var coreDir, utilsDir, imgTitle, zoiDir, actionKeyArray;
 
 macro "correctZoi" {
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	print("call: correctZoi");
+	coreDir = getDirectory("macros") + "za_library/core/";
+	utilsDir = getDirectory("macros") + "za_library/utils/";
 
-	utils = getDirectory("macros") + "za_library/utils/";
-	setBatchMode("hide");
-	print("Start zoiCorrection macro");
-	arg = getArgument();
-	arrayPossibleAction = split(arg, "||");
-	
-	keepGoing = false;
-	redraw = false; 
-	combine = false; 
-	remove = false; 
-	delete = false; 
-	previous = false;
-	stop = false;
-		
-		count=0;
-		actionArray = newArray();
-		for (i = 0; i < arrayPossibleAction.length-2; i++) {
-			if (arrayPossibleAction[i] == "Continue/Open next image") {
-				actionArray[count] = "Continue/Open next image";
-			 	keepGoing = true;
-			 	count++;
-			} else if (arrayPossibleAction[i] == "Redraw manually") {
-				actionArray[count] = "Redraw manually";
-				redraw = true;
-				count++;
-			} else if (arrayPossibleAction[i] == "Combine") {
-				actionArray[count] = "Combine";
-				combine = true;
-				count++;
-			} else if (arrayPossibleAction[i] == "Remove") {
-				actionArray[count] = "Remove";
-				remove = true;
-				count++;
-			} else if (arrayPossibleAction[i] == "Delete") {
-				actionArray[count] = "Delete";
-				delete = true;
-				count++;
-			} else if (arrayPossibleAction[i] == "Open previous image") {
-				actionArray[count] = "Open previous image";
-				previous = true;
-				count++;
-			} else if (arrayPossibleAction[i] == "Stop Segmentation") {
-				actionArray[count] = "Stop Segmentation";
-				stop = true;
-				count++;
-			}
-		}
-		
-		imgTitle = arrayPossibleAction[arrayPossibleAction.length-2];
-		ZoiDir = arrayPossibleAction[arrayPossibleAction.length-1];
-		if (ZoiDir == "") {
-			exit("error message. In zoiCorrection: ZoiDir is empty");
-		}
-		print("Get imgTitle: "+ imgTitle);
-		print("Get ZoiDir: "+ ZoiDir);
+	argArray = split(getArgument(), "(\\|\\|)");
+	if (argArray.length < 3) exit("correctZoi: 3 arguments expected (actionKeysStr||imgTitle||zoiDir)");
+	actionKeyArray = split(toLowerCase(argArray[0]), ",");
+	imgTitle = argArray[1];
+	zoiDir = argArray[2];
+	if (zoiDir == "") exit("correctZoi: zoiDir is empty");
+	if (!endsWith(zoiDir, "/") && !endsWith(zoiDir, "\\")) zoiDir = zoiDir + "/";
+	print("Get imgTitle: " + imgTitle);
+	print("Get zoiDir: " + zoiDir);
 
-		
-		roiArray = newArray();
-		for (roi = 0; roi < roiManager("count"); roi++) {
-				roiManager("select", roi);
-				roiArray[roi] = Roi.getName();
-		}
-		print("ROI: ");
-		Array.print(roiArray);
-		print("");
-	
-		keepGoing = true;
-		while (keepGoing) {
-			setBatchMode("exit and display");
-			roiManager("deselect");
-			roiManager("show all without labels");
-			setTool("free hand");
-			selectImage(imgTitle);
-			setLocation_multipleImg();
-			
-			Dialog.createNonBlocking("Check and Correct");
-			setLocation_Dialog();
-			Dialog.addChoice("What do you want to do? ", actionArray);
-			Dialog.addChoice("To which Zone (only for 'add' or 'substract')", roiArray);
-			Dialog.addMessage("______________________________________________________");
-			if (keepGoing) Dialog.addMessage("Continue/Open next image: Continue to define zone with the next step or close the images and go to the next one");
-			if (redraw) Dialog.addMessage("Redraw manually: Redraw completely the Zone you selected");
-			if (combine) Dialog.addMessage("Combine: draw a new area of the image, overlapping a Zone already drawn, it will be added to the zone");
-			if (remove) Dialog.addMessage("Remove: draw new area of the image, overlapping a Zone already drawn, it will be removed from the zone");
-			if (delete) Dialog.addMessage("Delete: Delete the Zone drawn, if it is too complicated to fix. You can restart later the macro to redraw properly the zone(s)");
-			if (previous) Dialog.addMessage("Open previous image: close the images and go to the previous one");
-			if (stop) Dialog.addMessage("Stop the plugin");
-			Dialog.addMessage("______________________________________________________");
-			Dialog.show();
-	
-			action = Dialog.getChoice();
-			nameZone = Dialog.getChoice();
-			roiManager("Show None");
-	
-			if(selectionType() != -1 && action == "Combine" || action == "Remove") {
-				roiManager("add");
-				roiCount = roiManager("count");
-				indexRoi = ROIgetIndex(nameZone);
-				roiManager("select", indexRoi);
-				roiManager("rename", "temp");
-				roiManager("Select", newArray(indexRoi,roiCount-1));   // roiCount = nbr of roi before adding last one. If there are 5 ROI in ROI manager, the last one in ROI n°4
-				roiManager("and");
-				if(selectionType() != -1) {
-					print("New ROI overlappe with previous one");
-					roiManager("Select", newArray(indexRoi,roiCount-1));
-					
-					if (action == "Combine") {
-						roiManager("Combine");
-						roiManager("Add");
-						roiManager("select", roiCount);
-						roiManager("rename", nameZone);
-						print("Combine the drawn zone to " + nameZone + "in index" + indexRoi);
-						
-					} else if (action == "Remove") {
-						roiManager("and");
-						roiManager("add");
-						roiManager("Select", newArray(indexRoi,roiCount));
-						roiManager("XOR");
-						roiManager("Add");
-						roiManager("select", roiCount+1);
-						roiManager("rename", nameZone);
-						print("Remove the drawn zone to " + nameZone + "in index" + indexRoi);
-					}
-					ROIkeep(roiArray);
-					
-				} else {
-					waitForUser("error: the zone you want to Combine or Remove to a zone should overlapp this zone");
-					roiManager("select", indexRoi);
-					roiManager("rename", nameZone);
-					ROIkeep(roiArray);
-				}
-				roiManager("deselect");
-				
-			} else if (selectionType() != -1 && action == "Redraw manually") {
-				nDeleted = runMacro(utils+"removeNumericNamedRois.ijm");
-				print(nDeleted + " ROI(s) removed");
-				
-				roiManager("add");
-				indexRoi = ROIgetIndex(nameZone);
-				roiManager("select", indexRoi);
-				roiManager("delete");
-				roiManager("select", roiManager("count")-1);
-				roiManager("rename", nameZone);	
-				
-			} else if(action == "Delete") {
-				isDeleted = File.delete(ZoiDir+imgTitle+".zip");
-				if (isDeleted) {
-					print("ROI deleted");
-				} else {
-					if (File.exists(ZoiDir+imgTitle+".zip")) {
-						print("Problem: ROI NOT deleted");
-						waitForUser("Please note that an issue has occurred and the ROI has not been deleted.");
-					} else {
-						print("ROI was not deleted because it does not exist");
-					}
-				}
-				keepGoing = false;
-				
-			} else if (action == "Continue/Open next image" || action == "Open previous image" || action == "Stop Segmentation") {
-				keepGoing = false;
-			}
-		}
-		
+	// Labels displayed in the dialog for each action
+	actionLabelArray = newArray(actionKeyArray.length);
+	for (a = 0; a < actionKeyArray.length; a++) {
+		actionLabelArray[a] = getActionLabel(actionKeyArray[a]);
+	}
+
+	//===========================================================//
+	// 2. Main code
+	setBatchMode("exit and display");
+	selectImage(imgTitle);
+	runMacro(utilsDir + "setImgLocation.ijm", imgTitle);
+
+	// Initial order of the zones (restored before saving)
+	zoneOrderArray = getRoiNames();
+	print("Zones: ");
+	Array.print(zoneOrderArray);
+
+	isLooping = true;
+	actionStr = "";
+	while (isLooping) {
+		zoneNameArray = getRoiNames();
+		runMacro(utilsDir + "setZoneColors.ijm");
+		selectImage(imgTitle);
 		roiManager("deselect");
-		if (action != "Delete") {
-			roiManager("save", ZoiDir+imgTitle+".zip");
-			print("Save ROI in: " + ZoiDir);
-		}
-		return action;
-	
+		run("Select None");
+		roiManager("Show All without labels");
+		setTool("freehand");
 
-//Function//
+		Dialog.createNonBlocking("Check And Correct The Zones");
+		Dialog.setLocation(screenWidth * 0.64, screenHeight * 0.12);
+		Dialog.addMessage("Image: " + imgTitle);
+		Dialog.addChoice("What do you want to do?", actionLabelArray);
+		if (zoneNameArray.length > 0) Dialog.addChoice("Zone (only for Redraw, Combine and Remove):", zoneNameArray);
+		Dialog.addMessage("______________________________________________________");
+		if (isInArray("next", actionKeyArray)) Dialog.addMessage(getActionLabel("next") + ": the zones are correct. Save them and go to the next step / image.");
+		if (isInArray("redraw", actionKeyArray)) Dialog.addMessage(getActionLabel("redraw") + ": draw the new outline of the zone on the image, then click OK.");
+		if (isInArray("combine", actionKeyArray)) Dialog.addMessage(getActionLabel("combine") + ": draw an area overlapping the zone; it will be added to the zone.");
+		if (isInArray("remove", actionKeyArray)) Dialog.addMessage(getActionLabel("remove") + ": draw an area overlapping the zone; it will be removed from the zone.");
+		if (isInArray("delete", actionKeyArray)) Dialog.addMessage(getActionLabel("delete") + ": too complicated to fix. You can restart the macro later to draw the zones again.");
+		if (isInArray("previous", actionKeyArray)) Dialog.addMessage(getActionLabel("previous") + ": save the zones, close the image and open the previous one.");
+		if (isInArray("stop", actionKeyArray)) Dialog.addMessage(getActionLabel("stop") + ": save the zones and stop the plugin.");
+		Dialog.addMessage("Note: zones cannot overlap. When a zone is redrawn or enlarged,\nthe overlapping area is removed from the other zones.");
+		Dialog.addMessage("______________________________________________________");
+		Dialog.show();
 
-function ROIgetIndex(name) {
-	for (i = 0; i < roiManager("count"); i++) {
-		roiManager("select", i);
-		if (Roi.getName() == name) {
-			return i;
-		}
-		if (i == roiManager("count")-1) {
-			exit("ROISelect: name not found");
+		actionStr = getActionKey(Dialog.getChoice());
+		nameZoneStr = "";
+		if (zoneNameArray.length > 0) nameZoneStr = Dialog.getChoice();
+		print("User choice: " + actionStr + " (zone: " + nameZoneStr + ")");
+
+		// Drawn selection (must be on imgTitle)
+		selectImage(imgTitle);
+		isSelectionDrawn = selectionType() != -1;
+		roiManager("Show None");
+
+		if (actionStr == "redraw" || actionStr == "combine" || actionStr == "remove") {
+			if (!isSelectionDrawn) {
+				showMessage("Zone Analyzer", "Please first draw a selection on the image " + imgTitle + ",\nthen choose the action.");
+				continue;
+			}
+			if (nameZoneStr == "") {
+				showMessage("Zone Analyzer", "There is no zone to correct.");
+				continue;
+			}
+			if (actionStr == "redraw") redrawZone(nameZoneStr);
+			if (actionStr == "combine") combineZone(nameZoneStr);
+			if (actionStr == "remove") removeFromZone(nameZoneStr);
+
+		} else if (actionStr == "delete") {
+			deleteZoiFile();
+			isLooping = false;
+
+		} else if (actionStr == "next" || actionStr == "previous" || actionStr == "stop") {
+			isLooping = false;
 		}
 	}
-}
-	
-function ROIkeep(array) {
-	deleteArray = newArray();
-	n=0;
-	for (i = 0; i < roiManager("count"); i++) {
-		roiManager("select", i);
-		delete=true;
-		for (nameI = 0; nameI < array.length; nameI++) {
-			if (Roi.getName() == array[nameI]) {
-				delete = false;
-			}	
-		}
-		if (delete) {
-			deleteArray[n] = i;
-			n++;
+
+	// Save the zones
+	roiManager("deselect");
+	run("Select None");
+	if (actionStr != "delete") {
+		sortRoisByName(zoneOrderArray);
+		runMacro(utilsDir + "setZoneColors.ijm");
+		if (roiManager("count") > 0) {
+			roiManager("deselect");
+			roiManager("save", zoiDir + imgTitle + ".zip");
+			print("Zones saved in: " + zoiDir + imgTitle + ".zip");
+		} else {
+			print("WARNING: no zone left for " + imgTitle + ": nothing saved");
 		}
 	}
-	roiManager("select", deleteArray);
-	roiManager("delete");
-}
 
-function setLocation_Dialog() {
-	Dialog.setLocation(screenWidth()*0.64,screenHeight()*0.12);
-}
+	if (actionStr == "stop") return "stop macro";
+	return actionStr;
 
-function setLocation_multipleImg() { 
-	imgArray = getList("image.titles");
-	for (img = 0; img < imgArray.length; img++) {
-		selectImage(imgArray[img]);
-		setLocation_img();
+	//===========================================================//
+	// 3. Functions
+
+	//------------------------------------------------------------
+	// 3.1 Correction actions (redraw, combine, remove)
+
+	function redrawZone(nameZoneStr) {
+		// Replace the zone by the drawn selection
+		addSelectionAsRoi("za_drawn");
+		deleteRoiByName(nameZoneStr);
+		renameRoi("za_drawn", nameZoneStr);
+		print("Zone " + nameZoneStr + " redrawn");
+		removeOverlapFromOtherZones(nameZoneStr);
 	}
-}
 
-function setLocation_img() {
-	setLocation(0.20*screenWidth(), 0*screenHeight(), 0.35*screenWidth(), 0.90*screenHeight());
-}
+	function combineZone(nameZoneStr) {
+		// Add the drawn selection to the zone (the drawn selection must overlap the zone)
+		addSelectionAsRoi("za_drawn");
+		zoneIndexInt = RoiManager.getIndex(nameZoneStr);
+		drawnIndexInt = RoiManager.getIndex("za_drawn");
+		roiManager("select", newArray(zoneIndexInt, drawnIndexInt));
+		roiManager("AND");
+		if (selectionType() == -1) {
+			showMessage("Zone Analyzer", "The area you draw must overlap the zone " + nameZoneStr + ".");
+			deleteRoiByName("za_drawn");
+			return;
+		}
+		roiManager("select", newArray(zoneIndexInt, drawnIndexInt));
+		roiManager("Combine");
+		addSelectionAsRoi("za_new");
+		deleteRoiByName("za_drawn");
+		deleteRoiByName(nameZoneStr);
+		renameRoi("za_new", nameZoneStr);
+		print("Drawn area added to " + nameZoneStr);
+		removeOverlapFromOtherZones(nameZoneStr);
+	}
 
+	function removeFromZone(nameZoneStr) {
+		// Remove the drawn selection from the zone (the drawn selection must overlap the zone)
+		addSelectionAsRoi("za_drawn");
+		zoneIndexInt = RoiManager.getIndex(nameZoneStr);
+		drawnIndexInt = RoiManager.getIndex("za_drawn");
+		roiManager("select", newArray(zoneIndexInt, drawnIndexInt));
+		roiManager("AND");
+		if (selectionType() == -1) {
+			showMessage("Zone Analyzer", "The area you draw must overlap the zone " + nameZoneStr + ".");
+			deleteRoiByName("za_drawn");
+			return;
+		}
+		addSelectionAsRoi("za_inter");
+		roiManager("select", newArray(RoiManager.getIndex(nameZoneStr), RoiManager.getIndex("za_inter")));
+		roiManager("XOR");
+		if (selectionType() == -1) {
+			showMessage("Zone Analyzer", "The zone " + nameZoneStr + " would be empty.\nUse 'Redraw' or 'Delete' instead.");
+			deleteRoiByName("za_drawn");
+			deleteRoiByName("za_inter");
+			return;
+		}
+		addSelectionAsRoi("za_new");
+		deleteRoiByName("za_drawn");
+		deleteRoiByName("za_inter");
+		deleteRoiByName(nameZoneStr);
+		renameRoi("za_new", nameZoneStr);
+		print("Drawn area removed from " + nameZoneStr);
+	}
+
+	function deleteZoiFile() {
+		// Delete the saved ZOI of the image
+		zoiPath = zoiDir + imgTitle + ".zip";
+		if (!File.exists(zoiPath)) {
+			print("ZOI not deleted because it does not exist (yet)");
+			return;
+		}
+		isDeleted = File.delete(zoiPath);
+		if (isDeleted) {
+			print("ZOI deleted: " + zoiPath);
+		} else {
+			print("Problem: ZOI NOT deleted");
+			waitForUser("Please note that an issue has occurred and the ZOI has not been deleted:\n" + zoiPath);
+		}
+	}
+
+	//------------------------------------------------------------
+	// 3.2 Non-overlapping zones
+
+	function removeOverlapFromOtherZones(priorityZoneStr) {
+		// Remove from all the other zones the area that overlaps priorityZoneStr
+		otherZoneArray = getRoiNames();
+		for (z = 0; z < otherZoneArray.length; z++) {
+			otherZoneStr = otherZoneArray[z];
+			if (otherZoneStr == priorityZoneStr) continue;
+			priorityIndexInt = RoiManager.getIndex(priorityZoneStr);
+			otherIndexInt = RoiManager.getIndex(otherZoneStr);
+			roiManager("select", newArray(otherIndexInt, priorityIndexInt));
+			roiManager("AND");
+			if (selectionType() == -1) continue; // no overlap
+
+			addSelectionAsRoi("za_inter");
+			roiManager("select", newArray(RoiManager.getIndex(otherZoneStr), RoiManager.getIndex("za_inter")));
+			roiManager("XOR");
+			if (selectionType() == -1) {
+				print("WARNING: zone " + otherZoneStr + " was completely covered by " + priorityZoneStr + ": it is deleted");
+				deleteRoiByName("za_inter");
+				deleteRoiByName(otherZoneStr);
+				continue;
+			}
+			addSelectionAsRoi("za_new");
+			deleteRoiByName("za_inter");
+			deleteRoiByName(otherZoneStr);
+			renameRoi("za_new", otherZoneStr);
+			print("Overlap with " + priorityZoneStr + " removed from " + otherZoneStr);
+		}
+		roiManager("deselect");
+		run("Select None");
+	}
+
+	//------------------------------------------------------------
+	// 3.3 ROI Manager tools
+
+	function getRoiNames() {
+		// Return the names of all ROIs of the ROI Manager
+		nameArray = newArray(roiManager("count"));
+		for (r = 0; r < roiManager("count"); r++) {
+			nameArray[r] = RoiManager.getName(r);
+		}
+		return nameArray;
+	}
+
+	function addSelectionAsRoi(nameStr) {
+		// Add the current selection to the ROI Manager with the name nameStr
+		roiManager("add");
+		roiManager("select", roiManager("count") - 1);
+		roiManager("rename", nameStr);
+	}
+
+	function deleteRoiByName(nameStr) {
+		// Delete the first ROI named nameStr (if any)
+		indexInt = RoiManager.getIndex(nameStr);
+		if (indexInt < 0) return;
+		roiManager("select", indexInt);
+		roiManager("delete");
+	}
+
+	function renameRoi(oldNameStr, newNameStr) {
+		// Rename the first ROI named oldNameStr
+		indexInt = RoiManager.getIndex(oldNameStr);
+		if (indexInt < 0) return;
+		roiManager("select", indexInt);
+		roiManager("rename", newNameStr);
+	}
+
+	function sortRoisByName(orderArray) {
+		// Reorder the ROIs of the ROI Manager according to orderArray (ROIs not in orderArray are put at the end)
+		currentArray = getRoiNames();
+		sortedArray = newArray();
+		countInt = 0;
+		for (o = 0; o < orderArray.length; o++) {
+			if (isInArray(orderArray[o], currentArray)) {
+				sortedArray[countInt] = orderArray[o];
+				countInt++;
+			}
+		}
+		for (c = 0; c < currentArray.length; c++) {
+			if (!isInArray(currentArray[c], sortedArray)) {
+				sortedArray[countInt] = currentArray[c];
+				countInt++;
+			}
+		}
+		sortedNamesStr = String.join(sortedArray, "||");
+		currentNamesStr = String.join(currentArray, "||");
+		if (sortedNamesStr == currentNamesStr) return; // already sorted
+
+		initialCountInt = roiManager("count");
+		for (s = 0; s < sortedArray.length; s++) {
+			roiManager("select", RoiManager.getIndex(sortedArray[s]));
+			roiManager("add");
+			roiManager("select", roiManager("count") - 1);
+			roiManager("rename", "za_sorted_" + s);
+		}
+		roiManager("select", Array.getSequence(initialCountInt));
+		roiManager("delete");
+		for (s = 0; s < sortedArray.length; s++) {
+			renameRoi("za_sorted_" + s, sortedArray[s]);
+		}
+		roiManager("deselect");
+		run("Select None");
+	}
+
+	function isInArray(valueStr, inputArray) {
+		// Return 1 if valueStr is an element of inputArray
+		for (i = 0; i < inputArray.length; i++) {
+			if (inputArray[i] == valueStr) return 1;
+		}
+		return 0;
+	}
+
+	function getActionLabel(actionKeyStr) {
+		// Label displayed in the dialog for an action key
+		if (actionKeyStr == "next") return "Continue / Open Next Image";
+		if (actionKeyStr == "redraw") return "Redraw Manually";
+		if (actionKeyStr == "combine") return "Combine";
+		if (actionKeyStr == "remove") return "Remove";
+		if (actionKeyStr == "delete") return "Delete";
+		if (actionKeyStr == "previous") return "Open Previous Image";
+		if (actionKeyStr == "stop") return "Stop Macro";
+		return actionKeyStr;
+	}
+
+	function getActionKey(actionLabelStr) {
+		// Action key (lower case) corresponding to a label of the dialog
+		// Note: a function returning a text cannot be the first term of a comparison: its result is stored first
+		for (a = 0; a < actionKeyArray.length; a++) {
+			labelStr = getActionLabel(actionKeyArray[a]);
+			if (labelStr == actionLabelStr) return actionKeyArray[a];
+		}
+		return toLowerCase(actionLabelStr);
+	}
 }

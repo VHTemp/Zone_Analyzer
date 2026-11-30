@@ -1,30 +1,49 @@
-//Macro need a str with name of the table first and path second separated with ||
+/**
+ * @name        ensureTable
+ * @location    Fiji/macros/za_library/utils/
+ * @description Check whether a table is open or saved in a folder. If neither, create an empty table and save it.
+ *
+ * @usage       isTablePresentStr = runMacro(utilsDir + "ensureTable.ijm", tableNameStr + "||" + tableDir);
+ *
+ * @param tableNameStr  name of the table, with its extension (e.g. "thresholdSetting.csv")
+ * @param tableDir      folder where the table is (or will be) saved
+ *
+ * @return      "1" if the table already existed (open or saved), "0" if it has just been created
+ *
+ * @output      tableDir/tableNameStr (empty table) if it did not exist
+ */
+
+// Plan
+// 1. Initialization
+// 2. Main code
+
+var macroNameStr = "ensureTable"; // name of the macro: shows in the Debug window where the code stopped
 
 macro "ensureTable" {
-	// check whether a specific table with tableName is open
-	// is false : check whether the table is present in output directory. 
-		// Is false : create it
-	// is true : do nothing
-	
-	arg = getArgument();
-	arg = split(arg, "||");
-	
-	tableName = arg[0];
-	
-	path = arg[1];
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	print("call: ensureTable");
 
-	if(!isOpen(tableName)) {
-		if (File.exists(path+tableName)) {
-			 print(tableName + " already present in " + path);
-			 return "1";
-		} else {
-			Table.create(tableName);
-			Table.save(path+tableName);
-			print(tableName + " created and saved in " + path);	
-			return "0";
-		}
-	} else {
-		print(tableName + " already open in " + path);
+	argArray = split(getArgument(), "(\\|\\|)");
+	if (argArray.length < 2) exit("ensureTable: 2 arguments expected (tableNameStr||tableDir)");
+	tableNameStr = argArray[0];
+	tableDir = argArray[1];
+	if (!endsWith(tableDir, "/") && !endsWith(tableDir, "\\")) tableDir = tableDir + "/";
+
+	//===========================================================//
+	// 2. Main code
+	if (isOpen(tableNameStr)) {
+		print(tableNameStr + " already open");
 		return "1";
 	}
+	if (File.exists(tableDir + tableNameStr)) {
+		print(tableNameStr + " already present in " + tableDir);
+		return "1";
+	}
+	Table.create(tableNameStr);
+	Table.save(tableDir + tableNameStr);
+	print(tableNameStr + " created and saved in " + tableDir);
+	return "0";
 }
