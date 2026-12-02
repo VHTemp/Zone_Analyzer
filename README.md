@@ -1,0 +1,166 @@
+# Zone Analyzer
+
+Zone Analyzer is an ImageJ / Fiji plugin, written in the ImageJ macro language, to:
+
+1. define **Zones Of Interest (ZOI)** in images (whole tissue, wound / remote regions, border zones...),
+2. define **Signals Of Interest (SOI)** in each image (grayscale threshold, color threshold or Trainable Weka Segmentation),
+3. **quantify** the SOI in each zone (area of the zones, area covered by each signal, colocalization).
+
+Author: Dr. Vincent Hisler, Jazwinska lab, University of Fribourg.
+
+## Installation
+
+1. Install [Fiji](https://fiji.sc) and update it (ImageJ 1.54p or later: `Help > Update ImageJ...`).
+2. Activate the update site **IJPB-plugins** (MorphoLibJ, used by the Whole-tissue segmenter):
+   `Help > Update... > Manage Update Sites`, then restart Fiji.
+3. Copy the folder `za_library/` into `Fiji.app/macros/`.
+4. Copy the folder `Zone_Analyzer/` into `Fiji.app/plugins/`.
+5. Restart Fiji. The scripts are in `Plugins > Zone Analyzer`.
+
+When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (some files were renamed).
+
+## Menu
+
+| Menu | Script | Use |
+|---|---|---|
+| Zone Analyzer | ZOI segmentation | Define the ZOI with a segmenter, or check and correct them |
+| SOI segmentation | Interactive segmentation (grayscale) | SOI of grayscale (multichannel) images |
+| SOI segmentation | Interactive segmentation (RGB) | SOI of RGB images (color threshold) |
+| SOI segmentation | Weka training | Train a Trainable Weka Segmentation model |
+| SOI segmentation | Weka segmentation | SOI from a trained Weka model |
+| Analysis | ZOI analysis | Area of each zone |
+| Analysis | SOI analysis | Area of each SOI in each zone |
+| Analysis | Colocalization analysis | Colocalization of the SOI in each zone |
+
+## Workflow
+
+```mermaid
+flowchart LR
+    IMG["Images<br/>(one .tif per image)"] --> ZOI["ZOI segmentation<br/>(zones)"]
+    IMG --> SOI["SOI segmentation<br/>(grayscale, RGB or Weka)"]
+    ZOI --> ZA["ZOI analysis"]
+    ZOI --> SA["SOI analysis"]
+    SOI --> SA
+    ZOI --> CA["Colocalization analysis"]
+    SOI --> CA
+    ZA --> RES["Quantification/<br/>(.csv tables)"]
+    SA --> RES
+    CA --> RES
+```
+
+## Folders of a project
+
+All the images of a project are in one folder (any name). Zone Analyzer creates its folders next to it,
+in the same parent folder.
+
+```mermaid
+flowchart LR
+    P["Project folder"] --> IMG["img/ (any name)<br/>one .tif per image"]
+    P --> CITE["HOW_TO_CITE.txt"]
+    P --> SET["za_setting/"]
+    P --> SOI["SOI/"]
+    P --> ZOI["ZOI/"]
+    P --> Q["Quantification/"]
+    SET --> GS["general_setting.csv<br/>name, color and position of the channels"]
+    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model"]
+    SET --> SETZOI["ZOI/<br/>one folder per segmenter:<br/>settings used to define the ZOI"]
+    SOI --> SOIIMG["one folder per image:<br/>[SOI name].zip or [SOI name]_abs.txt"]
+    ZOI --> ZOISEG["one folder per segmenter:<br/>[image].zip"]
+    Q --> QZ["zoi_area/"]
+    Q --> QS["soi_area/"]
+    Q --> QC["colocalization/"]
+```
+
+## Scripts
+
+The scripts of the menu (`Fiji.app/plugins/Zone_Analyzer/`) use the macros of the library
+(`Fiji.app/macros/za_library/`):
+
+- `utils/`: small basic macros (location of the windows, folders, tables...),
+- `core/`: bigger macros used by the scripts of the menu (interactive segmentation, correction of the ZOI...),
+- `ZOI_Segmenter_helper/`: segmenters that help the user to define the ZOI.
+
+```mermaid
+flowchart TB
+    subgraph MENU["plugins/Zone_Analyzer/ (menu)"]
+        ZS["ZOI_segmentation"]
+        subgraph SOIS["SOI_segmentation/"]
+            GR["Interactive_segmentation_(grayscale)"]
+            RGB["Interactive_segmentation_(RGB)"]
+            WT["Weka_training"]
+            WS["Weka_segmentation"]
+        end
+        subgraph ANA["Analysis/"]
+            ZA["ZOI_analysis"]
+            SA["SOI_analysis"]
+            CA["Colocalization_analysis"]
+        end
+    end
+    subgraph LIB["macros/za_library/"]
+        subgraph HELP["ZOI_Segmenter_helper/"]
+            BZ["Border-Zone-From-Wound"]
+            RI["Remote-Injury"]
+            WTI["Whole-tissue"]
+            WSE["Whole-section (old version)"]
+        end
+        subgraph CORE["core/"]
+            ENV["setupEnvironment<br/>initializeProject"]
+            SEG["runInteractiveSegmentation<br/>brightness, sbb, threshold,<br/>analyze particles"]
+            COR["correctZoi"]
+            TIS["getSingleTissueRoi"]
+            WEK["prepareWekaImage<br/>readWekaSetting<br/>listWekaModels"]
+            OTH["selectChannels<br/>findUnprocessedImages"]
+        end
+        UT["utils/<br/>small basic macros"]
+    end
+    MENU --> ENV
+    ZS --> OTH
+    ZS --> HELP
+    BZ --> RI
+    RI --> WTI
+    WTI --> SEG
+    WTI --> TIS
+    WSE --> TIS
+    HELP --> COR
+    GR --> SEG
+    WS --> SEG
+    WT --> WEK
+    WS --> WEK
+    CORE --> UT
+    ANA --> UT
+```
+
+## Documentation
+
+The documentation (Quarto website, R engine) is in `docs/`. See `docs/README.md` to build it.
+
+## How to cite
+
+Each script of the menu writes the file `HOW_TO_CITE.txt` in the project folder. It lists the references to cite
+according to the tools used in the project:
+
+- ImageJ / Fiji: Schneider et al. 2012, *Nature Methods* 9:671-675; Schindelin et al. 2012, *Nature Methods* 9:676-682.
+- MorphoLibJ (Whole-tissue / Whole-section): Legland et al. 2016, *Bioinformatics* 32:3532-3534.
+- Trainable Weka Segmentation (Weka scripts): Arganda-Carreras et al. 2017, *Bioinformatics* 33:2424-2426.
+- Zone Analyzer: publication in preparation.
+
+## Conventions (for developers)
+
+- Every macro starts with a header (`@name`, `@location`, `@description`, `@usage`, `@param`, `@return`, `@output`)
+  and the plan of the script, then *1. Initialization / 2. Main code / 3. Functions*.
+- `requires("1.54p")`, `setOption("ExpandableArrays", true)` and `print("call: <name>")` in every macro.
+- Names: lowerCamelCase; functions and macros start with a verb; suffixes `Str` (text), `Int` (integer),
+  `Num` (decimal), `Array`, `Dir` (folder), `Path` (file); booleans start with `is`.
+  `imgTitle` = title of the analyzed image, `nameChannel` = name of a channel/marker.
+- Arguments of a macro: one text, values separated by `||` (`split(arg, "(\\|\\|)")`). A macro can only return a text.
+- A called macro never uses `exit` to stop the plugin: it returns `"stop macro"`; every caller checks
+  `"stop macro"` / `"[aborted]"` after `runMacro()`.
+- Choices of the dialogs are written in Title Case and converted to lower case before being used.
+- Limits of the ImageJ macro language to keep in mind:
+  - no condition as argument of a function: `f(a == b)` fails;
+  - no comparison assigned to an array element: `arr[i] = a >= b;` fails (`x = a >= b;` works);
+  - a function returning a text cannot be the first term of a comparison (`if (f() == "a")`), cannot be returned
+    directly by another function (`return f();`) and cannot start a concatenation in an assignment (`x = f() + "a";`):
+    store its result in a variable first;
+  - `==` between texts ignores the case;
+  - numbers stored as text are compared as texts: use `parseInt()` / `parseFloat()`.

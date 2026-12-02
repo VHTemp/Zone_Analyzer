@@ -1,0 +1,244 @@
+/**
+ * @name        runInteractiveThreshold
+ * @location    Fiji/macros/za_library/core/
+ * @description Threshold step of runInteractiveSegmentation.
+ *                - setup mode: the user chooses a threshold method (or a manual threshold), the background and
+ *                  the "Watershed / Fill Holes" option, tries the segmentation and validates it
+ *                - batch mode: the saved threshold is applied and the image is converted to a mask
+ *
+ * @usage       retStr = runMacro(coreDir + "runInteractiveThreshold.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
+ *                                isDarkBackground + "||" + thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" +
+ *                                watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr);
+ *
+ * @param modeStr               "setup" or "batch"
+ * @param imgTitleBeforeStr     title of the input image
+ * @param imgTitleAfterStr      title of the mask created
+ * @param isDarkBackground      1 = dark background, 0 = light background, -1 = unknown (detected automatically)
+ * @param thresholdMethodStr    automatic method (e.g. "Otsu") or "Manual"
+ * @param minThresholdNum       minimal threshold (manual method)
+ * @param maxThresholdNum       maximal threshold (manual method)
+ * @param watershedFillHoleStr  "None", "Watershed", "Fill Hole", "Watershed And Then Fill Hole", "Fill Hole And Then Watershed"
+ * @param imgToCompareStr       title of the image on which the particles are displayed to the user
+ * @param possibleActionStr     actions proposed to the user, separated by "," ("Next Step: ...,Previous Step: ...")
+ *
+ * @return      setup mode: choice || thresholdMethodStr || minThresholdNum || maxThresholdNum || isDarkBackground || watershedFillHoleStr,
+ *              or "stop macro"
+ *              batch mode: nothing
+ *
+ * @output      getDirectory("temp")/manualThresholdSegmentationROI.zip (ROIs found with this threshold, used by the next step)
+ */
+
+// Plan
+// 1. Initialization
+// 2. Main code
+//    2.1 Setup mode
+//    2.2 Batch mode
+// 3. Functions
+
+var macroNameStr = "runInteractiveThreshold"; // name of the macro: shows in the Debug window where the code stopped
+var utilsDir, imgTitleBeforeStr, imgTitleAfterStr;
+var thresholdMethodStr, minThresholdNum, maxThresholdNum, isDarkBackground;
+
+macro "runInteractiveThreshold" {
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	print("call: runInteractiveThreshold");
+	utilsDir = getDirectory("macros") + "za_library/utils/";
+
+	argArray = split(getArgument(), "(\\|\\|)");
+	if (argArray.length < 10) exit("runInteractiveThreshold: 10 arguments expected");
+	modeStr = toLowerCase(argArray[0]);
+	imgTitleBeforeStr = argArray[1];
+	imgTitleAfterStr = argArray[2];
+	isDarkBackground = parseInt(argArray[3]);
+	if (isNaN(isDarkBackground)) isDarkBackground = -1;
+	thresholdMethodStr = argArray[4];
+	minThresholdNum = parseFloat(argArray[5]);
+	maxThresholdNum = parseFloat(argArray[6]);
+	watershedFillHoleStr = replace(argArray[7], "atersheld", "atershed"); // compatibility with old settings
+	imgToCompareStr = argArray[8];
+	possibleActionArray = split(argArray[9], ",");
+	tempRoiPath = getDirectory("temp") + "manualThresholdSegmentationROI.zip";
+
+	//===========================================================//
+	// 2. Main code
+
+	//------------------------------------------------------------
+	// 2.1 Setup mode: the user interactively defines the threshold used to make the mask
+	if (modeStr == "setup") {
+		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+		print("Step: Adjust threshold");
+
+		thresholdMethodArray = getList("threshold.methods");
+		thresholdMethodArray[thresholdMethodArray.length] = "Manual";
+		if (!isInArray(thresholdMethodStr, thresholdMethodArray)) thresholdMethodStr = "Manual";
+
+		watershedFillHoleArray = newArray("None", "Watershed", "Fill Hole", "Watershed And Then Fill Hole", "Fill Hole And Then Watershed");
+		watershedFillHoleStr = getArrayItem(watershedFillHoleStr, watershedFillHoleArray);
+
+		// First dialog: "Try Segmentation" (+ previous step if it exists); second dialog: next/previous step
+		firstActionArray = newArray("Try Segmentation");
+		for (a = 0; a < possibleActionArray.length; a++) {
+			if (indexOf(toLowerCase(possibleActionArray[a]), "previous step") >= 0) firstActionArray[firstActionArray.length] = possibleActionArray[a];
+		}
+		firstActionArray[firstActionArray.length] = "Stop Macro";
+		secondActionArray = Array.copy(possibleActionArray);
+		secondActionArray[secondActionArray.length] = "Reset";
+		secondActionArray[secondActionArray.length] = "Stop Macro";
+
+		if (isDarkBackground == -1) {
+			// Detect automatically whether the background is dark or light
+			selectImage(imgTitleBeforeStr);
+			isDarkBackground = parseInt(runMacro(utilsDir + "isDarkBackground.ijm"));
+		}
+
+		runMacro(utilsDir + "setROIManagerLocation.ijm");
+		runMacro(utilsDir + "setThresholdLocation.ijm");
+
+		while (true) {
+			initThreshold();
+
+			// Ask to define / try the threshold method
+			Dialog.createNonBlocking("Threshold Step");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("Threshold: Image > Adjust > Threshold...");
+			Dialog.addChoice("Choose a threshold method:", thresholdMethodArray, thresholdMethodStr);
+			Dialog.addMessage("If you are using the 'Manual' method, fine-tune the threshold in the 'Threshold' window.");
+			Dialog.addMessage("");
+			isDarkChecked = isDarkBackground == 1;
+			Dialog.addCheckbox("Dark background", isDarkChecked);
+			Dialog.addMessage("Note: do not click on 'Apply'.");
+			Dialog.addMessage("");
+			Dialog.addChoice("For the mask, do you want to fill holes and/or perform a watershed?", watershedFillHoleArray, watershedFillHoleStr);
+			Dialog.addMessage("");
+			Dialog.addRadioButtonGroup("What do you want to do?", firstActionArray, firstActionArray.length, 1, firstActionArray[0]);
+			Dialog.show();
+
+			selectImage("Mask");
+			getThreshold(minThresholdNum, maxThresholdNum);
+			thresholdMethodStr = Dialog.getChoice();
+			isDarkBackground = Dialog.getCheckbox();
+			watershedFillHoleStr = Dialog.getChoice();
+			choiceStr = toLowerCase(Dialog.getRadioButton());
+
+			print("Threshold method: " + thresholdMethodStr);
+			print("Minimal threshold: " + minThresholdNum);
+			print("Maximal threshold: " + maxThresholdNum);
+			print("Dark background: " + isDarkBackground);
+			print("Choice is: " + choiceStr);
+
+			//-------------------------------//
+			if (choiceStr == "try segmentation") {
+				// Try the segmentation and ask the user to check it
+				print("Try segmentation");
+				initThreshold();
+				run("Convert to Mask");
+				runMacro(utilsDir + "doWatershedFillHole.ijm", watershedFillHoleStr);
+
+				// Analyze Particles to show to the user all the particles that are selected
+				roiManager("reset");
+				selectImage("Mask");
+				run("Analyze Particles...", "  show=Overlay add");
+				print("Number of ROIs detected (Analyze Particles, all sizes): " + roiManager("count"));
+				runMacro(utilsDir + "setMultipleImagesLocation.ijm");
+				runMacro(utilsDir + "setTwoImagesLocation.ijm", imgToCompareStr + "||" + "Mask");
+				selectImage(imgToCompareStr);
+				roiManager("Show All without labels");
+
+				Dialog.createNonBlocking("Check Thresholding");
+				Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+				Dialog.addMessage("Check the thresholding on the image " + imgToCompareStr);
+				Dialog.addMessage("Please note that the particles may be more precisely defined in the next step.");
+				Dialog.addMessage("");
+				Dialog.addRadioButtonGroup("What do you want to do?", secondActionArray, secondActionArray.length, 1, secondActionArray[0]);
+				Dialog.show();
+
+				choiceStr = toLowerCase(Dialog.getRadioButton());
+				print("Choice is: " + choiceStr);
+
+				if (indexOf(choiceStr, "next step") >= 0) {
+					// Temporarily save the ROIs, to compare them with the ROIs of the "Analyze Particles" step
+					roiManager("save", tempRoiPath);
+					close(imgTitleAfterStr);
+					selectImage("Mask");
+					rename(imgTitleAfterStr);
+					roiManager("Show None");
+					retStr = choiceStr + "||" + thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" + isDarkBackground + "||" + watershedFillHoleStr;
+					return retStr;
+
+				} else if (indexOf(choiceStr, "previous step") >= 0) {
+					close("Mask");
+					roiManager("reset");
+					retStr = choiceStr + "||" + thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" + isDarkBackground + "||" + watershedFillHoleStr;
+					return retStr;
+
+				} else if (choiceStr == "stop macro") {
+					return "stop macro";
+
+				} else if (choiceStr == "reset") {
+					print("Reset image");
+					roiManager("reset");
+					continue;
+				} else {
+					exit("runInteractiveThreshold: this choice does not exist: " + choiceStr);
+				}
+
+			//-------------------------------//
+			} else if (indexOf(choiceStr, "previous step") >= 0) {
+				print("Go to the previous step");
+				close("Mask");
+				retStr = choiceStr + "||" + thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" + isDarkBackground + "||" + watershedFillHoleStr;
+				return retStr;
+
+			} else if (choiceStr == "stop macro") {
+				return "stop macro";
+			}
+		}
+	}
+
+	//------------------------------------------------------------
+	// 2.2 Batch mode
+	if (modeStr == "batch") {
+		print("Step: Thresholding...");
+		if (isDarkBackground == -1) isDarkBackground = 0;
+		selectImage(imgTitleBeforeStr);
+		runMacro(utilsDir + "setThreshold.ijm", thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" + isDarkBackground);
+		run("Convert to Mask");
+		runMacro(utilsDir + "doWatershedFillHole.ijm", watershedFillHoleStr);
+	}
+
+	//===========================================================//
+	// 3. Functions
+
+	function initThreshold() {
+		// Duplicate the input image as "Mask" and set its threshold
+		close(imgTitleAfterStr);
+		close("Mask");
+		selectImage(imgTitleBeforeStr);
+		run("Select None");
+		run("Duplicate...", "title=[" + imgTitleAfterStr + "]");
+		selectImage(imgTitleAfterStr);
+		run("Duplicate...", "title=Mask");
+		runMacro(utilsDir + "setMultipleImagesLocation.ijm");
+		selectImage("Mask");
+		runMacro(utilsDir + "setThreshold.ijm", thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" + isDarkBackground);
+	}
+
+	function isInArray(valueStr, inputArray) {
+		// Return 1 if valueStr is an element of inputArray (case does not matter)
+		for (i = 0; i < inputArray.length; i++) {
+			if (inputArray[i] == valueStr) return 1;
+		}
+		return 0;
+	}
+
+	function getArrayItem(valueStr, inputArray) {
+		// Return the element of inputArray equal to valueStr (case does not matter), or the first element
+		for (i = 0; i < inputArray.length; i++) {
+			if (inputArray[i] == valueStr) return inputArray[i];
+		}
+		return inputArray[0];
+	}
+}
