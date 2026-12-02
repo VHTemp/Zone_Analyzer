@@ -1,0 +1,65 @@
+---
+title: "Workflow"
+---
+
+```{mermaid}
+flowchart LR
+    IMG["Images<br/>(one .tif per image)"] --> ZOI["ZOI segmentation<br/>(zones)"]
+    IMG --> SOI["SOI segmentation<br/>(grayscale, RGB or Weka)"]
+    ZOI --> ZA["ZOI analysis"]
+    ZOI --> SA["SOI analysis"]
+    SOI --> SA
+    ZOI --> CA["Colocalization analysis"]
+    SOI --> CA
+    ZA --> RES["Quantification/<br/>(.csv tables)"]
+    SA --> RES
+    CA --> RES
+```
+
+## 1. Zones Of Interest (ZOI)
+
+`Plugins > Zone Analyzer > ZOI segmentation`
+
+- **Define New Zones Of Interest**: choose a segmenter and the channels used to see the zones.
+  All the images without ZOI for this segmenter are segmented one after the other.
+- **Check And Correct Zones Of Interest**: the images are opened one after the other with their ZOI.
+  The session can be continued later (last image checked saved).
+
+Segmenters (`za_library/ZOI_Segmenter_helper/`):
+
+| Segmenter | Zones | Starts from |
+|---|---|---|
+| Whole-tissue | `tissue` | the image (interactive segmentation) |
+| Whole-section | `section` | the image (automatic threshold) - old version, kept for previous analyses |
+| Remote-Injury | `Wound` + `Remote`, or `Uninjured` | the ZOI of Whole-tissue (run first if needed) |
+| Border-Zone-From-Wound | `Wound`, `BZ1`...`BZn`, `Remote` | the ZOI of Remote-Injury (run first if needed) |
+
+When the zones are corrected (Redraw, Combine, Remove), the zones never overlap: the area of the corrected
+zone is removed from the other zones. Each zone always has the same color (Wound blue, Uninjured yellow,
+Remote red, border zones green, tissue/section cyan).
+
+## 2. Signals Of Interest (SOI)
+
+`Plugins > Zone Analyzer > SOI segmentation`
+
+| Script | Images | Method |
+|---|---|---|
+| Interactive segmentation (grayscale) | grayscale, one or several channels | brightness, subtract background and blur, threshold, analyze particles |
+| Interactive segmentation (RGB) | RGB (e.g. histology) | color threshold, analyze particles |
+| Weka training | all | training of a Trainable Weka Segmentation model |
+| Weka segmentation | all | probability maps of the model, threshold, analyze particles |
+
+The settings are defined interactively on a few images (setup mode), then applied to all images.
+The SOI are saved in `SOI/<image>/<SOI name>.zip` (`<SOI name>_abs.txt` if there is no signal).
+
+## 3. Quantification
+
+`Plugins > Zone Analyzer > Analysis`
+
+| Script | Result |
+|---|---|
+| ZOI analysis | area of each zone and percentage of the total area |
+| SOI analysis | area covered by each SOI in each zone |
+| Colocalization analysis | number of SOI of a reference channel colocalizing with the other channels, in each zone |
+
+The tables are described in [Settings and results](settings.qmd).

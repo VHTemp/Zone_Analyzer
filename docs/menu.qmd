@@ -1,0 +1,27 @@
+---
+title: "Menu scripts"
+engine: knitr
+---
+
+The scripts of the menu `Plugins > Zone Analyzer` (folder `Fiji.app/plugins/Zone_Analyzer/`).
+This page is generated from the header of each script.
+
+```{r}
+#| results: asis
+source("R/parse_ijm.R")
+menu_dir <- file.path("..", "Zone_Analyzer")
+
+cat("## Zones Of Interest\n\n")
+for (f in sort(list.files(menu_dir, pattern = "\\.ijm$", full.names = TRUE))) {
+  tags <- read_ijm_header(f)
+  if (!is.null(tags)) {
+    print_ijm_doc(tags, level = 3)
+  }
+}
+
+cat("## Signals Of Interest\n\n")
+print_ijm_folder(file.path(menu_dir, "SOI_segmentation"), level = 3)
+
+cat("## Analysis\n\n")
+print_ijm_folder(file.path(menu_dir, "Analysis"), level = 3)
+```

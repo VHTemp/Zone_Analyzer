@@ -1,0 +1,25 @@
+---
+title: "Library reference"
+engine: knitr
+---
+
+The macros of the library `Fiji.app/macros/za_library/`, called by the scripts of the menu with `runMacro()`.
+This page is generated from the header of each macro.
+
+```{r}
+#| results: asis
+source("R/parse_ijm.R")
+lib_dir <- file.path("..", "za_library")
+
+cat("## core\n\n")
+cat("Bigger macros used by the scripts of the menu.\n\n")
+print_ijm_folder(file.path(lib_dir, "core"), level = 3)
+
+cat("## ZOI_Segmenter_helper\n\n")
+cat("Segmenters that help the user to define the Zones Of Interest (called by ZOI segmentation).\n\n")
+print_ijm_folder(file.path(lib_dir, "ZOI_Segmenter_helper"), level = 3)
+
+cat("## utils\n\n")
+cat("Small basic macros.\n\n")
+print_ijm_folder(file.path(lib_dir, "utils"), level = 3)
+```
