@@ -1,0 +1,129 @@
+---
+title: "Settings and results"
+---
+
+## Settings (`za_setting/`)
+
+The settings are saved so that the analysis can be reproduced and continued later.
+
+### `general_setting.csv`
+
+Created the first time a project is used (one row per channel).
+
+| Column | Description |
+|---|---|
+| `nameChannel` | name of the channel (marker), e.g. DAPI. `RGB` for RGB images |
+| `colorChannel` | lookup table (color) of the channel |
+| `positionChannel` | position of the channel in the image (0 = first channel) |
+
+### `ZOI/<segmenter>/`
+
+| File | Description |
+|---|---|
+| `usedChannels.csv` | channels used to see the zones (`nameChannelUse`, `indexChannelUse`, `nameChannelNotUse`, `indexChannelNotUse`) |
+| `lastCheckedImgIndex.txt` | index of the last image checked with "Check And Correct Zones Of Interest" |
+| `thresholdSetting.csv` | segmentation settings (Whole-tissue), see below |
+
+### `SOI/`
+
+| File | Description |
+|---|---|
+| `thresholdSetting.csv` | segmentation settings of each channel (Interactive segmentation (grayscale)), see below |
+| `usedChannels.csv` | channels chosen for the segmentation |
+| `colorThresholdSetting.csv` | color threshold of each marker (Interactive segmentation (RGB)), see below |
+| `<name>_WekaModel/` | Weka model, see below |
+
+### `thresholdSetting.csv`
+
+Settings of `runInteractiveSegmentation`, one row per channel (or per Weka class).
+
+| Column | Step | Description |
+|---|---|---|
+| `channel` | | name of the channel / class |
+| `needConversion` | | 1 if the image was RGB and converted to 8-bit |
+| `minBrightness`, `maxBrightness` | brightness | display range applied to the image |
+| `subtBackgroundSigma` | subtract background | rolling ball radius (pixels), 0 = no subtraction |
+| `subtBackgroundOptStr` | subtract background | options: light, create, sliding, disable (or none) |
+| `blurSigma` | blur | sigma of the Gaussian blur, 0 = no blur |
+| `thresholdMethod` | threshold | automatic method (e.g. Otsu) or Manual |
+| `minThreshold`, `maxThreshold` | threshold | threshold of the Manual method |
+| `darkBackground` | threshold | 1 = dark background, 0 = light background |
+| `watershedFillHole` | threshold | None, Watershed, Fill Hole, or both (in the chosen order) |
+| `minSize`, `maxSize` | analyze particles | size of the particles (calibrated unit^2) |
+| `minCircularity`, `maxCircularity` | analyze particles | circularity of the particles (0-1) |
+| `edgesExclusion` | analyze particles | 1 = particles on the edges excluded |
+| `holesInclusion` | analyze particles | 1 = holes included in the particles |
+
+### `colorThresholdSetting.csv`
+
+Settings of Interactive segmentation (RGB), one row per marker (record of the settings used).
+
+| Column | Description |
+|---|---|
+| `marker` | name of the marker |
+| `colorSpace` | HSB, RGB, Lab or YUV |
+| `blurSigma` | sigma of the Gaussian blur |
+| `top`, `middle`, `bottom` | filter and threshold of each panel of the Color Threshold: `Pass\|min\|max` or `Stop\|min\|max` |
+| `minSize`, `maxSize`, `minCircularity`, `maxCircularity` | settings of Analyze Particles |
+| `watershed`, `edgesExclusion`, `holesInclusion` | 1 = yes, 0 = no |
+
+### Weka model (`SOI/<name>_WekaModel/`)
+
+| File | Description |
+|---|---|
+| `trainingSetting.csv` | `nameChannels`, `useForTraining` (1/0), `colorChannel`, `convertToRGB` (rgb image / stack image), `classList` |
+| `<name>_WekaModel.arff` | training data |
+| `<name>_WekaModel.model` | classifier |
+| `thresholdSetting.csv` | segmentation settings of each class (Weka segmentation) |
+
+## Results (`Quantification/`)
+
+### `zoi_area/<segmenter>_zoi_area.csv`
+
+One row per zone and per image.
+
+| Column | Description |
+|---|---|
+| `image` | image |
+| `zone` | name of the zone |
+| `area` | area of the zone (calibrated unit) |
+| `unit` | unit of the areas |
+| `total_area` | sum of the areas of all the zones of the image |
+| `perc_area` | area of the zone / total area x 100 |
+
+### `soi_area/<segmenter>_<SOI names>.csv`
+
+One row per image, SOI and zone.
+
+| Column | Description |
+|---|---|
+| `Image` | image |
+| `Marker` | name of the SOI (channel / marker / class) |
+| `Zone` | name of the zone |
+| `Area_ZOI` | area of the zone |
+| `perc_SOI_relativeto_ZOI` | percentage of the area of the zone covered by the SOI |
+| `Area_SOI` | area of the zone covered by the SOI |
+| `totArea_SOI` | sum of `Area_SOI` of all the SOI analyzed in this zone |
+| `perc_SOI_relativeto_totSOI` | `Area_SOI` / `totArea_SOI` x 100 |
+| `Unit` | unit of the areas |
+
+### `colocalization/`
+
+`Colocalization_<channels>_in_<reference>.csv`: one row per SOI of the reference channel.
+
+| Column | Description |
+|---|---|
+| `image` | image |
+| `id` | name of the SOI (ROI) of the reference channel |
+| `zone` | zone containing the centroid of the SOI (`none` if outside all zones) |
+| `<channel>` | 1 if at least *overlap factor* % of the SOI is covered by the SOI of this channel, 0 otherwise |
+| `<channel1>-<channel2>...` | 1 if the SOI colocalizes with each channel of the combination |
+
+`Resum_Colocalization_<channels>_in_<reference>.csv`: number of colocalization events.
+
+| Column | Description |
+|---|---|
+| `image` | image |
+| `combination` | channel or combination of channels |
+| `zone` | name of the zone |
+| `count` | number of SOI of the reference channel of this zone that colocalize with the combination |

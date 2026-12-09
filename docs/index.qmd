@@ -1,0 +1,45 @@
+---
+title: "Zone Analyzer"
+subtitle: "An ImageJ / Fiji plugin to quantify signals in zones of interest"
+---
+
+Zone Analyzer is an ImageJ / Fiji plugin, written in the ImageJ macro language, to:
+
+1. define **Zones Of Interest (ZOI)** in images (whole tissue, wound / remote regions, border zones...),
+2. define **Signals Of Interest (SOI)** in each image (grayscale threshold, color threshold or Trainable Weka Segmentation),
+3. **quantify** the SOI in each zone (area of the zones, area covered by each signal, colocalization).
+
+Author: Dr. Vincent Hisler, Jazwinska lab, University of Fribourg.
+Source code: <https://github.com/VHTemp/Zone_Analyzer>
+
+## Requirements
+
+- [Fiji](https://fiji.sc) with ImageJ 1.54p or later (`Help > Update ImageJ...`).
+- MorphoLibJ (update site **IJPB-plugins**), used by the Whole-tissue segmenter.
+- Trainable Weka Segmentation (included in Fiji), used by the Weka scripts.
+
+The plugins are checked when a script of Zone Analyzer starts.
+
+## Installation
+
+1. Copy the folder `za_library/` into `Fiji.app/macros/`.
+2. Copy the folder `Zone_Analyzer/` into `Fiji.app/plugins/`.
+3. Restart Fiji. The scripts are in `Plugins > Zone Analyzer`.
+
+When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (some files were renamed).
+
+## Images
+
+- All the images of a project are in one folder (any name), one `.tif` / `.tiff` file per image.
+- Multichannel images: the channels are in the "C" dimension of the image (not saved as slices).
+- The names of the images must not contain spaces. If they do, Zone Analyzer proposes to rename them
+  (and the files linked to them).
+- Images displayed as a composite are saved again with the display mode "Color" (pixel values are not modified).
+- The first time a project is used, the name and the color of each channel are asked
+  (saved in `za_setting/general_setting.csv`).
+
+## Good to know
+
+- The Log window shows every macro called (`call: <name>`): in case of error, it shows where the macro stopped.
+- When a macro ends with an error, the windows are left open (Debug window, images) to understand the error.
+- "Stop Macro" in a dialog stops the plugin and closes the windows (the Log is kept).
