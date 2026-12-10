@@ -5,9 +5,9 @@
  *              Return 1 is present or 0 is absent. 
  *              Usefull to count how many time a specific channel was segmented, or get name of images for those the images was segmented. 
  *
- * @usage       isSaved = runMacro(utilsDir + "isSoiSaved.ijm", soiDir + "||"+ imgTitle + "||" + nameChannel);
+ * @usage       isSaved = runMacro(utilsDir + "isSoiSaved.ijm", dir + "||"+ imgTitle + "||" + nameChannel);
  *
- * @param soiDir  full path of the directory to SOI (e.g. parent/SOI/)
+ * @param dir  full path of the directory to SOI (e.g. parent/SOI/) or Colocalization (e.g. parent/Colocalization/)
  *        imgTitle  name of the image to check
  *        nameChannel  name of the channel to check
  *
@@ -22,19 +22,21 @@
 // 1. Initialization
 // 2. Main code
 
+var macroNameStr = "isSoiSaved"; // name of the macro: shows in the Debug window where the code stopped
+
 macro "isSoiSaved" {
 	// 1. Initialization
 	requires("1.54p");
 	print("call: isSoiSaved");
 	
 	arg = getArgument();
-	soiDir = arg[0];
+	dir = arg[0];
 	imgTitle = arg[1];
 	nameChannel = arg[2];
 	
-	// 1 if the SOI of the channel was saved for the image
-	imgSoiDir = soiDir + imgTitle + "/";
-	if (File.exists(imgSoiDir + nameChannel + ".zip")) return 1;
-	if (File.exists(imgSoiDir + nameChannel + "_abs.txt")) return 1;
+	// 2. Main code: if the SOI of the channel was saved for the image
+	imgDir = dir + imgTitle + "/";
+	if (File.exists(imgDir + nameChannel + ".zip")) return 1;
+	if (File.exists(imgDir + nameChannel + "_abs.txt")) return 1;
 	return 0;
 }
