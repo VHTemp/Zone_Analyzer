@@ -1,0 +1,160 @@
+/**
+ * @name        synchronizeWindows
+ * @location    Fiji/macros/za_library/utils/
+ * @description JavaScript used by Segmentation_Viewer (the macro language cannot do it):
+ *                - keeps the size and the location of the windows shown (a zoom no longer enlarges a window):
+ *                  checked every 100 ms by a timer, which stops by itself when the macro is no longer running,
+ *                - same zoom and same position in all the windows shown (zoom with the mouse wheel too),
+ *                - cursor and slice synchronized with the tool Analyze > Tools > Synchronize Windows.
+ *              Only the windows shown are used (an image hidden by the batch mode has no window).
+ *
+ * @usage       jsStr = "var keepInt = 1; var syncInt = 1;\n" + File.openAsString(utilsDir + "synchronizeWindows.js");
+ *              eval("script", jsStr);
+ *
+ * @param keepInt  1: start (or restart) for the windows shown. 0: stop everything (timer and tool).
+ * @param syncInt  1: zoom, position, cursor and slice synchronized. 0: only the size of the windows is kept.
+ *
+ * @return      nothing (errors are written in the Log window)
+ */
+
+var IJ = Java.type('ij.IJ');
+var WindowManager = Java.type('ij.WindowManager');
+var Interpreter = Java.type('ij.macro.Interpreter');
+var SyncWindows = Java.type('ij.plugin.frame.SyncWindows');
+var WindowEvent = Java.type('java.awt.event.WindowEvent');
+var Rectangle = Java.type('java.awt.Rectangle');
+var Timer = Java.type('javax.swing.Timer');
+var Vector = Java.type('java.util.Vector');
+var Integer = Java.type('java.lang.Integer');
+
+// 1. Stop the timer of the previous windows
+var oldTimer = IJ.getProperty('ZoneAnalyzer.windowTimer');
+if (oldTimer != null) oldTimer.stop();
+IJ.setProperty('ZoneAnalyzer.windowTimer', null);
+
+// 2. Windows shown, with their size and location
+var winArray = [];
+var boundsArray = [];
+var idVector = new Vector();
+var idArray = WindowManager.getIDList();
+if (idArray != null) {
+	for (var i = 0; i < idArray.length; i++) {
+		var imp = WindowManager.getImage(idArray[i]);
+		if (imp != null && imp.getWindow() != null) {
+			winArray.push(imp.getWindow());
+			boundsArray.push(new Rectangle(imp.getWindow().getBounds()));
+			idVector.add(Integer.valueOf(idArray[i]));
+		}
+	}
+}
+
+// 3. Tool Synchronize Windows (cursor and slice): the windows shown are selected in its list
+//    (same as the buttons "Unsynchronize All" then "Synchronize All", for these windows only)
+var sw = SyncWindows.getInstance();
+if (keepInt == 0 || syncInt == 0) {
+	if (sw != null) sw.windowClosing(new WindowEvent(sw, WindowEvent.WINDOW_CLOSING));
+} else {
+	if (sw == null) sw = new SyncWindows();
+	var cls = SyncWindows.class;
+	var removeMethod = cls.getDeclaredMethod('removeAllWindows', Java.to([], 'java.lang.Class[]'));
+	removeMethod.setAccessible(true);
+	removeMethod.invoke(sw, Java.to([], 'java.lang.Object[]'));
+	var addMethod = cls.getDeclaredMethod('addWindows', Java.to([Vector.class], 'java.lang.Class[]'));
+	addMethod.setAccessible(true);
+	addMethod.invoke(sw, Java.to([idVector], 'java.lang.Object[]'));
+	var listField = cls.getDeclaredField('wList');
+	listField.setAccessible(true);
+	var mapField = cls.getDeclaredField('vListMap');
+	mapField.setAccessible(true);
+	var wList = listField.get(sw);
+	var vListMap = mapField.get(sw);
+	if (wList != null && vListMap != null) {
+		for (var k = 0; k < vListMap.size(); k++) {
+			if (idVector.contains(vListMap.get(k))) wList.select(k);
+			else wList.deselect(k);
+		}
+	}
+}
+
+// 4. Timer: size of the windows kept, same zoom and position in all the windows
+//    stateArray[i]: zoom and center of the view of window i, as last seen or set here: a window whose state
+//    differs was changed by the user (zoom, scroll, hand tool)
+var stateArray = [];
+
+function getState(ic) {
+	// Zoom and center of the view (image coordinates) of canvas ic
+	var r = ic.getSrcRect();
+	return [ic.getMagnification(), r.x + r.width / 2, r.y + r.height / 2];
+}
+
+function isChanged(ic, state) {
+	// true if the zoom or the center of the view of canvas ic is not state
+	var now = getState(ic);
+	return Math.abs(now[0] - state[0]) > 1e-6 || Math.abs(now[1] - state[1]) >= 1 || Math.abs(now[2] - state[2]) >= 1;
+}
+
+function center(ic, mag, cx, cy) {
+	// View of canvas ic centered on (cx, cy)
+	var w = Math.round(ic.getWidth() / mag);
+	var h = Math.round(ic.getHeight() / mag);
+	ic.setSourceRect(new Rectangle(Math.round(cx - w / 2), Math.round(cy - h / 2), w, h));
+}
+
+function applyState(win, state) {
+	// Zoom and view center of state, canvas adapted to the window (as when the user resizes a window)
+	var ic = win.getCanvas();
+	ic.setMagnification(state[0]);
+	center(ic, state[0], state[1], state[2]);
+	win.validate();
+	win.doLayout();
+	center(ic, state[0], state[1], state[2]);
+	ic.repaint();
+}
+
+function tick() {
+	// The macro is no longer running (stopped or aborted): the timer stops
+	if (Interpreter.getInstance() == null) {
+		var timer = IJ.getProperty('ZoneAnalyzer.windowTimer');
+		if (timer != null) timer.stop();
+		IJ.setProperty('ZoneAnalyzer.windowTimer', null);
+		return;
+	}
+	var sourceInt = -1;
+	for (var i = 0; i < winArray.length; i++) {
+		var win = winArray[i];
+		if (!win.isShowing()) continue;
+		var ic = win.getCanvas();
+		// The window was enlarged, reduced or moved (zoom, mouse): back to its size and location,
+		// the zoom is kept and the view is centered on the cursor (or on the center of the view)
+		if (!win.getBounds().equals(boundsArray[i])) {
+			var p = ic.getCursorLoc();
+			var state = getState(ic);
+			if (p.x >= 0 && p.y >= 0 && p.x < ic.getImage().getWidth() && p.y < ic.getImage().getHeight()) {
+				state[1] = p.x;
+				state[2] = p.y;
+			}
+			win.setBounds(boundsArray[i]);
+			applyState(win, state);
+		}
+		if (sourceInt < 0 && isChanged(ic, stateArray[i])) sourceInt = i;
+	}
+	if (sourceInt < 0) return;
+	// The zoom or the position of a window changed: same zoom and position in the other windows
+	stateArray[sourceInt] = getState(winArray[sourceInt].getCanvas());
+	if (syncInt == 0) return;
+	for (var j = 0; j < winArray.length; j++) {
+		if (j == sourceInt || !winArray[j].isShowing()) continue;
+		applyState(winArray[j], stateArray[sourceInt]);
+		stateArray[j] = getState(winArray[j].getCanvas());
+	}
+}
+
+if (keepInt == 1 && winArray.length > 0) {
+	for (var n = 0; n < winArray.length; n++) {
+		if (syncInt == 1 && n > 0) applyState(winArray[n], stateArray[0]);
+		stateArray[n] = getState(winArray[n].getCanvas());
+	}
+	var timer = new Timer(100, function(e) { tick(); });
+	timer.start();
+	IJ.setProperty('ZoneAnalyzer.windowTimer', timer);
+}
