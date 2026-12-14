@@ -37,7 +37,7 @@
 var macroNameStr = "Interactive_segmentation_(grayscale)"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir;
 var imgDir, parentDir, settingDir, soiSettingDir, soiDir;
-var imgArray, nameChannelArray, usedChannelArray;
+var imgArray, nameChannelArray, colorChannelArray, usedChannelArray;
 var initChannelsInt, initSlicesInt, initFramesInt, refImgTitleStr;
 
 macro "Interactive_segmentation_(grayscale)" {
@@ -194,6 +194,7 @@ macro "Interactive_segmentation_(grayscale)" {
 			print(nameChannelArray[c] + " was selected for segmentation");
 			selectImage(channelTitleStr);
 			rename(nameChannelArray[c]);
+			setChannelColor(colorChannelArray[c]);
 			retStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannelArray[c] + "||" + soiSettingDir + "||" + modeStr + "||" +
 							  "brightness,sbb,threshold,analyzeParticle");
 			if (isStopRequested(retStr)) return retStr;
@@ -266,17 +267,35 @@ macro "Interactive_segmentation_(grayscale)" {
 	}
 
 	function loadGeneralSetting() {
-		// Load the names of the channels from general_setting.csv
+		// Load the names and the colors of the channels from general_setting.csv
 		close("general_setting.csv");
 		Table.open(settingDir + "general_setting.csv");
 		if (!Table.columnExists("nameChannel", "general_setting.csv")) stopMacro("general_setting.csv is corrupted:\n" + settingDir);
 		nameChannelArray = Table.getColumn("nameChannel", "general_setting.csv");
 		nameChannelArray = Array.deleteValue(nameChannelArray, "");
+		colorChannelArray = newArray(nameChannelArray.length);
+		for (c = 0; c < nameChannelArray.length; c++) {
+			colorChannelArray[c] = "Grays";
+		}
+		if (Table.columnExists("colorChannel", "general_setting.csv")) {
+			for (c = 0; c < nameChannelArray.length; c++) {
+				colorChannelArray[c] = Table.getString("colorChannel", c, "general_setting.csv");
+			}
+		}
 		close("general_setting.csv");
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		print("Channels: ");
 		Array.print(nameChannelArray);
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+	}
+
+	function setChannelColor(colorChannelStr) {
+		// Display the current image with the color (LUT) chosen for the channel at the start of the project
+		// (only the display changes, not the pixel values)
+		lutArray = getList("LUTs");
+		for (l = 0; l < lutArray.length; l++) {
+			if (lutArray[l] == colorChannelStr) run(colorChannelStr);
+		}
 	}
 
 	function isInArray(valueStr, inputArray) {

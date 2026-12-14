@@ -3,7 +3,8 @@
  * @location    Fiji/macros/za_library/core/
  * @description Threshold step of runInteractiveSegmentation.
  *                - setup mode: the user chooses a threshold method (or a manual threshold), the background and
- *                  the "Watershed / Fill Holes" option, tries the segmentation and validates it
+ *                  the "Watershed / Fill Holes" option, tries the segmentation and validates it. The 'Threshold'
+ *                  window is open only while the threshold is defined (it colors in red every active image)
  *                - batch mode: the saved threshold is applied and the image is converted to a mask
  *
  * @usage       retStr = runMacro(coreDir + "runInteractiveThreshold.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
@@ -95,10 +96,12 @@ macro "runInteractiveThreshold" {
 		}
 
 		runMacro(utilsDir + "setROIManagerLocation.ijm");
-		runMacro(utilsDir + "setThresholdLocation.ijm");
 
 		while (true) {
 			initThreshold();
+			// The 'Threshold' window is opened only now, when the Mask is the active image (see closeThresholdWindow)
+			runMacro(utilsDir + "setThresholdLocation.ijm");
+			selectImage("Mask");
 
 			// Ask to define / try the threshold method
 			Dialog.createNonBlocking("Threshold Step");
@@ -133,6 +136,7 @@ macro "runInteractiveThreshold" {
 			if (choiceStr == "try segmentation") {
 				// Try the segmentation and ask the user to check it
 				print("Try segmentation");
+				closeThresholdWindow();
 				initThreshold();
 				run("Convert to Mask");
 				runMacro(utilsDir + "doWatershedFillHole.ijm", watershedFillHoleStr);
@@ -188,6 +192,7 @@ macro "runInteractiveThreshold" {
 			//-------------------------------//
 			} else if (indexOf(choiceStr, "previous step") >= 0) {
 				print("Go to the previous step");
+				closeThresholdWindow();
 				close("Mask");
 				retStr = choiceStr + "||" + thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" + isDarkBackground + "||" + watershedFillHoleStr;
 				return retStr;
@@ -223,7 +228,21 @@ macro "runInteractiveThreshold" {
 		run("Duplicate...", "title=Mask");
 		runMacro(utilsDir + "setMultipleImagesLocation.ijm");
 		selectImage("Mask");
+		// The threshold is displayed in red: it would not be visible on a channel displayed in red, so the Mask is
+		// displayed in grays (not with an inverting LUT, which changes the result of the automatic thresholds)
+		if (bitDepth() != 24 && !is("Inverting LUT")) run("Grays");
 		runMacro(utilsDir + "setThreshold.ijm", thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" + isDarkBackground);
+	}
+
+	function closeThresholdWindow() {
+		// While the 'Threshold' window is open, ImageJ applies a threshold (displayed in red) to each image that
+		// becomes the active image. The window is closed as soon as it is not needed anymore, and the thresholds
+		// displayed on the images are removed (only the display changes, not the pixel values).
+		close("Threshold");
+		for (i = 1; i <= nImages; i++) {
+			selectImage(i);
+			resetThreshold;
+		}
 	}
 
 	function isInArray(valueStr, inputArray) {

@@ -281,13 +281,20 @@ macro "ZOI_segmentation" {
 			print("Select the channels for the segmentation");
 			run("Split Channels");
 			runMacro(utilsDir + "setMultipleImagesLocation.ijm");
-			mergeOptionStr = "";
-			for (u = 0; u < usedChannelArray.length; u++) {
-				channelIndexInt = getIndexInArray(usedChannelArray[u], nameChannelArray);
-				mergeOptionStr = mergeOptionStr + "c" + (u + 1) + "=[C" + (channelIndexInt + 1) + "-" + imgTitle + "] ";
-				print("Select channel C" + (channelIndexInt + 1) + " (" + usedChannelArray[u] + ")");
+			if (usedChannelArray.length == 1) {
+				// "Merge Channels" does nothing with a single channel: the chosen channel is selected directly
+				channelIndexInt = getIndexInArray(usedChannelArray[0], nameChannelArray);
+				print("Select channel C" + (channelIndexInt + 1) + " (" + usedChannelArray[0] + ")");
+				selectImage("C" + (channelIndexInt + 1) + "-" + imgTitle);
+			} else {
+				mergeOptionStr = "";
+				for (u = 0; u < usedChannelArray.length; u++) {
+					channelIndexInt = getIndexInArray(usedChannelArray[u], nameChannelArray);
+					mergeOptionStr = mergeOptionStr + "c" + (u + 1) + "=[C" + (channelIndexInt + 1) + "-" + imgTitle + "] ";
+					print("Select channel C" + (channelIndexInt + 1) + " (" + usedChannelArray[u] + ")");
+				}
+				run("Merge Channels...", mergeOptionStr + "create");
 			}
-			run("Merge Channels...", mergeOptionStr + "create");
 			run("Flatten");
 			close("\\Others");
 			rename(imgTitle);
