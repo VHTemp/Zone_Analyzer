@@ -20,8 +20,11 @@ for (f in sort(list.files(menu_dir, pattern = "\\.ijm$", full.names = TRUE))) {
 }
 
 cat("## Signals Of Interest\n\n")
-print_ijm_folder(file.path(menu_dir, "SOI_segmentation"), level = 3)
+print_ijm_folder(file.path(menu_dir, "SOI_Segmentation"), level = 3)
 
 cat("## Analysis\n\n")
 print_ijm_folder(file.path(menu_dir, "Analysis"), level = 3)
+
+cat("## Validation\n\n")
+print_ijm_folder(file.path(menu_dir, "Validation"), level = 3)
 ```

@@ -22,6 +22,11 @@
  *              reference channel (image, id, zone, 1/0 for each channel and each combination)
  *              Quantification/colocalization/Resum_Colocalization_<channels>_in_<reference>.csv : number of
  *              colocalization events per image, combination and zone
+ *              Colocalization/<image>/<combination>_in_<reference>.zip : SOI of the reference channel that colocalize
+ *              with the channel or combination of channels (or <combination>_in_<reference>_abs.txt if none),
+ *              used by Segmentation_Viewer
+ *              za_setting/Colocalization/Colocalization_<channels>_in_<reference>_setting.csv : settings used
+ *              (reference channel, channels, overlap factor, date)
  *              HOW_TO_CITE.txt
  */
 
@@ -32,12 +37,12 @@
 //    2.2 Colocalization settings
 //    2.3 Combinations of channels
 //    2.4 Colocalization analysis of each image
-//    2.5 Save the tables
+//    2.5 Save the tables and the settings
 // 3. Functions
 
 var macroNameStr = "Colocalization_analysis"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir;
-var imgDir, parentDir, settingDir, soiDir, zoiDir, quantifDir;
+var imgDir, parentDir, settingDir, soiDir, zoiDir, quantifDir, colocDir, settingColocDir;
 var imgArray, useChannelArray, refChannel, nonRefChannelArray, overlapFactorNum;
 var channelCombiArray, trueChannelCombiArray, tableNameStr;
 
@@ -209,6 +214,9 @@ macro "Colocalization_analysis" {
 		}
 		print("Second level of colocalization done!");
 
+		// ROIs of the SOI of the reference channel that colocalize (checked with Segmentation_Viewer)
+		saveColocRois(imgTitle, refZipPath, firstRowInt, refCountInt);
+
 		// Summary: number of colocalization events per combination and zone
 		for (k = 0; k < channelCombiArray.length; k++) {
 			combiStr = channelCombiArray[k];
@@ -235,8 +243,9 @@ macro "Colocalization_analysis" {
 	setBatchMode(false);
 
 	//------------------------------------------------------------
-	// 2.5 Save the tables
+	// 2.5 Save the tables and the settings
 	if (detailRowInt == 0) stopMacro("No image could be analyzed (no image with ZOI and SOI of the reference channel).");
+	saveColocSetting();
 	Table.update(tableNameStr);
 	Table.save(quantifDir + tableNameStr, tableNameStr);
 	Table.update("Resum_" + tableNameStr);
@@ -245,7 +254,8 @@ macro "Colocalization_analysis" {
 	print("Name of the tables: " + tableNameStr + " and Resum_" + tableNameStr);
 
 	runMacro(utilsDir + "closeAllWindows.ijm");
-	showMessage("Zone Analyzer", "Colocalization analysis done!\nThe tables are in:\n" + quantifDir);
+	showMessage("Zone Analyzer", "Colocalization analysis done!\nThe tables are in:\n" + quantifDir +
+				"\n \nThe SOI that colocalize are in:\n" + colocDir);
 
 	//===========================================================//
 	// 3. Functions
@@ -274,6 +284,8 @@ macro "Colocalization_analysis" {
 		soiDir = dirArray[2];
 		zoiDir = dirArray[3];
 		quantifDir = runMacro(utilsDir + "ensureDirectory.ijm", "colocalization||" + dirArray[4]);
+		colocDir = runMacro(utilsDir + "ensureDirectory.ijm", "Colocalization||" + parentDir);
+		settingColocDir = runMacro(utilsDir + "ensureDirectory.ijm", "Colocalization||" + settingDir);
 		imgArray = split(runMacro(utilsDir + "getImageList.ijm", imgDir), "(\\|\\|)");
 	}
 
@@ -369,6 +381,58 @@ macro "Colocalization_analysis" {
 		close("Resum_" + tableNameStr);
 		Table.create(tableNameStr);
 		Table.create("Resum_" + tableNameStr);
+	}
+
+	function saveColocRois(imgTitle, refZipPath, firstRowInt, refCountInt) {
+		// For each channel and combination of channels, save the SOI of the reference channel that colocalize:
+		// Colocalization/<image>/<combination>_in_<reference>.zip, or <combination>_in_<reference>_abs.txt if none
+		// Note: no runMacro here: a called macro that ends with "return" stops the batch mode of this macro
+		imgColocDir = colocDir + imgTitle + "/";
+		if (!File.isDirectory(imgColocDir)) File.makeDirectory(imgColocDir);
+		selectImage("blackImg");
+		roiManager("reset");
+		roiManager("open", refZipPath);
+		for (k = 0; k < channelCombiArray.length; k++) {
+			combiStr = channelCombiArray[k];
+			nameStr = combiStr + "_in_" + refChannel;
+			indexArray = newArray();
+			countInt = 0;
+			for (r = 0; r < refCountInt; r++) {
+				if (Table.get(combiStr, firstRowInt + r, tableNameStr) == 1) {
+					indexArray[countInt] = r;
+					countInt++;
+				}
+			}
+			if (countInt == 0) {
+				File.saveString("", imgColocDir + nameStr + "_abs.txt");
+				if (File.exists(imgColocDir + nameStr + ".zip")) File.delete(imgColocDir + nameStr + ".zip");
+			} else {
+				roiManager("select", indexArray);
+				roiManager("save selected", imgColocDir + nameStr + ".zip");
+				roiManager("deselect");
+				if (File.exists(imgColocDir + nameStr + "_abs.txt")) File.delete(imgColocDir + nameStr + "_abs.txt");
+			}
+		}
+		roiManager("reset");
+		run("Select None");
+		print("SOI that colocalize saved in " + imgColocDir);
+	}
+
+	function saveColocSetting() {
+		// Save the settings of the analysis in za_setting/Colocalization/ (one file per analysis)
+		settingTableStr = substring(tableNameStr, 0, lengthOf(tableNameStr) - 4) + "_setting.csv";
+		getDateAndTime(yearInt, monthInt, dayOfWeekInt, dayOfMonthInt, hourInt, minuteInt, secondInt, msecInt);
+		dateStr = "" + yearInt + "-" + IJ.pad(monthInt + 1, 2) + "-" + IJ.pad(dayOfMonthInt, 2) + " " + IJ.pad(hourInt, 2) + ":" + IJ.pad(minuteInt, 2);
+		close(settingTableStr);
+		Table.create(settingTableStr);
+		Table.set("referenceChannel", 0, refChannel);
+		Table.set("channels", 0, String.join(nonRefChannelArray, "-"));
+		Table.set("overlapFactor", 0, overlapFactorNum);
+		Table.set("date", 0, dateStr);
+		Table.update(settingTableStr);
+		Table.save(settingColocDir + settingTableStr, settingTableStr);
+		close(settingTableStr);
+		print("Settings saved in " + settingColocDir + settingTableStr);
 	}
 
 	function getSoiZipPath(imgSoiDir, soiNameStr) {

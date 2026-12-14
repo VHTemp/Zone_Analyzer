@@ -31,6 +31,7 @@ When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (
 | Analysis | ZOI analysis | Area of each zone |
 | Analysis | SOI analysis | Area of each SOI in each zone |
 | Analysis | Colocalization analysis | Colocalization of the SOI in each zone |
+| Validation | Segmentation Viewer | Check the ZOI, the SOI and the colocalizations, image by image |
 
 ## Workflow
 
@@ -46,6 +47,9 @@ flowchart LR
     ZA --> RES["Quantification/<br/>(.csv tables)"]
     SA --> RES
     CA --> RES
+    ZOI --> SV["Segmentation Viewer<br/>(check)"]
+    SOI --> SV
+    CA --> SV
 ```
 
 ## Folders of a project
@@ -61,11 +65,14 @@ flowchart LR
     P --> SOI["SOI/"]
     P --> ZOI["ZOI/"]
     P --> Q["Quantification/"]
+    P --> COL["Colocalization/"]
     SET --> GS["general_setting.csv<br/>name, color and position of the channels"]
     SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model"]
     SET --> SETZOI["ZOI/<br/>one folder per segmenter:<br/>settings used to define the ZOI"]
+    SET --> SETCOL["Colocalization/<br/>settings of each colocalization analysis"]
     SOI --> SOIIMG["one folder per image:<br/>[SOI name].zip or [SOI name]_abs.txt"]
     ZOI --> ZOISEG["one folder per segmenter:<br/>[image].zip"]
+    COL --> COLIMG["one folder per image:<br/>[combination]_in_[reference].zip<br/>or [combination]_in_[reference]_abs.txt"]
     Q --> QZ["zoi_area/"]
     Q --> QS["soi_area/"]
     Q --> QC["colocalization/"]
@@ -94,6 +101,9 @@ flowchart TB
             ZA["ZOI_analysis"]
             SA["SOI_analysis"]
             CA["Colocalization_analysis"]
+        end
+        subgraph VAL["Validation/"]
+            SV["Segmentation_Viewer"]
         end
     end
     subgraph LIB["macros/za_library/"]
@@ -128,6 +138,7 @@ flowchart TB
     WS --> WEK
     CORE --> UT
     ANA --> UT
+    VAL --> UT
 ```
 
 ## Documentation

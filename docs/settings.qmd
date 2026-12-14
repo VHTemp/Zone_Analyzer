@@ -33,6 +33,17 @@ Created the first time a project is used (one row per channel).
 | `colorThresholdSetting.csv` | color threshold of each marker (Interactive segmentation (RGB)), see below |
 | `<name>_WekaModel/` | Weka model, see below |
 
+### `Colocalization/`
+
+`Colocalization_<channels>_in_<reference>_setting.csv`: settings of a colocalization analysis (one row).
+
+| Column | Description |
+|---|---|
+| `referenceChannel` | reference channel |
+| `channels` | other channels, separated by "-" |
+| `overlapFactor` | percentage of the area of a SOI of the reference channel that must be covered by a channel |
+| `date` | date of the analysis |
+
 ### `thresholdSetting.csv`
 
 Settings of `runInteractiveSegmentation`, one row per channel (or per Weka class).
@@ -127,3 +138,13 @@ One row per image, SOI and zone.
 | `combination` | channel or combination of channels |
 | `zone` | name of the zone |
 | `count` | number of SOI of the reference channel of this zone that colocalize with the combination |
+
+## SOI that colocalize (`Colocalization/`)
+
+Saved by Colocalization analysis in the project folder, and read by Segmentation Viewer:
+one folder per image, one file per channel or combination of channels.
+
+| File | Description |
+|---|---|
+| `<combination>_in_<reference>.zip` | SOI of the reference channel that colocalize with the channel or combination (e.g. `GFP-RFP_in_DAPI.zip`) |
+| `<combination>_in_<reference>_abs.txt` | empty file: no SOI of the reference channel colocalizes in this image |

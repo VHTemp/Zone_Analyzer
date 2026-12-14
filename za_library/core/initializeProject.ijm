@@ -4,7 +4,8 @@
  * @description Prepare the project folder (parent folder of the image folder) for Zone Analyzer:
  *                - create the folders za_setting (+ SOI, ZOI), SOI, ZOI and Quantification if they do not exist
  *                - rename the images whose name contains spaces (spaces replaced by "_"), after confirmation.
- *                  The files linked to these images (ZOI .zip, SOI folders, probability maps) are renamed too.
+ *                  The files linked to these images (ZOI .zip, SOI folders, probability maps, colocalization folders)
+ *                  are renamed too.
  *                - create za_setting/general_setting.csv (name, color and position of each channel) if it does not exist
  *                - write / update HOW_TO_CITE.txt in the project folder
  *
@@ -119,7 +120,7 @@ macro "initializeProject" {
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
 		Dialog.addMessage(countInt + " image name(s) contain spaces, which can cause errors in ImageJ.");
 		Dialog.addMessage("Zone Analyzer will rename the original images (spaces replaced by '_'),\n" +
-						  "as well as the files linked to them (ZOI, SOI, probability maps).");
+						  "as well as the files linked to them (ZOI, SOI, probability maps, colocalizations).");
 		Dialog.addMessage("Example: " + toRenameArray[0] + " -> " + replace(toRenameArray[0], " ", "_"));
 		Dialog.addChoice("What do you want to do?", newArray("Rename Images", "Stop Macro"));
 		Dialog.show();
@@ -131,6 +132,7 @@ macro "initializeProject" {
 		zoiRootDir = parentDir + "ZOI/";
 		soiDir = parentDir + "SOI/";
 		probaMapsDir = soiDir + "ProbaMaps/";
+		colocDir = parentDir + "Colocalization/";
 		segmenterArray = newArray();
 		if (File.isDirectory(zoiRootDir)) segmenterArray = getFileList(zoiRootDir);
 
@@ -149,6 +151,8 @@ macro "initializeProject" {
 			if (File.isDirectory(soiDir + oldNameStr)) renameFile(soiDir + oldNameStr, soiDir + newNameStr);
 			// Probability maps: one folder per image
 			if (File.isDirectory(probaMapsDir + oldNameStr)) renameFile(probaMapsDir + oldNameStr, probaMapsDir + newNameStr);
+			// Colocalizations: one folder per image
+			if (File.isDirectory(colocDir + oldNameStr)) renameFile(colocDir + oldNameStr, colocDir + newNameStr);
 		}
 		print(countInt + " image(s) renamed");
 		return 1;

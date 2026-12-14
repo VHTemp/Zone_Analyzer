@@ -14,6 +14,9 @@ flowchart LR
     ZA --> RES["Quantification/<br/>(.csv tables)"]
     SA --> RES
     CA --> RES
+    ZOI --> SV["Segmentation Viewer<br/>(check)"]
+    SOI --> SV
+    CA --> SV
 ```
 
 ## 1. Zones Of Interest (ZOI)
@@ -63,3 +66,23 @@ The SOI are saved in `SOI/<image>/<SOI name>.zip` (`<SOI name>_abs.txt` if there
 | Colocalization analysis | number of SOI of a reference channel colocalizing with the other channels, in each zone |
 
 The tables are described in [Settings and results](settings.qmd).
+
+Colocalization analysis also saves, for each image, the SOI of the reference channel that colocalize with each
+channel and combination of channels: `Colocalization/<image>/<combination>_in_<reference>.zip`
+(`<combination>_in_<reference>_abs.txt` if there is none).
+
+## 4. Check the segmentations
+
+`Plugins > Zone Analyzer > Validation > Segmentation Viewer`
+
+- Choose what to check: **ZOI** (a segmenter), **SOI** (a channel, an RGB marker or a Weka class) or
+  **Colocalization** (e.g. `GFP-RFP_in_DAPI`).
+- Each image is shown as a stack: first slice = merge of all the channels, next slices = each channel in gray
+  (an RGB image is shown alone). The display range of the channels is not changed.
+- One copy of this stack is shown for each element checked, named by the element, with its ROIs drawn on every
+  slice. The copies are tiled side by side.
+  - ZOI: color of each zone, with the names of the zones.
+  - SOI: color of the channel, lighter (blue channel: cyan); yellow for the RGB markers and the Weka classes.
+  - Colocalization: SOI of the reference channel in white, those that colocalize in orange.
+- Add another element to check, or open the next, previous or a specific image (file browser).
+  The elements checked are kept from one image to the next: close the window of an element to stop checking it.
