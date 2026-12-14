@@ -80,9 +80,15 @@ channel and combination of channels: `Colocalization/<image>/<combination>_in_<r
 - Each image is shown as a stack: first slice = merge of all the channels, next slices = each channel in gray
   (an RGB image is shown alone). The display range of the channels is not changed.
 - One copy of this stack is shown for each element checked, named by the element, with its ROIs drawn on every
-  slice. The copies are tiled side by side.
+  slice. The copies are tiled in the left part of the screen (65 % of the width, 90 % of the height), with a fixed
+  size: 1 window takes the whole zone, 2-3 windows are in one column, 4 in 2 columns x 2 rows, 5-6 in
+  2 columns x 3 rows, 7-9 in 3 x 3...
+- A zoom no longer enlarges the windows, and the windows are synchronized: zoom and position (also with the mouse
+  wheel), cursor and slice (`Analyze > Tools > Synchronize Windows`). Untick "Synchronize the windows" in the
+  dialog to move in each window separately. This uses a small JavaScript (`za_library/utils/synchronizeWindows.js`),
+  which Fiji runs.
   - ZOI: color of each zone, with the names of the zones.
   - SOI: color of the channel, lighter (blue channel: cyan); yellow for the RGB markers and the Weka classes.
-  - Colocalization: SOI of the reference channel in white, those that colocalize in orange.
+  - Colocalization: SOI of the reference channel that colocalize, in orange.
 - Add another element to check, or open the next, previous or a specific image (file browser).
   The elements checked are kept from one image to the next: close the window of an element to stop checking it.
