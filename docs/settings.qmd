@@ -35,14 +35,19 @@ Created the first time a project is used (one row per channel).
 
 ### `Colocalization/`
 
-`Colocalization_<channels>_in_<reference>_setting.csv`: settings of a colocalization analysis (one row).
+`Colocalization_<channels>_in_<reference>_setting.csv`: settings of a colocalization analysis (one row per channel
+other than the reference channel). When the same analysis is run again, the saved overlap factors can be used
+directly or checked again on an image.
 
 | Column | Description |
 |---|---|
 | `referenceChannel` | reference channel |
-| `channels` | other channels, separated by "-" |
-| `overlapFactor` | percentage of the area of a SOI of the reference channel that must be covered by a channel |
+| `channel` | other channels, separated by "-" |
+| `overlapFactor` | percentage of the area of a SOI of the reference channel that must be covered by the SOI of this channel |
 | `date` | date of the analysis |
+
+The files saved by version 1.0 (one row, columns `channels` and `overlapFactor`: one overlap factor for all the
+channels) are also read.
 
 ### `thresholdSetting.csv`
 
@@ -127,7 +132,7 @@ One row per image, SOI and zone.
 | `image` | image |
 | `id` | name of the SOI (ROI) of the reference channel |
 | `zone` | zone containing the centroid of the SOI (`none` if outside all zones) |
-| `<channel>` | 1 if at least *overlap factor* % of the SOI is covered by the SOI of this channel, 0 otherwise |
+| `<channel>` | 1 if at least *overlap factor of the channel* % of the SOI is covered by the SOI of this channel, 0 otherwise |
 | `<channel1>-<channel2>...` | 1 if the SOI colocalizes with each channel of the combination |
 
 `Resum_Colocalization_<channels>_in_<reference>.csv`: number of colocalization events.

@@ -9,12 +9,17 @@ Notable changes to Zone Analyzer, by version.
 - Colocalization analysis saves the SOI of the reference channel that colocalize
   (`Colocalization/<image>/<combination>_in_<reference>.zip`) and its settings (`za_setting/Colocalization/`).
 - `utils/isSoiSaved`: is a SOI (or a colocalization) saved for an image.
+- Colocalization analysis: one overlap factor per channel, chosen on an image where the outline of each SOI of the
+  reference channel is colored according to the percentage of its area covered by the channel (Ice lookup table,
+  legend below the image with ticks every 10 %, bar plot of the percentages and line at the median of the
+  colocalization events). The overlap factors are saved and can be used again when the same analysis is run again.
 
 ### Changed
 - Images renamed because of spaces: their `Colocalization/` folders are renamed too.
-- Segmentation Viewer: a colocalization shows only the SOI of the reference channel that colocalize (thin orange
-  lines); the windows are tiled in the left part of the screen with a fixed size, and synchronized (zoom and
-  position, also with the mouse wheel, cursor and slice) with `utils/synchronizeWindows.js`.
+- Colocalization analysis: the overlap factor is no longer asked with the reference channel. The settings file
+  (`za_setting/Colocalization/`) has one row per channel (column `channel` instead of `channels`) and is saved before
+  the analysis of the images; the files of version 1.0 are still read.
+- Segmentation Viewer: a colocalization shows only the SOI of the reference channel that colocalize (thin orange lines); the windows are tiled in the left part of the screen with a fixed size, and synchronized (zoom and position, also with the mouse wheel, cursor and slice) with `utils/synchronizeWindows.js`.
 
 ### Fixed
 - Interactive segmentation (grayscale): the channels are displayed with the colors chosen at the start of the project (`colorChannel` of `general_setting.csv`).

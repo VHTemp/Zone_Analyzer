@@ -67,6 +67,23 @@ The SOI are saved in `SOI/<image>/<SOI name>.zip` (`<SOI name>_abs.txt` if there
 
 The tables are described in [Settings and results](settings.qmd).
 
+In Colocalization analysis, the overlap factor (percentage of the area of a SOI of the reference channel that must be
+covered by the SOI of a channel to consider that they colocalize) is chosen for each channel, on an image:
+
+- the outline of each SOI of the reference channel is colored according to the percentage of its area covered by
+  the channel (Ice lookup table, from 0 % to 100 %, legend below the image, ticks every 10 %);
+- above the colored bar of the legend, a bar plot shows the number of SOI of the reference channel in each class of
+  5 % (]0-5 %], ]5-10 %]... ]95-100 %]), and on the left of 0 % the number of SOI at 0 % (linear scale, no y axis; the
+  bar at 0 % is cut when it is higher than the other bars);
+- a white line shows the percentage above which there are half of the colocalization events (median of the SOI
+  above 0 %);
+- slice 1: merge of the reference channel and the channel, slice 2: the channel in gray;
+- the SOI are not drawn on the image: they stay in the ROI Manager (Show All / Show None), and the percentage of each
+  SOI is in the Results table;
+- "Show the next image" shows another image before the overlap factor is validated.
+
+The overlap factors are saved in `za_setting/Colocalization/` and proposed again when the same analysis is run again.
+
 Colocalization analysis also saves, for each image, the SOI of the reference channel that colocalize with each
 channel and combination of channels: `Colocalization/<image>/<combination>_in_<reference>.zip`
 (`<combination>_in_<reference>_abs.txt` if there is none).
