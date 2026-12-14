@@ -8,7 +8,8 @@
  *              in gray (an RGB image is shown alone). The display range of the channels is not changed.
  *              One copy of this stack is shown for each element checked (a segmenter, a SOI or a colocalization),
  *              with the ROIs drawn on every slice. The copies are named by the element and tiled in the left part
- *              of the screen (65 % of the width, 90 % of the height), with a fixed size. They are synchronized:
+ *              of the screen (65 % of the width, 90 % of the height), with a fixed size: in columns of 3 windows at
+ *              most, or in rows of 3 windows at most if the image is higher than wide. They are synchronized:
  *              zoom and position (also with the mouse wheel), cursor and slice (Analyze > Tools > Synchronize Windows).
  *              (see utils/synchronizeWindows.js: the macro language cannot do it)
  *                - ZOI: colors of the zones (see setZoneColors), with the names of the zones
@@ -17,7 +18,8 @@
  *
  * @usage       Plugins > Zone Analyzer > Validation > Segmentation Viewer
  *                1. Choose the folder containing the images.
- *                2. Choose what to check: ZOI, SOI or Colocalization, then the segmenter / SOI / colocalization.
+ *                2. Choose what to check: ZOI, SOI or Colocalization, then one or several segmenters / SOI /
+ *                   colocalizations.
  *                3. Follow the instructions of the dialog to add another element to check, or to open another image.
  *                   The elements checked are kept when another image is opened: close the window of an element to
  *                   stop checking it. Untick "Synchronize the windows" to move in each window separately.
@@ -84,7 +86,7 @@ macro "Segmentation_Viewer" {
 	// 2.3 First element to check
 	checkTypeArray = newArray();
 	checkNameArray = newArray();
-	askWhatToCheck();
+	while (checkNameArray.length == 0) askWhatToCheck();
 
 	//------------------------------------------------------------
 	// 2.4 Check the images one by one
@@ -120,20 +122,17 @@ macro "Segmentation_Viewer" {
 
 		//--------------------------------------------------
 		} else if (lastRadBut == "Check something else in this image") {
-			eInt = askWhatToCheck();
-			if (eInt >= 0) {
-				if (isOpen("ROI Manager")) {
-					showElement(imgArray[imgIndex], checkTypeArray[eInt], checkNameArray[eInt]);
-					tileWindows();
-				} else {
-					// the ROI Manager window was closed: the image is shown again (see openRoiManager)
-					newTypeStr = checkTypeArray[eInt];
-					newNameStr = checkNameArray[eInt];
-					keepOpenElements();
-					checkTypeArray[checkTypeArray.length] = newTypeStr;
-					checkNameArray[checkNameArray.length] = newNameStr;
-					showImage(imgIndex);
+			keepOpenElements();
+			askWhatToCheck();
+			if (isOpen("ROI Manager")) {
+				// show the elements added (no window yet), then tile all the windows
+				for (e = 0; e < checkNameArray.length; e++) {
+					if (!isOpen(checkNameArray[e])) showElement(imgArray[imgIndex], checkTypeArray[e], checkNameArray[e]);
 				}
+				tileWindows();
+			} else {
+				// the ROI Manager window was closed: the image is shown again (see openRoiManager)
+				showImage(imgIndex);
 			}
 			lastRadBut = "Open next image";
 
@@ -160,7 +159,7 @@ macro "Segmentation_Viewer" {
 			if (newIndex >= 0) {
 				imgIndex = newIndex;
 				keepOpenElements();
-				if (checkNameArray.length == 0) askWhatToCheck();
+				while (checkNameArray.length == 0) askWhatToCheck();
 				showImage(imgIndex);
 			}
 		}
@@ -298,9 +297,10 @@ macro "Segmentation_Viewer" {
 	}
 
 	function askWhatToCheck() {
-		// Ask what to check (ZOI, SOI or colocalization), then which segmenter / SOI / colocalization.
-		// The element is added to checkTypeArray and checkNameArray.
-		// Return the index of the element, or -1 if its window is already open.
+		// Ask what to check (ZOI, SOI or colocalization), then which segmenters / SOI / colocalizations: several
+		// elements of the same kind can be checked together. The elements of this kind already shown are ticked.
+		//   - element ticked and not shown yet: added to checkTypeArray and checkNameArray (shown by the caller)
+		//   - element shown and unticked: removed, and its window is closed
 		typeArray = newArray();
 		countInt = 0;
 		if (zoiNameArray.length > 0) { typeArray[countInt] = "ZOI"; countInt++; }
@@ -318,36 +318,72 @@ macro "Segmentation_Viewer" {
 
 		if (typeStr == "ZOI") {
 			nameArray = zoiNameArray;
-			labelStr = "Zones of which segmenter?";
+			labelStr = "Zones of which segmenters?";
 		} else if (typeStr == "SOI") {
 			nameArray = soiNameArray;
 			labelStr = "Which SOI?";
 		} else {
 			nameArray = colocNameArray;
-			labelStr = "Which colocalization?";
+			labelStr = "Which colocalizations?";
 		}
-		nameStr = nameArray[0];
+
+		// Ticked: the elements already shown (the first element if none is shown)
+		tickArray = newArray(nameArray.length);
+		isAnyShown = 0;
+		for (n = 0; n < nameArray.length; n++) {
+			if (getElementIndex(nameArray[n]) >= 0) {
+				tickArray[n] = 1;
+				isAnyShown = 1;
+			}
+		}
+		if (!isAnyShown) tickArray[0] = 1;
 		if (nameArray.length > 1) {
 			Dialog.create("Choose The " + typeStr);
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-			Dialog.addRadioButtonGroup(labelStr, nameArray, nameArray.length, 1, nameArray[0]);
+			Dialog.addMessage(labelStr);
+			Dialog.addCheckboxGroup(nameArray.length, 1, nameArray, tickArray);
 			Dialog.show();
-			nameStr = Dialog.getRadioButton();
+			for (n = 0; n < nameArray.length; n++) {
+				tickArray[n] = Dialog.getCheckbox();
+			}
 		}
 
-		for (e = 0; e < checkNameArray.length; e++) {
-			if (checkNameArray[e] != nameStr) continue;
-			if (isOpen(nameStr)) {
-				print(typeStr + " " + nameStr + " is already checked");
-				return -1;
+		for (n = 0; n < nameArray.length; n++) {
+			eInt = getElementIndex(nameArray[n]);
+			if (tickArray[n] && eInt < 0) {
+				eInt = checkNameArray.length;
+				checkTypeArray[eInt] = typeStr;
+				checkNameArray[eInt] = nameArray[n];
+				print("Check " + typeStr + ": " + nameArray[n]);
+			} else if (!tickArray[n] && eInt >= 0) {
+				removeElement(eInt);
+				print("Stop checking " + typeStr + ": " + nameArray[n]);
 			}
-			return e; // its window was closed: it is shown again
 		}
-		eInt = checkNameArray.length;
-		checkTypeArray[eInt] = typeStr;
-		checkNameArray[eInt] = nameStr;
-		print("Check " + typeStr + ": " + nameStr);
-		return eInt;
+	}
+
+	function getElementIndex(nameStr) {
+		// Index of an element in checkNameArray, or -1 if it is not checked
+		for (e = 0; e < checkNameArray.length; e++) {
+			if (checkNameArray[e] == nameStr) return e;
+		}
+		return -1;
+	}
+
+	function removeElement(eInt) {
+		// Stop checking element eInt: its window is closed and it is removed from checkTypeArray and checkNameArray
+		if (isOpen(checkNameArray[eInt])) close(checkNameArray[eInt]);
+		keepTypeArray = newArray();
+		keepNameArray = newArray();
+		countInt = 0;
+		for (e = 0; e < checkNameArray.length; e++) {
+			if (e == eInt) continue;
+			keepTypeArray[countInt] = checkTypeArray[e];
+			keepNameArray[countInt] = checkNameArray[e];
+			countInt++;
+		}
+		checkTypeArray = keepTypeArray;
+		checkNameArray = keepNameArray;
 	}
 
 	function keepOpenElements() {
@@ -542,9 +578,11 @@ macro "Segmentation_Viewer" {
 
 	function tileWindows() {
 		// Windows of the elements in the image zone of the screen (left: 65 % of the width, top: 90 % of the height),
-		// each fitted in a cell of a grid, filled column by column:
-		// 1 window: the whole zone; 2-3: one column; 4: 2 columns x 2 rows; 5-6: 2 x 3; 7-9: 3 x 3; 10-12: 4 x 3...
-		// (columns = ceil(windows / 3), rows = ceil(windows / columns))
+		// each fitted in a cell of a grid:
+		//   - image wider than high: at most 3 windows per column, filled column by column
+		//     1 window: the whole zone; 2-3: one column; 4: 2 columns x 2 rows; 5-6: 2 x 3; 7-9: 3 x 3...
+		//   - image higher than wide: at most 3 windows per row, filled row by row
+		//     1 window: the whole zone; 2-3: one row; 4: 2 rows x 2 columns; 5-6: 2 rows x 3 columns; 7-9: 3 x 3...
 		stopWindowTimer(); // otherwise the timer of synchronizeWindows puts the windows back at their old place
 		titleArray = newArray();
 		countInt = 0;
@@ -554,14 +592,38 @@ macro "Segmentation_Viewer" {
 			countInt++;
 		}
 		if (countInt == 0) return;
-		colInt = Math.ceil(countInt / 3);
-		rowInt = Math.ceil(countInt / colInt);
+		selectImage(titleArray[0]);
+		isPortrait = (getHeight() > getWidth());
+		if (isPortrait) {
+			rowInt = Math.ceil(countInt / 3);
+			colInt = Math.ceil(countInt / rowInt);
+		} else {
+			colInt = Math.ceil(countInt / 3);
+			rowInt = Math.ceil(countInt / colInt);
+		}
 		cellWidthInt = floor(screenWidth * 0.65 / colInt);
 		cellHeightInt = floor(screenHeight * 0.90 / rowInt);
-		for (w = 0; w < countInt; w++) {
-			selectImage(titleArray[w]);
-			// location and size of the window: the image is zoomed to fit in it
-			setLocation(floor(w / rowInt) * cellWidthInt, (w % rowInt) * cellHeightInt, cellWidthInt, cellHeightInt);
+		// Twice: a window that has just been shown can still be resized by ImageJ just after the first pass
+		for (passInt = 0; passInt < 2; passInt++) {
+			if (passInt == 1) wait(150);
+			stepXInt = cellWidthInt;
+			stepYInt = cellHeightInt;
+			for (w = 0; w < countInt; w++) {
+				if (isPortrait) {
+					colIndex = w % colInt;
+					rowIndex = floor(w / colInt);
+				} else {
+					colIndex = floor(w / rowInt);
+					rowIndex = w % rowInt;
+				}
+				selectImage(titleArray[w]);
+				// size of a cell: the image is zoomed to fit in it, then the window takes the size of the image
+				setLocation(colIndex * stepXInt, rowIndex * stepYInt, cellWidthInt, cellHeightInt);
+				if (w == 0) {
+					// the next windows are put side by side, without space between them
+					getLocationAndSize(xInt, yInt, stepXInt, stepYInt);
+				}
+			}
 		}
 	}
 

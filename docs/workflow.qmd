@@ -92,14 +92,18 @@ channel and combination of channels: `Colocalization/<image>/<combination>_in_<r
 
 `Plugins > Zone Analyzer > Validation > Segmentation Viewer`
 
-- Choose what to check: **ZOI** (a segmenter), **SOI** (a channel, an RGB marker or a Weka class) or
-  **Colocalization** (e.g. `GFP-RFP_in_DAPI`).
+- Choose what to check: **ZOI** (segmenters), **SOI** (channels, RGB markers or Weka classes) or
+  **Colocalization** (e.g. `GFP-RFP_in_DAPI`), then tick one or several elements of this kind. The elements
+  already shown are ticked: untick one to close its window.
 - Each image is shown as a stack: first slice = merge of all the channels, next slices = each channel in gray
   (an RGB image is shown alone). The display range of the channels is not changed.
 - One copy of this stack is shown for each element checked, named by the element, with its ROIs drawn on every
-  slice. The copies are tiled in the left part of the screen (65 % of the width, 90 % of the height), with a fixed
-  size: 1 window takes the whole zone, 2-3 windows are in one column, 4 in 2 columns x 2 rows, 5-6 in
-  2 columns x 3 rows, 7-9 in 3 x 3...
+  slice. The copies are tiled side by side in the left part of the screen (65 % of the width, 90 % of the
+  height), with a fixed size:
+  - image wider than high: columns of 3 windows at most (1 window takes the whole zone, 2-3 windows are in one
+    column, 4 in 2 columns x 2 rows, 5-6 in 2 columns x 3 rows, 7-9 in 3 x 3...);
+  - image higher than wide: rows of 3 windows at most (2-3 windows in one row, 4 in 2 x 2, 5-6 in 2 rows x
+    3 columns, 7-9 in 3 x 3...).
 - A zoom no longer enlarges the windows, and the windows are synchronized: zoom and position (also with the mouse
   wheel), cursor and slice (`Analyze > Tools > Synchronize Windows`). Untick "Synchronize the windows" in the
   dialog to move in each window separately. This uses a small JavaScript (`za_library/utils/synchronizeWindows.js`),
