@@ -3,13 +3,13 @@
  * @location    Fiji/macros/za_library/utils/
  * @description Write (or update) the file HOW_TO_CITE.txt in the project folder (parent folder of the images).
  *              The file thanks the user, gives the version of Zone Analyzer and lists the articles that must be
- *              cited, according to the tools that were used in the project (ImageJ/Fiji, MorphoLibJ, Weka).
+ *              cited, according to the tools that were used in the project (ImageJ/Fiji, MorphoLibJ, Weka, StarDist).
  *              The tools already recorded in the file are kept: the list only grows.
  *
  * @usage       runMacro(utilsDir + "writeCitation.ijm", parentDir + "||" + "imagej,morpholibj" + "||" + scriptNameStr);
  *
  * @param parentDir      project folder (parent folder of the image folder)
- * @param toolKeysStr    tools used, separated by ",": imagej, morpholibj, weka
+ * @param toolKeysStr    tools used, separated by ",": imagej, morpholibj, weka, stardist
  * @param scriptNameStr  name of the script that updates the file (written in the file)
  *
  * @return      nothing
@@ -63,11 +63,13 @@ macro "writeCitation" {
 	}
 	isMorphoLibJUsed = indexOf(toolKeysStr, "morpholibj") >= 0;
 	isWekaUsed = indexOf(toolKeysStr, "weka") >= 0;
+	isStarDistUsed = indexOf(toolKeysStr, "stardist") >= 0;
 
 	// Recorded keys (without duplicates)
 	recordedKeysStr = "imagej";
 	if (isMorphoLibJUsed) recordedKeysStr = recordedKeysStr + ",morpholibj";
 	if (isWekaUsed) recordedKeysStr = recordedKeysStr + ",weka";
+	if (isStarDistUsed) recordedKeysStr = recordedKeysStr + ",stardist";
 
 	getDateAndTime(yearInt, monthInt, dayOfWeekInt, dayOfMonthInt, hourInt, minuteInt, secondInt, msecInt);
 	dateStr = "" + yearInt + "-" + IJ.pad(monthInt + 1, 2) + "-" + IJ.pad(dayOfMonthInt, 2);
@@ -118,6 +120,15 @@ macro "writeCitation" {
 				  "  - Arganda-Carreras I, Kaynig V, Rueden C, Eliceiri KW, Schindelin J, Cardona A, Seung HS.\n" +
 				  "    Trainable Weka Segmentation: a machine learning tool for microscopy pixel classification.\n" +
 				  "    Bioinformatics. 2017;33(15):2424-2426. doi:10.1093/bioinformatics/btx180\n";
+	}
+	if (isStarDistUsed) {
+		textStr = textStr + "\n" +
+				  lineStr + "\n" +
+				  "StarDist (used by StarDist segmentation)\n" +
+				  lineStr + "\n" +
+				  "  - Schmidt U, Weigert M, Broaddus C, Myers G. Cell detection with star-convex polygons.\n" +
+				  "    Medical Image Computing and Computer Assisted Intervention - MICCAI 2018. Lecture Notes in\n" +
+				  "    Computer Science, vol 11071. Springer; 2018:265-273. doi:10.1007/978-3-030-00934-2_30\n";
 	}
 	textStr = textStr + "\n" +
 			  "(Do not modify the line below: it records the tools used in this project)\n" +

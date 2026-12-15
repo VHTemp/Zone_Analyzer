@@ -29,3 +29,9 @@ Publication in preparation: the reference will be added here. In the meantime, p
 - Arganda-Carreras I, Kaynig V, Rueden C, Eliceiri KW, Schindelin J, Cardona A, Seung HS. Trainable Weka
   Segmentation: a machine learning tool for microscopy pixel classification. *Bioinformatics*. 2017;33(15):2424-2426.
   doi:10.1093/bioinformatics/btx180
+
+## StarDist (StarDist segmentation)
+
+- Schmidt U, Weigert M, Broaddus C, Myers G. Cell detection with star-convex polygons. In: *Medical Image Computing
+  and Computer Assisted Intervention - MICCAI 2018*. Lecture Notes in Computer Science, vol 11071. Springer; 2018:265-273.
+  doi:10.1007/978-3-030-00934-2_30

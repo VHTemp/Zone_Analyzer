@@ -32,6 +32,7 @@ Created the first time a project is used (one row per channel).
 | `usedChannels.csv` | channels chosen for the segmentation |
 | `colorThresholdSetting.csv` | color threshold of each marker (Interactive segmentation (RGB)), see below |
 | `<name>_WekaModel/` | Weka model, see below |
+| `StarDist/` | `starDistSetting.csv` (see below) and `usedChannels.csv` of StarDist segmentation |
 
 ### `Colocalization/`
 
@@ -91,6 +92,36 @@ Settings of Interactive segmentation (RGB), one row per marker (record of the se
 | `<name>_WekaModel.arff` | training data |
 | `<name>_WekaModel.model` | classifier |
 | `thresholdSetting.csv` | segmentation settings of each class (Weka segmentation) |
+
+### `SOI/StarDist/starDistSetting.csv`
+
+Settings of `runInteractiveStarDist` (StarDist segmentation), one row per channel.
+
+| Column | Description |
+|---|---|
+| `channel` | name of the channel (`RGB` for RGB images) |
+| `soiName` | name of the SOI (default `<channel>_StarDist`) |
+| `model` | model of the StarDist plugin, or model of the folder of the StarDist models (`<model>.zip`) |
+| `modelFile`, `modelFileSize`, `modelFileDate` | file of the model used (record; `StarDist plugin` for the models of the plugin) |
+| `normalizeInput` | 1 = the image is normalized with the percentiles below |
+| `percentileLow`, `percentileHigh` | percentiles of the pixel values used for the normalization |
+| `probThresh` | probability/score threshold (0-1): higher = fewer objects |
+| `nmsThresh` | overlap threshold (0-1): higher = more overlapping objects kept |
+| `nTiles` | number of tiles (0 = automatic: one tile per 2048 x 2048 pixels) |
+| `excludeBoundary` | objects closer to the border of the image than this distance (pixels) are excluded |
+| `convertRgbTo8bit` | 1 = the RGB image is converted to 8-bit (models trained on fluorescence images) |
+| `minSize`, `maxSize` | size of the objects kept (calibrated unit^2) |
+| `date` | date of the settings |
+
+### Folder of the StarDist models (all the projects)
+
+By default `Fiji.app/za_models/StarDist/` (another folder can be chosen in StarDist segmentation; it is saved in the
+ImageJ preferences, key `za.stardist.modelDir`).
+
+| File | Description |
+|---|---|
+| `<model>.zip` | model trained in Python and exported for Fiji (`model.export_TF()`) |
+| `<model>_thresholds.json` | (optional) probability and overlap thresholds optimized during the training (`thresholds.json`) |
 
 ## Results (`Quantification/`)
 

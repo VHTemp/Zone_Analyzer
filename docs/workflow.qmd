@@ -5,7 +5,7 @@ title: "Workflow"
 ```{mermaid}
 flowchart LR
     IMG["Images<br/>(one .tif per image)"] --> ZOI["ZOI segmentation<br/>(zones)"]
-    IMG --> SOI["SOI segmentation<br/>(grayscale, RGB or Weka)"]
+    IMG --> SOI["SOI segmentation<br/>(grayscale, RGB, Weka or StarDist)"]
     ZOI --> ZA["ZOI analysis"]
     ZOI --> SA["SOI analysis"]
     SOI --> SA
@@ -51,9 +51,19 @@ Remote red, border zones green, tissue/section cyan).
 | Interactive segmentation (RGB) | RGB (e.g. histology) | color threshold, analyze particles |
 | Weka training | all | training of a Trainable Weka Segmentation model |
 | Weka segmentation | all | probability maps of the model, threshold, analyze particles |
+| StarDist segmentation | grayscale (one model per channel) or RGB | StarDist 2D (objects with a star-convex shape: nuclei, cells), filter by size |
 
 The settings are defined interactively on a few images (setup mode), then applied to all images.
 The SOI are saved in `SOI/<image>/<SOI name>.zip` (`<SOI name>_abs.txt` if there is no signal).
+
+StarDist segmentation uses the 3 models of the StarDist plugin (Versatile (fluorescent nuclei), Versatile (H&E nuclei),
+DSB 2018) and the models added by the user to the folder of the StarDist models. This folder is shared by all the
+projects: by default `Fiji.app/za_models/StarDist/`, or another folder chosen in the script (e.g. on a server),
+saved in the ImageJ preferences. A model trained in Python is exported for Fiji (`model.export_TF()`), then added
+with "Add A Model": the `.zip` file is copied as `<name>.zip`, and the file `thresholds.json` of the same folder
+(thresholds optimized during the training) as `<name>_thresholds.json`. In the setup mode, the result of new
+settings is shown below the result of the previous settings. The SOI are named `<channel>_StarDist` by default:
+with this name, the SOI is linked to its channel in Segmentation Viewer and Colocalization analysis.
 
 ## 3. Quantification
 

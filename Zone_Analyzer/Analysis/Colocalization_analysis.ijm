@@ -1036,9 +1036,9 @@ macro "Colocalization_analysis" {
 
 	function getChannelIndex(soiNameStr, channelsInt) {
 		// Index of the channel of the image named soiNameStr (general_setting.csv), or -1 if the SOI is not a channel
-		// of the image (RGB marker, Weka class)
+		// of the image (RGB marker, Weka class). A SOI <channel>_StarDist (StarDist segmentation) is linked to its channel.
 		for (c = 0; c < nameChannelArray.length; c++) {
-			if (nameChannelArray[c] == soiNameStr && c < channelsInt) return c;
+			if ((nameChannelArray[c] == soiNameStr || nameChannelArray[c] + "_StarDist" == soiNameStr) && c < channelsInt) return c;
 		}
 		return -1;
 	}

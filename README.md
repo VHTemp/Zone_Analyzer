@@ -3,7 +3,7 @@
 Zone Analyzer is an ImageJ / Fiji plugin, written in the ImageJ macro language, to:
 
 1. define **Zones Of Interest (ZOI)** in images (whole tissue, wound / remote regions, border zones...),
-2. define **Signals Of Interest (SOI)** in each image (grayscale threshold, color threshold or Trainable Weka Segmentation),
+2. define **Signals Of Interest (SOI)** in each image (grayscale threshold, color threshold, Trainable Weka Segmentation or StarDist),
 3. **quantify** the SOI in each zone (area of the zones, area covered by each signal, colocalization).
 
 Author: Dr. Vincent Hisler, Jazwinska lab, University of Fribourg.
@@ -13,11 +13,13 @@ Author: Dr. Vincent Hisler, Jazwinska lab, University of Fribourg.
 1. Install [Fiji](https://fiji.sc) and update it (ImageJ 1.54p or later: `Help > Update ImageJ...`).
 2. Activate the update site **IJPB-plugins** (MorphoLibJ, used by the Whole-tissue segmenter):
    `Help > Update... > Manage Update Sites`, then restart Fiji.
+   For StarDist segmentation, also activate the update sites **CSBDeep**, **StarDist** and **TensorFlow**.
 3. Copy the folder `za_library/` into `Fiji.app/macros/`.
 4. Copy the folder `Zone_Analyzer/` into `Fiji.app/plugins/`.
 5. Restart Fiji. The scripts are in `Plugins > Zone Analyzer`.
 
 When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (some files were renamed).
+The StarDist models added by the user are in `Fiji.app/za_models/StarDist/` (by default): this folder is kept.
 
 ## Menu
 
@@ -28,6 +30,7 @@ When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (
 | SOI segmentation | Interactive segmentation (RGB) | SOI of RGB images (color threshold) |
 | SOI segmentation | Weka training | Train a Trainable Weka Segmentation model |
 | SOI segmentation | Weka segmentation | SOI from a trained Weka model |
+| SOI segmentation | StarDist segmentation | SOI from a StarDist model (nuclei, cells) |
 | Analysis | ZOI analysis | Area of each zone |
 | Analysis | SOI analysis | Area of each SOI in each zone |
 | Analysis | Colocalization analysis | Colocalization of the SOI in each zone |
@@ -38,7 +41,7 @@ When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (
 ```mermaid
 flowchart LR
     IMG["Images<br/>(one .tif per image)"] --> ZOI["ZOI segmentation<br/>(zones)"]
-    IMG --> SOI["SOI segmentation<br/>(grayscale, RGB or Weka)"]
+    IMG --> SOI["SOI segmentation<br/>(grayscale, RGB, Weka or StarDist)"]
     ZOI --> ZA["ZOI analysis"]
     ZOI --> SA["SOI analysis"]
     SOI --> SA
@@ -67,7 +70,7 @@ flowchart LR
     P --> Q["Quantification/"]
     P --> COL["Colocalization/"]
     SET --> GS["general_setting.csv<br/>name, color and position of the channels"]
-    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model"]
+    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model<br/>+ StarDist/ (StarDist settings)"]
     SET --> SETZOI["ZOI/<br/>one folder per segmenter:<br/>settings used to define the ZOI"]
     SET --> SETCOL["Colocalization/<br/>settings of each colocalization analysis"]
     SOI --> SOIIMG["one folder per image:<br/>[SOI name].zip or [SOI name]_abs.txt"]
@@ -97,6 +100,7 @@ flowchart TB
             RGB["Interactive_segmentation_(RGB)"]
             WT["Weka_training"]
             WS["Weka_segmentation"]
+            SDS["StarDist_segmentation"]
         end
         subgraph ANA["Analysis/"]
             ZA["ZOI_analysis"]
@@ -120,6 +124,7 @@ flowchart TB
             COR["correctZoi"]
             TIS["getSingleTissueRoi"]
             WEK["prepareWekaImage<br/>readWekaSetting<br/>listWekaModels"]
+            SDC["runInteractiveStarDist<br/>listStarDistModels"]
             OTH["selectChannels<br/>findUnprocessedImages"]
         end
         UT["utils/<br/>small basic macros"]
@@ -137,6 +142,8 @@ flowchart TB
     WS --> SEG
     WT --> WEK
     WS --> WEK
+    SDS --> SDC
+    SDS --> OTH
     CORE --> UT
     ANA --> UT
     VAL --> UT
@@ -154,6 +161,7 @@ according to the tools used in the project:
 - ImageJ / Fiji: Schneider et al. 2012, *Nature Methods* 9:671-675; Schindelin et al. 2012, *Nature Methods* 9:676-682.
 - MorphoLibJ (Whole-tissue / Whole-section): Legland et al. 2016, *Bioinformatics* 32:3532-3534.
 - Trainable Weka Segmentation (Weka scripts): Arganda-Carreras et al. 2017, *Bioinformatics* 33:2424-2426.
+- StarDist (StarDist segmentation): Schmidt et al. 2018, *MICCAI 2018*, LNCS 11071:265-273.
 - Zone Analyzer: publication in preparation.
 
 ## Conventions (for developers)

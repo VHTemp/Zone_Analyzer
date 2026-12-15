@@ -6,7 +6,7 @@ subtitle: "An ImageJ / Fiji plugin to quantify signals in zones of interest"
 Zone Analyzer is an ImageJ / Fiji plugin, written in the ImageJ macro language, to:
 
 1. define **Zones Of Interest (ZOI)** in images (whole tissue, wound / remote regions, border zones...),
-2. define **Signals Of Interest (SOI)** in each image (grayscale threshold, color threshold or Trainable Weka Segmentation),
+2. define **Signals Of Interest (SOI)** in each image (grayscale threshold, color threshold, Trainable Weka Segmentation or StarDist),
 3. **quantify** the SOI in each zone (area of the zones, area covered by each signal, colocalization).
 
 Author: Dr. Vincent Hisler, Jazwinska lab, University of Fribourg.
@@ -17,6 +17,7 @@ Source code: <https://github.com/VHTemp/Zone_Analyzer>
 - [Fiji](https://fiji.sc) with ImageJ 1.54p or later (`Help > Update ImageJ...`).
 - MorphoLibJ (update site **IJPB-plugins**), used by the Whole-tissue segmenter.
 - Trainable Weka Segmentation (included in Fiji), used by the Weka scripts.
+- StarDist (update sites **CSBDeep**, **StarDist** and **TensorFlow**), used by StarDist segmentation.
 
 The plugins are checked when a script of Zone Analyzer starts.
 
@@ -27,6 +28,7 @@ The plugins are checked when a script of Zone Analyzer starts.
 3. Restart Fiji. The scripts are in `Plugins > Zone Analyzer`.
 
 When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (some files were renamed).
+The StarDist models added by the user are in `Fiji.app/za_models/StarDist/` (by default): this folder is kept.
 
 ## Images
 

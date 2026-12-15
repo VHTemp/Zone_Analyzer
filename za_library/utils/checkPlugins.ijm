@@ -5,6 +5,7 @@
  *              If one is missing, a message explains how to install it.
  *
  * @usage       retStr = runMacro(utilsDir + "checkPlugins.ijm", "Convexify,Trainable Weka Segmentation");
+ *              StarDist: "StarDist 2D,Command From Macro" (update sites CSBDeep, StarDist and TensorFlow)
  *
  * @param commandsStr  names of the required commands (as they appear in the ImageJ menus), separated by ","
  *
@@ -59,6 +60,9 @@ macro "checkPlugins" {
 		// Return where the plugin providing the command can be found
 		if (commandStr == "Convexify") return "MorphoLibJ (activate the 'IJPB-plugins' update site)";
 		if (commandStr == "Trainable Weka Segmentation") return "Trainable Weka Segmentation (included in Fiji, update Fiji)";
+		if (commandStr == "StarDist 2D" || commandStr == "Command From Macro") {
+			return "StarDist (activate the update sites 'CSBDeep', 'StarDist' and 'TensorFlow')";
+		}
 		return "plugin providing this command";
 	}
 }

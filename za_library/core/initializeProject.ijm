@@ -14,7 +14,7 @@
  *
  * @param imgDir         folder containing the images
  * @param scriptNameStr  name of the script of the menu (written in HOW_TO_CITE.txt)
- * @param toolKeysStr    (optional) tools used by the script, separated by ",": imagej, morpholibj, weka
+ * @param toolKeysStr    (optional) tools used by the script, separated by ",": imagej, morpholibj, weka, stardist
  *
  * @return      "ok", or "stop macro" if the user stops or if the project cannot be initialized
  *

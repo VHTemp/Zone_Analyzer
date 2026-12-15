@@ -17,7 +17,7 @@ flowchart LR
     P --> Q["Quantification/"]
     P --> COL["Colocalization/"]
     SET --> GS["general_setting.csv<br/>name, color and position of the channels"]
-    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model"]
+    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model<br/>+ StarDist/ (StarDist settings)"]
     SET --> SETZOI["ZOI/<br/>one folder per segmenter:<br/>settings used to define the ZOI"]
     SET --> SETCOL["Colocalization/<br/>settings of each colocalization analysis"]
     SOI --> SOIIMG["one folder per image:<br/>[SOI name].zip or [SOI name]_abs.txt"]
@@ -47,6 +47,7 @@ flowchart TB
             RGB["Interactive_segmentation_(RGB)"]
             WT["Weka_training"]
             WS["Weka_segmentation"]
+            SDS["StarDist_segmentation"]
         end
         subgraph ANA["Analysis/"]
             ZA["ZOI_analysis"]
@@ -70,6 +71,7 @@ flowchart TB
             COR["correctZoi"]
             TIS["getSingleTissueRoi"]
             WEK["prepareWekaImage<br/>readWekaSetting<br/>listWekaModels"]
+            SDC["runInteractiveStarDist<br/>listStarDistModels"]
             OTH["selectChannels<br/>findUnprocessedImages"]
         end
         UT["utils/<br/>small basic macros"]
@@ -87,6 +89,8 @@ flowchart TB
     WS --> SEG
     WT --> WEK
     WS --> WEK
+    SDS --> SDC
+    SDS --> OTH
     CORE --> UT
     ANA --> UT
     VAL --> UT

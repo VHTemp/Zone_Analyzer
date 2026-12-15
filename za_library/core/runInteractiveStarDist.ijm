@@ -1,0 +1,669 @@
+/**
+ * @name        runInteractiveStarDist
+ * @location    Fiji/macros/za_library/core/
+ * @description Interactive (setup mode) or automatic (batch mode) segmentation of an image with StarDist 2D
+ *              (objects with a star-convex shape: nuclei, cells). The objects detected are put in the ROI Manager,
+ *              then filtered by size.
+ *                - setup mode: the user chooses the model and the settings (percentiles of the normalization,
+ *                  probability threshold, overlap threshold...). The result is shown below the result of the previous
+ *                  settings, until the user keeps the settings. The settings are saved (one row per channel) in
+ *                  starDistSetting.csv. If settings already exist for the channel, StarDist is run with them first.
+ *                - batch mode: the saved settings are applied.
+ *              The models are the 3 models of the StarDist plugin and the models of the folder of the StarDist
+ *              models (see listStarDistModels). StarDist is not run in batch mode (hidden images): the image
+ *              given to StarDist is a copy shown for a short time.
+ *
+ * @usage       retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", imgTitle + "||" + settingDir + "||" + modeStr + "||" +
+ *                                nameChannel + "||" + soiName + "||" + modelDir);
+ *              if (retStr == "stop macro" || retStr == "[aborted]") ...
+ *
+ * @param imgTitle     title of the image to segment (one channel or RGB, one slice, one frame)
+ * @param settingDir   folder where starDistSetting.csv is saved (e.g. za_setting/SOI/StarDist/)
+ * @param modeStr      "setup" or "batch"
+ * @param nameChannel  name of the channel: name of the row in starDistSetting.csv
+ * @param soiName      name of the SOI (recorded in starDistSetting.csv)
+ * @param modelDir     folder of the StarDist models added by the user
+ *
+ * @return      "ok" (objects in the ROI Manager), "stop macro" (stopped by the user) or "[aborted]" (error)
+ *
+ * @output      settingDir/starDistSetting.csv (setup mode)
+ */
+
+// Plan
+// 1. Initialization
+//    1.1 Global variables
+//    1.2 Arguments
+//    1.3 Load or initialize the settings
+// 2. Main code
+//    2.1 Batch mode
+//    2.2 Setup mode
+// 3. Functions
+//    3.1 Settings
+//    3.2 Models
+//    3.3 StarDist
+//    3.4 Tools
+
+//------------------------------------------------------------
+// 1.1 Global variables
+var macroNameStr = "runInteractiveStarDist"; // name of the macro: shows in the Debug window where the code stopped
+var coreDir, utilsDir, imgTitle, settingDir, modeStr, nameChannel, soiName, modelDir;
+var tableNameStr = "starDistSetting.csv";
+var modelArray, isRgbImg, unitStr;
+var modelStr, isNormalized, percentileLowNum, percentileHighNum, probThreshNum, nmsThreshNum;
+var nTilesInt, excludeBoundaryInt, isRgbConverted, minSizeStr, maxSizeStr;
+
+macro "runInteractiveStarDist" {
+	//===========================================================//
+	// 1. Initialization
+	requires("1.54p");
+	setOption("ExpandableArrays", true);
+	print("call: runInteractiveStarDist");
+	coreDir = getDirectory("macros") + "za_library/core/";
+	utilsDir = getDirectory("macros") + "za_library/utils/";
+	runMacro(utilsDir + "setROIManagerLocation.ijm");
+
+	//------------------------------------------------------------
+	// 1.2 Arguments
+	argArray = split(getArgument(), "(\\|\\|)");
+	if (argArray.length != 6) {
+		exit("Error in runInteractiveStarDist: 6 arguments are needed, separated by ||:\n" +
+			 "- title of the image to segment (one channel or RGB, one slice, one frame)\n" +
+			 "- settingDir: folder of starDistSetting.csv (e.g. za_setting/SOI/StarDist/)\n" +
+			 "- mode: either setup or batch\n" +
+			 "- name of the channel (row of starDistSetting.csv)\n" +
+			 "- name of the SOI\n" +
+			 "- modelDir: folder of the StarDist models added by the user");
+	}
+	imgTitle = argArray[0];
+	settingDir = argArray[1];
+	if (!endsWith(settingDir, "/") && !endsWith(settingDir, "\\")) settingDir = settingDir + "/";
+	modeStr = toLowerCase(argArray[2]);
+	nameChannel = argArray[3];
+	soiName = argArray[4];
+	modelDir = argArray[5];
+	if (!endsWith(modelDir, "/") && !endsWith(modelDir, "\\")) modelDir = modelDir + "/";
+
+	if (!isOpen(imgTitle)) exit("Error in runInteractiveStarDist: image not found: " + imgTitle);
+	selectImage(imgTitle);
+	getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
+	if (channelsInt > 1 || slicesInt > 1 || framesInt > 1) exit("Error in runInteractiveStarDist: the image should have one channel, one slice and one frame");
+	if (!File.exists(settingDir)) exit("Error in runInteractiveStarDist: setting folder does not exist\n" + settingDir);
+	if (modeStr != "setup" && modeStr != "batch") exit("Error in runInteractiveStarDist: invalid mode (only setup or batch)");
+	isRgbImg = bitDepth() == 24;
+	getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
+
+	modelArray = split(runMacro(coreDir + "listStarDistModels.ijm", modelDir), "(\\|\\|)");
+
+	//------------------------------------------------------------
+	// 1.3 Load the settings of this channel if they exist, otherwise initialize them
+	close(tableNameStr);
+	runMacro(utilsDir + "ensureTable.ijm", tableNameStr + "||" + settingDir);
+	runMacro(utilsDir + "openTableIfExists.ijm", tableNameStr + "||" + settingDir);
+	isAlreadySet = 0;
+	settingRowInt = getSettingRow(nameChannel);
+	if (settingRowInt >= 0) {
+		print("StarDist setting for " + nameChannel + " found");
+		isAlreadySet = loadSetting(settingRowInt);
+		if (!isAlreadySet) {
+			close(tableNameStr);
+			showMessage("Zone Analyzer", tableNameStr + " is corrupted (see the Log):\n" + settingDir + tableNameStr + "\nYou need to delete it.");
+			return "stop macro";
+		}
+	}
+	close(tableNameStr);
+	if (!isAlreadySet) {
+		if (modeStr == "batch") {
+			showMessage("Zone Analyzer", "StarDist setting for " + nameChannel + " NOT found.\nYou need to set up the StarDist setting first (setup mode).");
+			return "stop macro";
+		}
+		print("StarDist setting for " + nameChannel + " NOT found: initialize the setting");
+		initializeSetting();
+	}
+
+	//===========================================================//
+	// 2. Main code
+
+	//------------------------------------------------------------
+	// 2.1 Batch mode
+	if (modeStr == "batch") {
+		if (!isModelAvailable(modelStr)) {
+			showMessage("Zone Analyzer", "The StarDist model of " + nameChannel + " was not found:\n" + modelDir + modelStr + ".zip\n" +
+						"Add the model to the folder of the StarDist models, or choose another model (setup mode).");
+			return "stop macro";
+		}
+		checkModelFile();
+		countInt = runStarDist();
+		print(nameChannel + ": " + countInt + " object(s) detected by StarDist");
+		return "ok";
+	}
+
+	//------------------------------------------------------------
+	// 2.2 Setup mode
+	retStr = doSetup(isAlreadySet);
+	return retStr;
+
+	//===========================================================//
+	// 3. Functions
+
+	//------------------------------------------------------------
+	// 3.1 Settings
+
+	function getSettingRow(nameStr) {
+		// Row of starDistSetting.csv corresponding to the channel, or -1
+		if (!isOpen(tableNameStr)) return -1;
+		if (Table.size(tableNameStr) == 0) return -1;
+		if (!Table.columnExists("channel", tableNameStr)) return -1;
+		for (r = 0; r < Table.size(tableNameStr); r++) {
+			if (Table.getString("channel", r, tableNameStr) == nameStr) return r;
+		}
+		return -1;
+	}
+
+	function loadSetting(rowInt) {
+		// Load the settings of a row of starDistSetting.csv. Return 1 if ok, 0 if the model is missing.
+		// The other columns take their default value if they are missing (files of previous versions).
+		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+		modelStr = getStrSetting("model", rowInt, "");
+		if (modelStr == "") {
+			print("Column **model** NOT found in " + tableNameStr);
+			return 0;
+		}
+		isNormalized = getNumSetting("normalizeInput", rowInt, 1) == 1;
+		percentileLowNum = getNumSetting("percentileLow", rowInt, 1);
+		percentileHighNum = getNumSetting("percentileHigh", rowInt, 99.8);
+		probThreshNum = getNumSetting("probThresh", rowInt, 0.5);
+		nmsThreshNum = getNumSetting("nmsThresh", rowInt, 0.4);
+		nTilesInt = round(getNumSetting("nTiles", rowInt, 0));
+		excludeBoundaryInt = round(getNumSetting("excludeBoundary", rowInt, 2));
+		isRgbConverted = getNumSetting("convertRgbTo8bit", rowInt, 0) == 1;
+		minSizeStr = getStrSetting("minSize", rowInt, "0");
+		maxSizeStr = getStrSetting("maxSize", rowInt, "Infinity");
+		print("Model: " + modelStr);
+		print(getSettingSummary());
+		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+		return 1;
+	}
+
+	function getStrSetting(columnNameStr, rowInt, defaultStr) {
+		// Text of a cell of starDistSetting.csv, or defaultStr if the column is missing or the cell is empty
+		if (!Table.columnExists(columnNameStr, tableNameStr)) return defaultStr;
+		valueStr = String.trim(Table.getString(columnNameStr, rowInt, tableNameStr));
+		if (valueStr == "" || valueStr == "NaN") return defaultStr;
+		return valueStr;
+	}
+
+	function getNumSetting(columnNameStr, rowInt, defaultNum) {
+		// Number of a cell of starDistSetting.csv, or defaultNum if the column is missing or the cell is not a number
+		if (!Table.columnExists(columnNameStr, tableNameStr)) return defaultNum;
+		valueNum = parseFloat(Table.getString(columnNameStr, rowInt, tableNameStr));
+		if (isNaN(valueNum)) return defaultNum;
+		return valueNum;
+	}
+
+	function initializeSetting() {
+		// Default settings, used the first time a channel is set up
+		print("Initialize variables");
+		if (isRgbImg) modelStr = "Versatile (H&E nuclei)";
+		else modelStr = "Versatile (fluorescent nuclei)";
+		isRgbConverted = 0;
+		isNormalized = 1;
+		percentileLowNum = 1;
+		percentileHighNum = 99.8;
+		setModelThresholds(modelStr);
+		nTilesInt = 0;
+		excludeBoundaryInt = 2;
+		minSizeStr = "0";
+		maxSizeStr = "Infinity";
+		print("Initial setting loaded...");
+	}
+
+	function saveSetting() {
+		// Save the settings of the channel in starDistSetting.csv (the row of the channel is replaced)
+		print("Saving StarDist setting...");
+		close(tableNameStr);
+		runMacro(utilsDir + "openTableIfExists.ijm", tableNameStr + "||" + settingDir);
+		rowInt = getSettingRow(nameChannel);
+		if (rowInt < 0) rowInt = Table.size(tableNameStr);
+		else print("Reset setting for " + nameChannel);
+
+		// Model file (record: the model of the folder may be replaced later)
+		modelFileStr = "StarDist plugin";
+		modelSizeNum = 0;
+		modelDateStr = "-";
+		if (!isBuiltInModel(modelStr)) {
+			modelFileStr = modelDir + modelStr + ".zip";
+			modelSizeNum = File.length(modelFileStr);
+			modelDateStr = File.dateLastModified(modelFileStr);
+		}
+		getDateAndTime(yearInt, monthInt, dayOfWeekInt, dayOfMonthInt, hourInt, minuteInt, secondInt, msecInt);
+		dateStr = "" + yearInt + "-" + IJ.pad(monthInt + 1, 2) + "-" + IJ.pad(dayOfMonthInt, 2);
+
+		Table.set("channel", rowInt, nameChannel, tableNameStr);
+		Table.set("soiName", rowInt, soiName, tableNameStr);
+		Table.set("model", rowInt, modelStr, tableNameStr);
+		Table.set("modelFile", rowInt, modelFileStr, tableNameStr);
+		Table.set("modelFileSize", rowInt, modelSizeNum, tableNameStr);
+		Table.set("modelFileDate", rowInt, modelDateStr, tableNameStr);
+		Table.set("normalizeInput", rowInt, isNormalized, tableNameStr);
+		Table.set("percentileLow", rowInt, percentileLowNum, tableNameStr);
+		Table.set("percentileHigh", rowInt, percentileHighNum, tableNameStr);
+		Table.set("probThresh", rowInt, probThreshNum, tableNameStr);
+		Table.set("nmsThresh", rowInt, nmsThreshNum, tableNameStr);
+		Table.set("nTiles", rowInt, nTilesInt, tableNameStr);
+		Table.set("excludeBoundary", rowInt, excludeBoundaryInt, tableNameStr);
+		Table.set("convertRgbTo8bit", rowInt, isRgbConverted, tableNameStr);
+		Table.set("minSize", rowInt, minSizeStr, tableNameStr);
+		Table.set("maxSize", rowInt, maxSizeStr, tableNameStr);
+		Table.set("date", rowInt, dateStr, tableNameStr);
+		Table.update(tableNameStr);
+		Table.save(settingDir + tableNameStr, tableNameStr);
+		close(tableNameStr);
+		print("StarDist setting saved in " + settingDir);
+		print("Configuration done for " + nameChannel);
+	}
+
+	function getSettingSummary() {
+		// Settings in one text (displayed in the dialogs and in the Log)
+		summaryStr = "Model: " + modelStr + "\n";
+		if (isNormalized) summaryStr = summaryStr + "Percentiles: " + percentileLowNum + " - " + percentileHighNum;
+		else summaryStr = summaryStr + "No normalization";
+		summaryStr = summaryStr + "   |   Probability: " + d2s(probThreshNum, 4) + "   |   Overlap: " + d2s(nmsThreshNum, 4) + "\n" +
+					 "Tiles: " + getTilesText() + "   |   Boundary exclusion: " + excludeBoundaryInt + " px" +
+					 "   |   Size: " + minSizeStr + " - " + maxSizeStr + " " + unitStr + "^2";
+		if (isRgbImg && isRgbConverted) summaryStr = summaryStr + "   |   RGB converted to 8-bit";
+		return summaryStr;
+	}
+
+	function askSetting() {
+		// Dialog of the StarDist settings. Return 1 if the settings are valid, 0 otherwise (a message is shown).
+		defaultModelStr = modelStr;
+		if (!isInArray(modelStr, modelArray)) {
+			print("WARNING: the model " + modelStr + " was not found in " + modelDir);
+			defaultModelStr = modelArray[0];
+		}
+		Dialog.createNonBlocking("StarDist Settings: " + nameChannel);
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addMessage("Channel: " + nameChannel + "   -   SOI: " + soiName);
+		Dialog.addChoice("Model:", modelArray, defaultModelStr);
+		Dialog.addCheckbox("Use the thresholds optimized for this model (probability and overlap)", false);
+		Dialog.addMessage("Normalization of the image (percentiles of the pixel values):");
+		Dialog.addCheckbox("Normalize the image", isNormalized);
+		Dialog.addNumber("Percentile low:", percentileLowNum, 1, 6, "");
+		Dialog.addNumber("Percentile high:", percentileHighNum, 1, 6, "");
+		Dialog.addMessage("Detection of the objects:");
+		Dialog.addNumber("Probability/Score threshold (0-1):", probThreshNum, 4, 6, "");
+		Dialog.addNumber("Overlap threshold (0-1):", nmsThreshNum, 4, 6, "");
+		Dialog.addMessage("Higher probability threshold: fewer objects (only the most certain ones).\n" +
+						  "Higher overlap threshold: more overlapping objects are kept.");
+		Dialog.addMessage("Advanced:");
+		Dialog.addNumber("Number of tiles (0 = automatic):", nTilesInt, 0, 6, "");
+		Dialog.addNumber("Boundary exclusion:", excludeBoundaryInt, 0, 6, "pixels");
+		if (isRgbImg) Dialog.addCheckbox("Convert the RGB image to 8-bit (needed by the fluorescence models)", isRgbConverted);
+		Dialog.addMessage("Filter of the objects detected (size):");
+		Dialog.addString("Minimal size (" + unitStr + "^2):", minSizeStr);
+		Dialog.addString("Maximal size (" + unitStr + "^2):", maxSizeStr);
+		Dialog.show();
+
+		modelStr = Dialog.getChoice();
+		isModelThresholdUsed = Dialog.getCheckbox();
+		isNormalized = Dialog.getCheckbox();
+		percentileLowNum = Dialog.getNumber();
+		percentileHighNum = Dialog.getNumber();
+		probThreshNum = Dialog.getNumber();
+		nmsThreshNum = Dialog.getNumber();
+		nTilesInt = round(Dialog.getNumber());
+		excludeBoundaryInt = round(Dialog.getNumber());
+		if (isRgbImg) isRgbConverted = Dialog.getCheckbox();
+		minSizeStr = String.trim(Dialog.getString());
+		maxSizeStr = String.trim(Dialog.getString());
+		if (minSizeStr == "") minSizeStr = "0";
+		if (maxSizeStr == "") maxSizeStr = "Infinity";
+		if (isModelThresholdUsed) setModelThresholds(modelStr);
+
+		// Check the settings
+		if (isNaN(percentileLowNum) || isNaN(percentileHighNum) || percentileLowNum < 0 || percentileHighNum > 100 || percentileLowNum >= percentileHighNum) {
+			showMessage("Zone Analyzer", "The percentiles must be between 0 and 100, and the low percentile lower than the high percentile.");
+			return 0;
+		}
+		if (isNaN(probThreshNum) || isNaN(nmsThreshNum) || probThreshNum < 0 || probThreshNum > 1 || nmsThreshNum < 0 || nmsThreshNum > 1) {
+			showMessage("Zone Analyzer", "The probability and overlap thresholds must be between 0 and 1.");
+			return 0;
+		}
+		if (isNaN(nTilesInt) || isNaN(excludeBoundaryInt) || nTilesInt < 0 || excludeBoundaryInt < 0) {
+			showMessage("Zone Analyzer", "The number of tiles and the boundary exclusion must be positive (or 0).");
+			return 0;
+		}
+		if (isNaN(parseSize(minSizeStr, NaN)) || (toLowerCase(maxSizeStr) != "infinity" && isNaN(parseSize(maxSizeStr, NaN)))) {
+			showMessage("Zone Analyzer", "The minimal and maximal sizes must be numbers (or Infinity for the maximal size).");
+			return 0;
+		}
+		if (!isModelAvailable(modelStr)) {
+			showMessage("Zone Analyzer", "The model file was not found:\n" + modelDir + modelStr + ".zip");
+			return 0;
+		}
+
+		// Type of image needed by the models of the plugin
+		if (modelStr == "Versatile (H&E nuclei)") {
+			if (!isRgbImg) {
+				showMessage("Zone Analyzer", "The model 'Versatile (H&E nuclei)' needs RGB images (histology).\nPlease choose another model.");
+				return 0;
+			}
+			if (isRgbConverted) {
+				print("The model 'Versatile (H&E nuclei)' needs the RGB image: the image is not converted to 8-bit");
+				isRgbConverted = 0;
+			}
+		}
+		if (isRgbImg && !isRgbConverted && isFluorescenceModel(modelStr)) {
+			print("The model " + modelStr + " needs a single-channel image: the RGB image is converted to 8-bit");
+			isRgbConverted = 1;
+		}
+		print("Settings chosen for " + nameChannel + ":");
+		print(getSettingSummary());
+		return 1;
+	}
+
+	//------------------------------------------------------------
+	// 3.2 Models
+
+	function isBuiltInModel(modelName) {
+		// 1 if the model is one of the 3 models of the StarDist plugin
+		if (modelName == "Versatile (fluorescent nuclei)") return 1;
+		if (modelName == "Versatile (H&E nuclei)") return 1;
+		if (modelName == "DSB 2018 (from StarDist 2D paper)") return 1;
+		return 0;
+	}
+
+	function isFluorescenceModel(modelName) {
+		// 1 if the model is a model of the plugin trained on fluorescence images (one channel)
+		if (modelName == "Versatile (fluorescent nuclei)") return 1;
+		if (modelName == "DSB 2018 (from StarDist 2D paper)") return 1;
+		return 0;
+	}
+
+	function isModelAvailable(modelName) {
+		// 1 if the model can be used: model of the plugin, or file <name>.zip in the folder of the models
+		if (isBuiltInModel(modelName)) return 1;
+		return File.exists(modelDir + modelName + ".zip");
+	}
+
+	function checkModelFile() {
+		// Warn (Log) if the file of the model was replaced since the settings were saved
+		if (isBuiltInModel(modelStr)) return;
+		close(tableNameStr);
+		runMacro(utilsDir + "openTableIfExists.ijm", tableNameStr + "||" + settingDir);
+		rowInt = getSettingRow(nameChannel);
+		savedSizeNum = -1;
+		if (rowInt >= 0) savedSizeNum = getNumSetting("modelFileSize", rowInt, -1);
+		close(tableNameStr);
+		if (savedSizeNum >= 0 && savedSizeNum != File.length(modelDir + modelStr + ".zip")) {
+			print("WARNING: the file of the model " + modelStr + " was replaced since the settings of " + nameChannel + " were saved.");
+			print("         Check the settings again (setup mode).");
+		}
+	}
+
+	function setModelThresholds(modelName) {
+		// Probability and overlap thresholds optimized for the model: values of the StarDist plugin for its 3 models,
+		// file <name>_thresholds.json for a model of the folder (if it exists), otherwise default values of StarDist
+		if (modelName == "Versatile (fluorescent nuclei)") {
+			probThreshNum = 0.479071;
+			nmsThreshNum = 0.3;
+		} else if (modelName == "Versatile (H&E nuclei)") {
+			probThreshNum = 0.692478;
+			nmsThreshNum = 0.3;
+		} else if (modelName == "DSB 2018 (from StarDist 2D paper)") {
+			probThreshNum = 0.417819;
+			nmsThreshNum = 0.5;
+		} else {
+			probThreshNum = 0.5;
+			nmsThreshNum = 0.4;
+			jsonPath = modelDir + modelName + "_thresholds.json";
+			if (File.exists(jsonPath)) {
+				jsonStr = File.openAsString(jsonPath);
+				probNum = getJsonNumber(jsonStr, "prob");
+				nmsNum = getJsonNumber(jsonStr, "nms");
+				if (!isNaN(probNum) && !isNaN(nmsNum)) {
+					probThreshNum = probNum;
+					nmsThreshNum = nmsNum;
+				}
+			} else {
+				print("No optimized thresholds for " + modelName + " (" + modelName + "_thresholds.json): default values of StarDist used");
+			}
+		}
+		print("Thresholds of " + modelName + ": probability " + probThreshNum + ", overlap " + nmsThreshNum);
+	}
+
+	function getJsonNumber(jsonStr, keyStr) {
+		// Number following "keyStr": in a simple JSON text (e.g. {"prob": 0.48, "nms": 0.3}), or NaN
+		startInt = indexOf(jsonStr, "\"" + keyStr + "\"");
+		if (startInt < 0) return NaN;
+		startInt = indexOf(jsonStr, ":", startInt);
+		if (startInt < 0) return NaN;
+		endInt = startInt + 1;
+		while (endInt < lengthOf(jsonStr)) {
+			charStr = substring(jsonStr, endInt, endInt + 1);
+			if (charStr == "," || charStr == "}") break;
+			endInt++;
+		}
+		return parseFloat(String.trim(substring(jsonStr, startInt + 1, endInt)));
+	}
+
+	//------------------------------------------------------------
+	// 3.3 StarDist
+
+	function doSetup(isAlreadySet) {
+		// Setup mode: StarDist is run with the settings of the user and the result is shown below the result of the
+		// previous settings, until the user keeps the settings. Return "ok" (objects in the ROI Manager) or "stop macro".
+		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+		print("Step: Set up StarDist");
+		curTitleStr = imgTitle + "_StarDist";
+		prevTitleStr = imgTitle + "_StarDist_previous";
+		close(curTitleStr);
+		close(prevTitleStr);
+		selectImage(imgTitle);
+		run("Select None");
+		if (!isRgbImg) {
+			resetMinAndMax();
+			run("Enhance Contrast", "saturated=0.35"); // display only: the pixel values do not change
+		}
+		lineWidthInt = maxOf(1, round(maxOf(getWidth(), getHeight()) / 2000));
+		runMacro(utilsDir + "setImgLocation.ijm", imgTitle);
+
+		// Saved settings: StarDist is run with them first. New channel: the settings are asked first.
+		isSettingAsked = !isAlreadySet;
+		if (!isModelAvailable(modelStr)) {
+			print("WARNING: the model " + modelStr + " was not found in " + modelDir + ": choose another model");
+			isSettingAsked = 1;
+		}
+		iterInt = 0;
+		prevSummaryStr = "";
+		prevCountInt = 0;
+		while (true) {
+			// 1. Settings
+			if (isSettingAsked) {
+				if (!askSetting()) continue;
+			}
+			isSettingAsked = 1;
+
+			// 2. StarDist
+			showStatus("StarDist is running on " + nameChannel + "...");
+			countInt = runStarDist();
+			summaryStr = getSettingSummary();
+			print(nameChannel + ": " + countInt + " object(s) detected by StarDist");
+
+			// 3. Result of the previous settings (top) and of the new settings (bottom)
+			if (iterInt > 0) {
+				close(prevTitleStr);
+				selectImage(curTitleStr);
+				rename(prevTitleStr);
+			} else {
+				close(curTitleStr);
+			}
+			selectImage(imgTitle);
+			run("Select None");
+			run("Duplicate...", "title=[" + curTitleStr + "]");
+			showRoisAsOverlay(curTitleStr, lineWidthInt);
+			if (iterInt > 0) runMacro(utilsDir + "setTwoImagesLocation.ijm", prevTitleStr + "||" + curTitleStr);
+			else runMacro(utilsDir + "setTwoImagesLocation.ijm", imgTitle + "||" + curTitleStr);
+			selectImage(curTitleStr);
+
+			// 4. Check
+			Dialog.createNonBlocking("Check StarDist: " + nameChannel);
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("The front-most window (" + curTitleStr + ") shows the objects detected by StarDist (yellow).");
+			if (iterInt > 0) {
+				Dialog.addMessage("PREVIOUS settings (window " + prevTitleStr + "): " + prevCountInt + " object(s)\n" + prevSummaryStr);
+			}
+			Dialog.addMessage("CURRENT settings: " + countInt + " object(s)\n" + summaryStr);
+			if (countInt == 0) {
+				Dialog.addMessage("No object detected. If an error is written in the Console window, check that the update sites\n" +
+								  "CSBDeep, StarDist and TensorFlow are activated (Help > Update... > Manage Update Sites).");
+			}
+			Dialog.addMessage("");
+			Dialog.addRadioButtonGroup("What do you want to do?", newArray("Keep The Current Settings", "Change The Settings", "Stop Macro"), 3, 1, "Keep The Current Settings");
+			Dialog.show();
+			choiceStr = toLowerCase(Dialog.getRadioButton());
+			print("Choice is: " + choiceStr);
+
+			if (choiceStr == "stop macro") return "stop macro";
+			if (choiceStr == "keep the current settings") break;
+			prevSummaryStr = summaryStr;
+			prevCountInt = countInt;
+			iterInt++;
+		}
+
+		// The objects of the current settings are in the ROI Manager
+		saveSetting();
+		close(prevTitleStr);
+		close(curTitleStr);
+		return "ok";
+	}
+
+	function runStarDist() {
+		// Run StarDist on a copy of the image with the current settings. The objects are put in the ROI Manager
+		// (StarDist empties it first), then filtered by size. Return the number of objects.
+		inputTitleStr = "za_stardist_input"; // simple title: it is written in the arguments of StarDist
+		close(inputTitleStr);
+		selectImage(imgTitle);
+		run("Select None");
+		run("Duplicate...", "title=" + inputTitleStr);
+		if (isRgbImg && isRgbConverted) run("8-bit");
+		roiManager("reset");
+
+		argsStr = getStarDistArgs(inputTitleStr);
+		print("StarDist arguments: " + argsStr);
+		run("Command From Macro", "command=[de.csbdresden.stardist.StarDist2D], args=[" + argsStr + "], process=[false]");
+		close(inputTitleStr);
+
+		filterRoisBySize();
+		return roiManager("count");
+	}
+
+	function getStarDistArgs(inputTitleStr) {
+		// Arguments of StarDist 2D (command "Command From Macro" of the StarDist plugin)
+		if (isBuiltInModel(modelStr)) {
+			modelArgStr = "'modelChoice':'" + modelStr + "', ";
+		} else {
+			// "/" in the path: the arguments are read as JSON, where "\" is a special character
+			modelPath = replace(modelDir + modelStr + ".zip", "\\\\", "/");
+			modelArgStr = "'modelChoice':'Model (.zip) from File', 'modelFile':'" + modelPath + "', ";
+		}
+		normalizeStr = "false";
+		if (isNormalized) normalizeStr = "true";
+		tilesInt = nTilesInt;
+		if (tilesInt <= 0) tilesInt = getAutoTiles();
+
+		argsStr = "'input':'" + inputTitleStr + "', " + modelArgStr +
+				  "'normalizeInput':'" + normalizeStr + "', " +
+				  "'percentileBottom':'" + d2s(percentileLowNum, 3) + "', " +
+				  "'percentileTop':'" + d2s(percentileHighNum, 3) + "', " +
+				  "'probThresh':'" + d2s(probThreshNum, 6) + "', " +
+				  "'nmsThresh':'" + d2s(nmsThreshNum, 6) + "', " +
+				  "'outputType':'ROI Manager', " +
+				  "'nTiles':'" + tilesInt + "', " +
+				  "'excludeBoundary':'" + excludeBoundaryInt + "', " +
+				  "'roiPosition':'Automatic', 'verbose':'false', 'showCsbdeepProgress':'false', 'showProbAndDist':'false'";
+		return argsStr;
+	}
+
+	function getAutoTiles() {
+		// Automatic number of tiles: one tile per 2048 x 2048 pixels (limits the memory used by TensorFlow)
+		selectImage(imgTitle);
+		return maxOf(1, Math.ceil(getWidth() * getHeight() / (2048 * 2048)));
+	}
+
+	function getTilesText() {
+		// Number of tiles, as displayed in the dialogs
+		if (nTilesInt > 0) return "" + nTilesInt;
+		return "automatic (" + getAutoTiles() + ")";
+	}
+
+	function filterRoisBySize() {
+		// Delete the objects of the ROI Manager whose area (calibrated unit^2) is outside [minSize, maxSize]
+		minNum = parseSize(minSizeStr, 0);
+		maxNum = parseSize(maxSizeStr, -1); // -1: no maximal size
+		if (minNum <= 0 && maxNum < 0) return;
+		roiCountInt = roiManager("count");
+		if (roiCountInt == 0) return;
+
+		run("Set Measurements...", "area redirect=None decimal=3");
+		run("Clear Results");
+		selectImage(imgTitle);
+		roiManager("deselect");
+		roiManager("Measure");
+		deleteArray = newArray();
+		deleteCountInt = 0;
+		for (r = 0; r < nResults; r++) {
+			areaNum = getResult("Area", r);
+			if (areaNum < minNum || (maxNum >= 0 && areaNum > maxNum)) {
+				deleteArray[deleteCountInt] = r;
+				deleteCountInt++;
+			}
+		}
+		run("Clear Results");
+		close("Results");
+		if (deleteCountInt > 0) {
+			roiManager("select", deleteArray);
+			roiManager("delete");
+		}
+		roiManager("deselect");
+		run("Select None");
+		print("Filter by size: " + deleteCountInt + " object(s) deleted out of " + roiCountInt);
+	}
+
+	function parseSize(sizeStr, defaultNum) {
+		// Size given by the user: number, or defaultNum for "Infinity" and empty texts
+		sizeStr = String.trim(sizeStr);
+		if (sizeStr == "" || toLowerCase(sizeStr) == "infinity") return defaultNum;
+		valueNum = parseFloat(sizeStr);
+		if (isNaN(valueNum)) return defaultNum;
+		return valueNum;
+	}
+
+	function showRoisAsOverlay(titleStr, lineWidthInt) {
+		// Show the objects of the ROI Manager in the overlay of the image (the ROI Manager is not changed).
+		// run("From ROI Manager") is not used: it fails if the user closed the ROI Manager window.
+		// Batch mode: the image is not redrawn for each object (faster with many objects).
+		setBatchMode(true);
+		selectImage(titleStr);
+		run("Remove Overlay");
+		for (r = 0; r < roiManager("count"); r++) {
+			roiManager("select", r);
+			Overlay.addSelection("yellow", lineWidthInt);
+		}
+		roiManager("deselect");
+		run("Select None");
+		setBatchMode(false);
+		roiManager("Show None");
+	}
+
+	//------------------------------------------------------------
+	// 3.4 Tools
+
+	function isInArray(valueStr, inputArray) {
+		// Return 1 if valueStr is an element of inputArray
+		for (i = 0; i < inputArray.length; i++) {
+			if ("" + inputArray[i] == valueStr) return 1;
+		}
+		return 0;
+	}
+}

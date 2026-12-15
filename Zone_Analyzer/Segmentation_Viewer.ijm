@@ -13,7 +13,7 @@
  *              zoom and position (also with the mouse wheel), cursor and slice (Analyze > Tools > Synchronize Windows).
  *              (see utils/synchronizeWindows.js: the macro language cannot do it)
  *                - ZOI: colors of the zones (see setZoneColors), with the names of the zones
- *                - SOI: color of the channel (lighter), yellow for RGB markers and Weka classes
+ *                - SOI: color of the channel (lighter, also for <channel>_StarDist), yellow for RGB markers and Weka classes
  *                - Colocalization: SOI of the reference channel that colocalize, in orange
  *
  * @usage       Plugins > Zone Analyzer > Validation > Segmentation Viewer
@@ -659,10 +659,11 @@ macro "Segmentation_Viewer" {
 
 	function getSoiColor(soiNameStr) {
 		// Color of the SOI: color of the channel (general_setting.csv), lighter to be visible on a black background.
+		// A SOI <channel>_StarDist (StarDist segmentation) has the color of its channel.
 		// Yellow for the SOI that are not a channel (RGB markers, Weka classes) and for the gray channels.
 		lutStr = "";
 		for (c = 0; c < nameChannelArray.length; c++) {
-			if (nameChannelArray[c] == soiNameStr) lutStr = toLowerCase(colorChannelArray[c]);
+			if (nameChannelArray[c] == soiNameStr || nameChannelArray[c] + "_StarDist" == soiNameStr) lutStr = toLowerCase(colorChannelArray[c]);
 		}
 		if (lutStr == "blue") return "#00FFFF";
 		if (lutStr == "green") return "#80FF80";
