@@ -84,16 +84,22 @@ macro "correctZoi" {
 		roiManager("Show All without labels");
 		setTool("freehand");
 
-		Dialog.createNonBlocking("Check And Correct The Zones");
-		Dialog.setLocation(screenWidth * 0.64, screenHeight * 0.12);
-		Dialog.addMessage("Image: " + imgTitle);
-		// Radio buttons: actions on 2 columns (3 rows for 6 actions), zones on one column per group of 10 zones
-		// (a new column every 10 zones, so that the dialog does not get too high)
+		// RadioButton for What do you want to do? 
+		//actions on 2 columns (3 rows for 6 actions), zones on one column per group of 10 zones
 		actionRowsInt = Math.ceil(actionLabelArray.length / 2);
-		Dialog.addRadioButtonGroup("What do you want to do?", actionLabelArray, actionRowsInt, 2, actionLabelArray[0]);
+
+		//RadioButton for zone:
+		// a new column every 10 zones, so that the dialog does not get too high
 		if (zoneNameArray.length > 0) {
 			zoneColumnsInt = Math.ceil(zoneNameArray.length / 10);
 			zoneRowsInt = Math.ceil(zoneNameArray.length / zoneColumnsInt);
+		}
+
+		Dialog.createNonBlocking("Check And Correct The Zones");
+		Dialog.setLocation(screenWidth * 0.64, screenHeight * 0.12);
+		Dialog.addMessage("Image: " + imgTitle);
+		Dialog.addRadioButtonGroup("What do you want to do?", actionLabelArray, actionRowsInt, 2, actionLabelArray[0]);
+		if (zoneNameArray.length > 0) {
 			Dialog.addRadioButtonGroup("Zone (only for Redraw, Combine and Remove):", zoneNameArray, zoneRowsInt, zoneColumnsInt, zoneNameArray[0]);
 		}
 		Dialog.addMessage("______________________________________________________");
