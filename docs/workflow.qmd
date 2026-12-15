@@ -51,7 +51,7 @@ Remote red, border zones green, tissue/section cyan).
 | Interactive segmentation (RGB) | RGB (e.g. histology) | color threshold, analyze particles |
 | Weka training | all | training of a Trainable Weka Segmentation model |
 | Weka segmentation | all | probability maps of the model, threshold, analyze particles |
-| StarDist segmentation | grayscale (one model per channel) or RGB | StarDist 2D (objects with a star-convex shape: nuclei, cells), filter by size |
+| StarDist segmentation | grayscale (one model per channel) or RGB | brightness, subtract background and blur (grayscale only, optional), StarDist 2D (objects with a star-convex shape: nuclei, cells), filter by size |
 
 The settings are defined interactively on a few images (setup mode), then applied to all images.
 The SOI are saved in `SOI/<image>/<SOI name>.zip` (`<SOI name>_abs.txt` if there is no signal).
@@ -61,8 +61,12 @@ DSB 2018) and the models added by the user to the folder of the StarDist models.
 projects: by default `Fiji.app/za_models/StarDist/`, or another folder chosen in the script (e.g. on a server),
 saved in the ImageJ preferences. A model trained in Python is exported for Fiji (`model.export_TF()`), then added
 with "Add A Model": the `.zip` file is copied as `<name>.zip`, and the file `thresholds.json` of the same folder
-(thresholds optimized during the training) as `<name>_thresholds.json`. In the setup mode, the result of new
-settings is shown below the result of the previous settings. The SOI are named `<channel>_StarDist` by default:
+(thresholds optimized during the training) as `<name>_thresholds.json`. In the setup mode, each channel goes through
+3 steps (brightness, subtract background and blur, StarDist), with "Next Step" / "Previous Step" as in Interactive
+segmentation (grayscale); a final dialog proposes to open the next image/channel or to go back to one of the steps.
+An RGB image goes directly to StarDist (the H&E model needs the RGB image). In the StarDist step, the result of new
+settings ("Reset") is shown above the result of the previous settings. The thresholds are either optimized for the model
+(fixed values) or custom (entered by the user); the image is always normalized. The SOI are named `<channel>_StarDist` by default:
 with this name, the SOI is linked to its channel in Segmentation Viewer and Colocalization analysis.
 
 ## 3. Quantification

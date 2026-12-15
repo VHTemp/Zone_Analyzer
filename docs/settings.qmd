@@ -32,7 +32,7 @@ Created the first time a project is used (one row per channel).
 | `usedChannels.csv` | channels chosen for the segmentation |
 | `colorThresholdSetting.csv` | color threshold of each marker (Interactive segmentation (RGB)), see below |
 | `<name>_WekaModel/` | Weka model, see below |
-| `StarDist/` | `starDistSetting.csv` (see below) and `usedChannels.csv` of StarDist segmentation |
+| `StarDist/` | `starDistSetting.csv` (see below), `thresholdSetting.csv` (brightness, background and blur, same columns as above) and `usedChannels.csv` of StarDist segmentation |
 
 ### `Colocalization/`
 
@@ -103,10 +103,12 @@ Settings of `runInteractiveStarDist` (StarDist segmentation), one row per channe
 | `soiName` | name of the SOI (default `<channel>_StarDist`) |
 | `model` | model of the StarDist plugin, or model of the folder of the StarDist models (`<model>.zip`) |
 | `modelFile`, `modelFileSize`, `modelFileDate` | file of the model used (record; `StarDist plugin` for the models of the plugin) |
-| `normalizeInput` | 1 = the image is normalized with the percentiles below |
+| `normalizeInput` | always 1: the image is normalized with the percentiles below (record) |
 | `percentileLow`, `percentileHigh` | percentiles of the pixel values used for the normalization |
-| `probThresh` | probability/score threshold (0-1): higher = fewer objects |
-| `nmsThresh` | overlap threshold (0-1): higher = more overlapping objects kept |
+| `thresholdMode` | `optimized` (thresholds optimized for the model) or `custom` (thresholds entered by the user) |
+| `probThresh` | probability/score threshold used (0-1): higher = fewer objects |
+| `nmsThresh` | overlap threshold used (0-1): higher = more overlapping objects kept |
+| `customProbThresh`, `customNmsThresh` | last thresholds entered by the user (proposed again in the dialog) |
 | `nTiles` | number of tiles (0 = automatic: one tile per 2048 x 2048 pixels) |
 | `excludeBoundary` | objects closer to the border of the image than this distance (pixels) are excluded |
 | `convertRgbTo8bit` | 1 = the RGB image is converted to 8-bit (models trained on fluorescence images) |

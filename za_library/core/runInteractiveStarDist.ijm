@@ -1,30 +1,37 @@
 /**
  * @name        runInteractiveStarDist
  * @location    Fiji/macros/za_library/core/
- * @description Interactive (setup mode) or automatic (batch mode) segmentation of an image with StarDist 2D
- *              (objects with a star-convex shape: nuclei, cells). The objects detected are put in the ROI Manager,
- *              then filtered by size.
+ * @description Step "stardist" of runInteractiveSegmentation: interactive (setup mode) or automatic (batch mode)
+ *              segmentation of an image with StarDist 2D (objects with a star-convex shape: nuclei, cells). The
+ *              objects detected are put in the ROI Manager, then filtered by size.
  *                - setup mode: the user chooses the model and the settings (percentiles of the normalization,
- *                  probability threshold, overlap threshold...). The result is shown below the result of the previous
- *                  settings, until the user keeps the settings. The settings are saved (one row per channel) in
- *                  starDistSetting.csv. If settings already exist for the channel, StarDist is run with them first.
+ *                  thresholds optimized for the model or custom thresholds, size filter...). The result is shown above
+ *                  the result of the previous settings ("Reset"), until the user leaves the step ("Next Step: ..." or
+ *                  "Previous Step: ..."): the settings are then saved (one row per channel) in starDistSetting.csv.
+ *                  The image is always normalized (needed by the models). If settings already exist for the channel,
+ *                  StarDist is run with them first.
  *                - batch mode: the saved settings are applied.
  *              The models are the 3 models of the StarDist plugin and the models of the folder of the StarDist
  *              models (see listStarDistModels). StarDist is not run in batch mode (hidden images): the image
  *              given to StarDist is a copy shown for a short time.
  *
- * @usage       retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", imgTitle + "||" + settingDir + "||" + modeStr + "||" +
- *                                nameChannel + "||" + soiName + "||" + modelDir);
+ * @usage       retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", imgTitleBeforeStr + "||" + settingDir + "||" + modeStr + "||" +
+ *                                nameChannel + "||" + soiName + "||" + modelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr);
  *              if (retStr == "stop macro" || retStr == "[aborted]") ...
  *
- * @param imgTitle     title of the image to segment (one channel or RGB, one slice, one frame)
+ * @param imgTitle     title of the image to segment (one channel or RGB, one slice, one frame), e.g. the image after
+ *                     the step "sbb"
  * @param settingDir   folder where starDistSetting.csv is saved (e.g. za_setting/SOI/StarDist/)
  * @param modeStr      "setup" or "batch"
  * @param nameChannel  name of the channel: name of the row in starDistSetting.csv
  * @param soiName      name of the SOI (recorded in starDistSetting.csv)
  * @param modelDir     folder of the StarDist models added by the user
+ * @param imgTitleAfterStr   title of the image showing the result (setup mode)
+ * @param possibleActionStr  actions proposed after the step (setup mode), separated by ",", e.g.
+ *                           "Next Step: <name>,Previous Step: <name>". "Reset" and "Stop Macro" are added.
  *
- * @return      "ok" (objects in the ROI Manager), "stop macro" (stopped by the user) or "[aborted]" (error)
+ * @return      setup mode: the action chosen ("Next Step: ..." or "Previous Step: ...", objects in the ROI Manager);
+ *              batch mode: "ok" (objects in the ROI Manager); "stop macro" (stopped by the user) or "[aborted]" (error)
  *
  * @output      settingDir/starDistSetting.csv (setup mode)
  */
@@ -46,10 +53,11 @@
 //------------------------------------------------------------
 // 1.1 Global variables
 var macroNameStr = "runInteractiveStarDist"; // name of the macro: shows in the Debug window where the code stopped
-var coreDir, utilsDir, imgTitle, settingDir, modeStr, nameChannel, soiName, modelDir;
+var coreDir, utilsDir, imgTitle, settingDir, modeStr, nameChannel, soiName, modelDir, imgTitleAfterStr, possibleActionArray;
 var tableNameStr = "starDistSetting.csv";
 var modelArray, isRgbImg, unitStr;
-var modelStr, isNormalized, percentileLowNum, percentileHighNum, probThreshNum, nmsThreshNum;
+var modelStr, percentileLowNum, percentileHighNum;
+var thresholdModeStr, probThreshNum, nmsThreshNum, optProbThreshNum, optNmsThreshNum, customProbThreshNum, customNmsThreshNum;
 var nTilesInt, excludeBoundaryInt, isRgbConverted, minSizeStr, maxSizeStr;
 
 macro "runInteractiveStarDist" {
@@ -65,14 +73,16 @@ macro "runInteractiveStarDist" {
 	//------------------------------------------------------------
 	// 1.2 Arguments
 	argArray = split(getArgument(), "(\\|\\|)");
-	if (argArray.length != 6) {
-		exit("Error in runInteractiveStarDist: 6 arguments are needed, separated by ||:\n" +
+	if (argArray.length != 8) {
+		exit("Error in runInteractiveStarDist: 8 arguments are needed, separated by ||:\n" +
 			 "- title of the image to segment (one channel or RGB, one slice, one frame)\n" +
 			 "- settingDir: folder of starDistSetting.csv (e.g. za_setting/SOI/StarDist/)\n" +
 			 "- mode: either setup or batch\n" +
 			 "- name of the channel (row of starDistSetting.csv)\n" +
 			 "- name of the SOI\n" +
-			 "- modelDir: folder of the StarDist models added by the user");
+			 "- modelDir: folder of the StarDist models added by the user\n" +
+			 "- title of the image showing the result (setup mode)\n" +
+			 "- actions proposed after the step, separated by ','");
 	}
 	imgTitle = argArray[0];
 	settingDir = argArray[1];
@@ -82,6 +92,10 @@ macro "runInteractiveStarDist" {
 	soiName = argArray[4];
 	modelDir = argArray[5];
 	if (!endsWith(modelDir, "/") && !endsWith(modelDir, "\\")) modelDir = modelDir + "/";
+	imgTitleAfterStr = argArray[6];
+	possibleActionArray = split(argArray[7], ",");
+	possibleActionArray[possibleActionArray.length] = "Reset";
+	possibleActionArray[possibleActionArray.length] = "Stop Macro";
 
 	if (!isOpen(imgTitle)) exit("Error in runInteractiveStarDist: image not found: " + imgTitle);
 	selectImage(imgTitle);
@@ -168,11 +182,15 @@ macro "runInteractiveStarDist" {
 			print("Column **model** NOT found in " + tableNameStr);
 			return 0;
 		}
-		isNormalized = getNumSetting("normalizeInput", rowInt, 1) == 1;
 		percentileLowNum = getNumSetting("percentileLow", rowInt, 1);
 		percentileHighNum = getNumSetting("percentileHigh", rowInt, 99.8);
-		probThreshNum = getNumSetting("probThresh", rowInt, 0.5);
-		nmsThreshNum = getNumSetting("nmsThresh", rowInt, 0.4);
+		// Thresholds: "optimized" (values of the model) or "custom" (values of the user).
+		// Files of previous versions have no thresholdMode: their thresholds were chosen by the user (custom).
+		thresholdModeStr = toLowerCase(getStrSetting("thresholdMode", rowInt, "custom"));
+		customProbThreshNum = getNumSetting("customProbThresh", rowInt, getNumSetting("probThresh", rowInt, 0.5));
+		customNmsThreshNum = getNumSetting("customNmsThresh", rowInt, getNumSetting("nmsThresh", rowInt, 0.4));
+		setModelThresholds(modelStr);
+		applyThresholdMode();
 		nTilesInt = round(getNumSetting("nTiles", rowInt, 0));
 		excludeBoundaryInt = round(getNumSetting("excludeBoundary", rowInt, 2));
 		isRgbConverted = getNumSetting("convertRgbTo8bit", rowInt, 0) == 1;
@@ -206,10 +224,13 @@ macro "runInteractiveStarDist" {
 		if (isRgbImg) modelStr = "Versatile (H&E nuclei)";
 		else modelStr = "Versatile (fluorescent nuclei)";
 		isRgbConverted = 0;
-		isNormalized = 1;
 		percentileLowNum = 1;
 		percentileHighNum = 99.8;
+		thresholdModeStr = "optimized";
 		setModelThresholds(modelStr);
+		customProbThreshNum = optProbThreshNum;
+		customNmsThreshNum = optNmsThreshNum;
+		applyThresholdMode();
 		nTilesInt = 0;
 		excludeBoundaryInt = 2;
 		minSizeStr = "0";
@@ -244,12 +265,15 @@ macro "runInteractiveStarDist" {
 		Table.set("modelFile", rowInt, modelFileStr, tableNameStr);
 		Table.set("modelFileSize", rowInt, modelSizeNum, tableNameStr);
 		Table.set("modelFileDate", rowInt, modelDateStr, tableNameStr);
-		Table.set("normalizeInput", rowInt, isNormalized, tableNameStr);
+		Table.set("normalizeInput", rowInt, 1, tableNameStr); // always normalized (record)
 		// Thresholds saved as text: a number of the table is saved with 3 decimals only
 		Table.set("percentileLow", rowInt, d2s(percentileLowNum, 3), tableNameStr);
 		Table.set("percentileHigh", rowInt, d2s(percentileHighNum, 3), tableNameStr);
-		Table.set("probThresh", rowInt, d2s(probThreshNum, 6), tableNameStr);
+		Table.set("thresholdMode", rowInt, thresholdModeStr, tableNameStr);
+		Table.set("probThresh", rowInt, d2s(probThreshNum, 6), tableNameStr); // thresholds used
 		Table.set("nmsThresh", rowInt, d2s(nmsThreshNum, 6), tableNameStr);
+		Table.set("customProbThresh", rowInt, d2s(customProbThreshNum, 6), tableNameStr);
+		Table.set("customNmsThresh", rowInt, d2s(customNmsThreshNum, 6), tableNameStr);
 		Table.set("nTiles", rowInt, nTilesInt, tableNameStr);
 		Table.set("excludeBoundary", rowInt, excludeBoundaryInt, tableNameStr);
 		Table.set("convertRgbTo8bit", rowInt, isRgbConverted, tableNameStr);
@@ -266,9 +290,8 @@ macro "runInteractiveStarDist" {
 	function getSettingSummary() {
 		// Settings in one text (displayed in the dialogs and in the Log)
 		summaryStr = "Model: " + modelStr + "\n";
-		if (isNormalized) summaryStr = summaryStr + "Percentiles: " + percentileLowNum + " - " + percentileHighNum;
-		else summaryStr = summaryStr + "No normalization";
-		summaryStr = summaryStr + "   |   Probability: " + d2s(probThreshNum, 4) + "   |   Overlap: " + d2s(nmsThreshNum, 4) + "\n" +
+		summaryStr = summaryStr + "Percentiles: " + percentileLowNum + " - " + percentileHighNum +
+					 "   |   Thresholds (" + thresholdModeStr + "): probability " + d2s(probThreshNum, 4) + ", overlap " + d2s(nmsThreshNum, 4) + "\n" +
 					 "Tiles: " + getTilesText() + "   |   Boundary exclusion: " + excludeBoundaryInt + " px" +
 					 "   |   Size: " + minSizeStr + " - " + maxSizeStr + " " + unitStr + "^2";
 		if (isRgbImg && isRgbConverted) summaryStr = summaryStr + "   |   RGB converted to 8-bit";
@@ -277,42 +300,50 @@ macro "runInteractiveStarDist" {
 
 	function askSetting() {
 		// Dialog of the StarDist settings. Return 1 if the settings are valid, 0 otherwise (a message is shown).
-		previousModelStr = modelStr;
+		// The image is always normalized (needed by the models). The thresholds are either the thresholds optimized
+		// for the model (fixed values, shown as text) or the thresholds entered by the user.
 		defaultModelStr = modelStr;
 		if (!isInArray(modelStr, modelArray)) {
 			print("WARNING: the model " + modelStr + " was not found in " + modelDir);
 			defaultModelStr = modelArray[0];
 		}
+		// Choice of the thresholds: the optimized values are written in the text of the first choice
+		modeArray = newArray("Optimized: Probability: " + d2s(optProbThreshNum, 4) + " - Overlap: " + d2s(optNmsThreshNum, 4), "Custom");
+		defaultModeStr = modeArray[0];
+		if (thresholdModeStr == "custom") defaultModeStr = modeArray[1];
+		lineStr = "-----------------------------------------------";
+
 		Dialog.createNonBlocking("StarDist Settings: " + nameChannel);
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
 		Dialog.addMessage("Channel: " + nameChannel + "   -   SOI: " + soiName);
 		Dialog.addChoice("Model:", modelArray, defaultModelStr);
-		Dialog.addCheckbox("Use the thresholds optimized for this model (automatic when the model is changed)", false);
 		Dialog.addMessage("Normalization of the image (percentiles of the pixel values):");
-		Dialog.addCheckbox("Normalize the image", isNormalized);
 		Dialog.addNumber("Percentile low:", percentileLowNum, 1, 6, "");
 		Dialog.addNumber("Percentile high:", percentileHighNum, 1, 6, "");
-		Dialog.addMessage("Detection of the objects:");
-		Dialog.addNumber("Probability/Score threshold (0-1):", probThreshNum, 4, 6, "");
-		Dialog.addNumber("Overlap threshold (0-1):", nmsThreshNum, 4, 6, "");
-		Dialog.addMessage("Higher probability threshold: fewer objects (only the most certain ones).\n" +
-						  "Higher overlap threshold: more overlapping objects are kept.");
+		Dialog.addMessage(lineStr);
+		Dialog.addRadioButtonGroup("Detection of the objects: Choose threshold", modeArray, 2, 1, defaultModeStr);
+		Dialog.addNumber("Probability:", customProbThreshNum, 4, 6, "(0-1)");
+		Dialog.addNumber("Overlap:", customNmsThreshNum, 4, 6, "(0-1)");
+		Dialog.addMessage("Higher probability: fewer objects (only the most certain ones).\n" +
+						  "Higher overlap: more overlapping objects are kept.");
+		Dialog.addMessage(lineStr);
 		Dialog.addMessage("Advanced:");
 		Dialog.addNumber("Number of tiles (0 = automatic):", nTilesInt, 0, 6, "");
 		Dialog.addNumber("Boundary exclusion:", excludeBoundaryInt, 0, 6, "pixels");
 		if (isRgbImg) Dialog.addCheckbox("Convert the RGB image to 8-bit (needed by the fluorescence models)", isRgbConverted);
+		Dialog.addMessage(lineStr);
 		Dialog.addMessage("Filter of the objects detected (size):");
 		Dialog.addString("Minimal size (" + unitStr + "^2):", minSizeStr);
 		Dialog.addString("Maximal size (" + unitStr + "^2):", maxSizeStr);
 		Dialog.show();
 
 		modelStr = Dialog.getChoice();
-		isModelThresholdUsed = Dialog.getCheckbox();
-		isNormalized = Dialog.getCheckbox();
 		percentileLowNum = Dialog.getNumber();
 		percentileHighNum = Dialog.getNumber();
-		probThreshNum = Dialog.getNumber();
-		nmsThreshNum = Dialog.getNumber();
+		thresholdModeStr = "custom";
+		if (startsWith(toLowerCase(Dialog.getRadioButton()), "optimized")) thresholdModeStr = "optimized";
+		customProbThreshNum = Dialog.getNumber();
+		customNmsThreshNum = Dialog.getNumber();
 		nTilesInt = round(Dialog.getNumber());
 		excludeBoundaryInt = round(Dialog.getNumber());
 		if (isRgbImg) isRgbConverted = Dialog.getCheckbox();
@@ -320,8 +351,8 @@ macro "runInteractiveStarDist" {
 		maxSizeStr = String.trim(Dialog.getString());
 		if (minSizeStr == "") minSizeStr = "0";
 		if (maxSizeStr == "") maxSizeStr = "Infinity";
-		// New model: its optimized thresholds are used (the thresholds of the previous model do not fit)
-		if (isModelThresholdUsed || modelStr != previousModelStr) setModelThresholds(modelStr);
+		setModelThresholds(modelStr);
+		applyThresholdMode();
 
 		// Check the settings
 		if (isNaN(percentileLowNum) || isNaN(percentileHighNum) || percentileLowNum < 0 || percentileHighNum > 100 || percentileLowNum >= percentileHighNum) {
@@ -329,7 +360,7 @@ macro "runInteractiveStarDist" {
 			return 0;
 		}
 		if (isNaN(probThreshNum) || isNaN(nmsThreshNum) || probThreshNum < 0 || probThreshNum > 1 || nmsThreshNum < 0 || nmsThreshNum > 1) {
-			showMessage("Zone Analyzer", "The probability and overlap thresholds must be between 0 and 1.");
+			showMessage("Zone Analyzer", "The custom probability and overlap must be between 0 and 1.");
 			return 0;
 		}
 		if (isNaN(nTilesInt) || isNaN(excludeBoundaryInt) || nTilesInt < 0 || excludeBoundaryInt < 0) {
@@ -408,34 +439,45 @@ macro "runInteractiveStarDist" {
 	}
 
 	function setModelThresholds(modelName) {
-		// Probability and overlap thresholds optimized for the model: values of the StarDist plugin for its 3 models,
-		// file <name>_thresholds.json for a model of the folder (if it exists), otherwise default values of StarDist
+		// Thresholds optimized for the model (optProbThreshNum, optNmsThreshNum): values of the StarDist plugin for its
+		// 3 models, file <name>_thresholds.json for a model of the folder (if it exists), otherwise default values of StarDist
 		if (modelName == "Versatile (fluorescent nuclei)") {
-			probThreshNum = 0.479071;
-			nmsThreshNum = 0.3;
+			optProbThreshNum = 0.479071;
+			optNmsThreshNum = 0.3;
 		} else if (modelName == "Versatile (H&E nuclei)") {
-			probThreshNum = 0.692478;
-			nmsThreshNum = 0.3;
+			optProbThreshNum = 0.692478;
+			optNmsThreshNum = 0.3;
 		} else if (modelName == "DSB 2018 (from StarDist 2D paper)") {
-			probThreshNum = 0.417819;
-			nmsThreshNum = 0.5;
+			optProbThreshNum = 0.417819;
+			optNmsThreshNum = 0.5;
 		} else {
-			probThreshNum = 0.5;
-			nmsThreshNum = 0.4;
+			optProbThreshNum = 0.5;
+			optNmsThreshNum = 0.4;
 			jsonPath = modelDir + modelName + "_thresholds.json";
 			if (File.exists(jsonPath)) {
 				jsonStr = File.openAsString(jsonPath);
 				probNum = getJsonNumber(jsonStr, "prob");
 				nmsNum = getJsonNumber(jsonStr, "nms");
 				if (!isNaN(probNum) && !isNaN(nmsNum)) {
-					probThreshNum = probNum;
-					nmsThreshNum = nmsNum;
+					optProbThreshNum = probNum;
+					optNmsThreshNum = nmsNum;
 				}
 			} else {
 				print("No optimized thresholds for " + modelName + " (" + modelName + "_thresholds.json): default values of StarDist used");
 			}
 		}
-		print("Thresholds of " + modelName + ": probability " + probThreshNum + ", overlap " + nmsThreshNum);
+	}
+
+	function applyThresholdMode() {
+		// Thresholds used by StarDist: optimized for the model, or entered by the user
+		if (thresholdModeStr == "custom") {
+			probThreshNum = customProbThreshNum;
+			nmsThreshNum = customNmsThreshNum;
+		} else {
+			thresholdModeStr = "optimized";
+			probThreshNum = optProbThreshNum;
+			nmsThreshNum = optNmsThreshNum;
+		}
 	}
 
 	function getJsonNumber(jsonStr, keyStr) {
@@ -457,12 +499,13 @@ macro "runInteractiveStarDist" {
 	// 3.3 StarDist
 
 	function doSetup(isAlreadySet) {
-		// Setup mode: StarDist is run with the settings of the user and the result is shown below the result of the
-		// previous settings, until the user keeps the settings. Return "ok" (objects in the ROI Manager) or "stop macro".
+		// Setup mode: StarDist is run with the settings of the user and the result is shown above the result of the
+		// previous settings ("Reset"), until the user leaves the step. Return the action chosen (objects in the
+		// ROI Manager) or "stop macro".
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		print("Step: Set up StarDist");
-		curTitleStr = imgTitle + "_StarDist";
-		prevTitleStr = imgTitle + "_StarDist_previous";
+		curTitleStr = imgTitleAfterStr;
+		prevTitleStr = imgTitleAfterStr + "_previous";
 		close(curTitleStr);
 		close(prevTitleStr);
 		selectImage(imgTitle);
@@ -496,7 +539,7 @@ macro "runInteractiveStarDist" {
 			summaryStr = getSettingSummary();
 			print(nameChannel + ": " + countInt + " object(s) detected by StarDist");
 
-			// 3. Result of the previous settings (top) and of the new settings (bottom)
+			// 3. Result of the new settings (top) and of the previous settings (bottom)
 			if (iterInt > 0) {
 				close(prevTitleStr);
 				selectImage(curTitleStr);
@@ -508,14 +551,15 @@ macro "runInteractiveStarDist" {
 			run("Select None");
 			run("Duplicate...", "title=[" + curTitleStr + "]");
 			showRoisAsOverlay(curTitleStr, lineWidthInt);
-			if (iterInt > 0) runMacro(utilsDir + "setTwoImagesLocation.ijm", prevTitleStr + "||" + curTitleStr);
-			else runMacro(utilsDir + "setTwoImagesLocation.ijm", imgTitle + "||" + curTitleStr);
+			// New result on top, previous result (or the image for the first try) below
+			if (iterInt > 0) runMacro(utilsDir + "setTwoImagesLocation.ijm", curTitleStr + "||" + prevTitleStr);
+			else runMacro(utilsDir + "setTwoImagesLocation.ijm", curTitleStr + "||" + imgTitle);
 			selectImage(curTitleStr);
 
 			// 4. Check
 			Dialog.createNonBlocking("Check StarDist: " + nameChannel);
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-			Dialog.addMessage("The front-most window (" + curTitleStr + ") shows the objects detected by StarDist (yellow).");
+			Dialog.addMessage("The top window (" + curTitleStr + ") shows the objects detected by StarDist (yellow).");
 			if (iterInt > 0) {
 				Dialog.addMessage("PREVIOUS settings (window " + prevTitleStr + "): " + prevCountInt + " object(s)\n" + prevSummaryStr);
 			}
@@ -525,23 +569,23 @@ macro "runInteractiveStarDist" {
 								  "CSBDeep, StarDist and TensorFlow are activated (Help > Update... > Manage Update Sites).");
 			}
 			Dialog.addMessage("");
-			Dialog.addRadioButtonGroup("What do you want to do?", newArray("Keep The Current Settings", "Change The Settings", "Stop Macro"), 3, 1, "Keep The Current Settings");
+			Dialog.addRadioButtonGroup("What do you want to do?", possibleActionArray, possibleActionArray.length, 1, possibleActionArray[0]);
 			Dialog.show();
-			choiceStr = toLowerCase(Dialog.getRadioButton());
+			actionStr = Dialog.getRadioButton();
+			choiceStr = toLowerCase(actionStr);
 			print("Choice is: " + choiceStr);
 
 			if (choiceStr == "stop macro") return "stop macro";
-			if (choiceStr == "keep the current settings") break;
+			if (choiceStr != "reset") break; // next or previous step: the current settings are kept
 			prevSummaryStr = summaryStr;
 			prevCountInt = countInt;
 			iterInt++;
 		}
 
-		// The objects of the current settings are in the ROI Manager
+		// The objects of the current settings are in the ROI Manager; the image of the result stays open
 		saveSetting();
 		close(prevTitleStr);
-		close(curTitleStr);
-		return "ok";
+		return actionStr;
 	}
 
 	function runStarDist() {
@@ -573,13 +617,11 @@ macro "runInteractiveStarDist" {
 			modelPath = replace(modelDir + modelStr + ".zip", "\\\\", "/");
 			modelArgStr = "'modelChoice':'Model (.zip) from File', 'modelFile':'" + modelPath + "', ";
 		}
-		normalizeStr = "false";
-		if (isNormalized) normalizeStr = "true";
 		tilesInt = nTilesInt;
 		if (tilesInt <= 0) tilesInt = getAutoTiles();
 
 		argsStr = "'input':'" + inputTitleStr + "', " + modelArgStr +
-				  "'normalizeInput':'" + normalizeStr + "', " +
+				  "'normalizeInput':'true', " +
 				  "'percentileBottom':'" + d2s(percentileLowNum, 3) + "', " +
 				  "'percentileTop':'" + d2s(percentileHighNum, 3) + "', " +
 				  "'probThresh':'" + d2s(probThreshNum, 6) + "', " +

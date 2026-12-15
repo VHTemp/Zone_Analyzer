@@ -120,7 +120,7 @@ flowchart TB
         end
         subgraph CORE["core/"]
             ENV["setupEnvironment<br/>initializeProject"]
-            SEG["runInteractiveSegmentation<br/>brightness, sbb, threshold,<br/>analyze particles"]
+            SEG["runInteractiveSegmentation<br/>brightness, sbb, threshold,<br/>analyze particles, stardist"]
             COR["correctZoi"]
             TIS["getSingleTissueRoi"]
             WEK["prepareWekaImage<br/>readWekaSetting<br/>listWekaModels"]
@@ -142,7 +142,9 @@ flowchart TB
     WS --> SEG
     WT --> WEK
     WS --> WEK
+    SDS --> SEG
     SDS --> SDC
+    SEG --> SDC
     SDS --> OTH
     CORE --> UT
     ANA --> UT

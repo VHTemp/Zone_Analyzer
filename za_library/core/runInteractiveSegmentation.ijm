@@ -7,17 +7,28 @@
  *                sbb             -> runInteractiveSubtractBackgroundAndBlur
  *                threshold       -> runInteractiveThreshold
  *                analyzeParticle -> runInteractiveAnalyzeParticles
- *              In setup mode the user can go back and forth between the steps; the settings are saved
- *              (one row per channel) in thresholdSetting.csv. In batch mode the saved settings are applied.
+ *                stardist        -> runInteractiveStarDist (objects detected by StarDist, see StarDist_segmentation)
+ *              In setup mode the user can go back and forth between the steps. After the last step, a final dialog
+ *              proposes to move on (e.g. "Open Next Image/Channel"), to go back to one of the steps, or to stop.
+ *              The settings are saved (one row per channel) in thresholdSetting.csv (and starDistSetting.csv for
+ *              the step stardist). In batch mode the saved settings are applied.
+ *              With the step stardist, the batch mode of ImageJ is not used (StarDist needs displayed images), and an
+ *              RGB image is not converted to 8-bit when stardist is the only step (H&E model).
  *
  * @usage       lastImgTitleStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannel + "||" + settingDir + "||" + modeStr + "||" + "brightness,sbb,threshold");
+ *              lastImgTitleStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannel + "||" + settingDir + "||" + modeStr + "||" +
+ *                                         "brightness,sbb,stardist||Open Next Image/Channel||" + soiName + "||" + modelDir);
  *              if (lastImgTitleStr == "stop macro" || lastImgTitleStr == "[aborted]") ...
  *
  * @param nameChannel  title of the image to segment (one channel, one slice, one frame); it is also the name
  *                     of the row in thresholdSetting.csv (name of the channel/marker)
  * @param settingDir   folder where thresholdSetting.csv is saved (e.g. za_setting/ZOI/Whole-tissue/)
  * @param modeStr      "setup" or "batch"
- * @param stepsStr     steps to run, separated by ",": brightness, sbb, threshold, analyzeParticle
+ * @param stepsStr     steps to run, separated by ",": brightness, sbb, threshold, analyzeParticle, stardist
+ * @param moveOnLabelStr  (optional) label of the choice "move on" of the final dialog
+ *                        (default: "Move On To The Next Step Of The Setup Process")
+ * @param soiName      (optional, step stardist only) name of the SOI
+ * @param modelDir     (optional, step stardist only) folder of the StarDist models added by the user
  *
  * @return      title of the last processed image, "stop macro" (stopped by the user) or "[aborted]" (error in a step)
  *
@@ -42,6 +53,7 @@ var isConversionNeeded, minBrightnessNum, maxBrightnessNum, subtBackgroundSigmaN
 var thresholdMethodStr, minThresholdNum, maxThresholdNum, isDarkBackground, watershedFillHoleStr;
 var minSizeStr, maxSizeStr, minCircularityNum, maxCircularityNum, isEdgesExcluded, isHolesIncluded;
 var imgTitleBeforeArray, imgTitleAfterArray, stepArray, nameStepArray, imgToMeasureStr, imgToCompareStr;
+var moveOnLabelStr, soiName, starDistModelDir, isStarDistUsed, isStarDistOnly;
 
 macro "runInteractiveSegmentation" {
 	//===========================================================//
@@ -56,18 +68,32 @@ macro "runInteractiveSegmentation" {
 	//------------------------------------------------------------
 	// 1.2 Arguments
 	argArray = split(getArgument(), "(\\|\\|)");
-	if (argArray.length != 4) {
-		exit("Error in runInteractiveSegmentation: 4 arguments are needed, separated by ||:\n" +
+	if (argArray.length < 4) {
+		exit("Error in runInteractiveSegmentation: at least 4 arguments are needed, separated by ||:\n" +
 			 "- name of the channel: title of the image (one channel, one slice, one frame) = name of the marker/channel\n" +
 			 "- settingDir: the folder za_setting/SOI/... or za_setting/ZOI/...\n" +
 			 "- mode: either setup or batch\n" +
-			 "- steps: names of the steps separated by ',' among brightness, sbb, threshold, analyzeParticle");
+			 "- steps: names of the steps separated by ',' among brightness, sbb, threshold, analyzeParticle, stardist\n" +
+			 "- (optional) label of the choice 'move on' of the final dialog\n" +
+			 "- (optional, step stardist) name of the SOI and folder of the StarDist models");
 	}
 	imgTitle = argArray[0];
 	settingDir = argArray[1];
 	if (!endsWith(settingDir, "/") && !endsWith(settingDir, "\\")) settingDir = settingDir + "/";
 	modeStr = toLowerCase(argArray[2]);
 	stepsStr = argArray[3];
+	moveOnLabelStr = "Move On To The Next Step Of The Setup Process";
+	if (argArray.length > 4) moveOnLabelStr = argArray[4];
+	soiName = "";
+	starDistModelDir = "";
+	if (argArray.length > 6) {
+		soiName = argArray[5];
+		starDistModelDir = argArray[6];
+	}
+	isStarDistUsed = indexOf(stepsStr, "stardist") >= 0;
+	isStarDistOnly = 0;
+	if (String.trim(stepsStr) == "stardist") isStarDistOnly = 1;
+	if (isStarDistUsed && starDistModelDir == "") exit("Error in runInteractiveSegmentation: the step stardist needs the name of the SOI and the folder of the StarDist models");
 
 	selectImage(imgTitle);
 	getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
@@ -101,9 +127,9 @@ macro "runInteractiveSegmentation" {
 		initializeSetting();
 	}
 
-	// RGB images are converted to 8-bit
+	// RGB images are converted to 8-bit (except for StarDist alone: the H&E model needs the RGB image)
 	selectImage(imgTitle);
-	if (bitDepth() == 24) {
+	if (bitDepth() == 24 && !isStarDistOnly) {
 		run("8-bit");
 		isConversionNeeded = 1;
 	}
@@ -197,7 +223,7 @@ macro "runInteractiveSegmentation" {
 	function initializeSetting() {
 		// Default settings, used the first time a channel is set up
 		print("Initialize variables");
-		if (bitDepth() == 24) {
+		if (bitDepth() == 24 && !isStarDistOnly) {
 			Dialog.create("RGB Image");
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
 			Dialog.addMessage("The image is in RGB format.");
@@ -281,6 +307,8 @@ macro "runInteractiveSegmentation" {
 		close("*_sbb");
 		close("*_threshold");
 		close("*_analyzeParticle");
+		close("*_stardist");
+		close("*_stardist_previous");
 		roiManager("reset");
 		selectImage(imgTitle);
 		resetMinAndMax;
@@ -292,13 +320,26 @@ macro "runInteractiveSegmentation" {
 			selectImage(imgTitle + "_initial");
 		}
 
-		if (modeStr == "batch") setBatchMode(true);
+		if (modeStr == "batch" && !isStarDistUsed) setBatchMode(true); // StarDist needs displayed images
 		iStepInt = 0;
 		while (true) {
 			stepStr = stepArray[iStepInt];
 			if (stepStr == "moveOn") {
-				print("Leave the segmentation loop");
-				break;
+				if (modeStr == "batch") {
+					print("Leave the segmentation loop");
+					break;
+				}
+				// Final dialog: move on, go back to a step, or stop
+				finalChoiceStr = askFinalChoice(iStepInt);
+				if (finalChoiceStr == "stop macro") return "stop macro";
+				backIndexInt = getBackStepIndex(finalChoiceStr, iStepInt);
+				if (backIndexInt < 0) {
+					print("Leave the segmentation loop");
+					break;
+				}
+				print("Go back to: " + nameStepArray[backIndexInt]);
+				iStepInt = backIndexInt;
+				continue;
 			}
 			possibleActionStr = getPossibleAction(iStepInt);
 			imgTitleBeforeStr = imgTitleBeforeArray[iStepInt];
@@ -368,6 +409,14 @@ macro "runInteractiveSegmentation" {
 				}
 			}
 
+			// STEP 5: StarDist (the objects are put in the ROI Manager; settings saved in starDistSetting.csv)
+			if (stepStr == "stardist") {
+				retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", imgTitleBeforeStr + "||" + settingDir + "||" + modeStr + "||" +
+								  imgTitle + "||" + soiName + "||" + starDistModelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr);
+				if (isStopRequested(retStr)) return retStr;
+				if (modeStr == "setup") choiceStr = retStr;
+			}
+
 			iStepInt = updateIStep(iStepInt, choiceStr);
 		}
 
@@ -396,8 +445,8 @@ macro "runInteractiveSegmentation" {
 		print("Define the steps of the segmentation");
 
 		inputStepArray = split(replace(stepsStr, "analyseParticle", "analyzeParticle"), ",");
-		allStepArray = newArray("brightness", "sbb", "threshold", "analyzeParticle");
-		allStepNameArray = newArray("Set Up Brightness", "Set Up Subtract Background And Blur", "Set Up Threshold", "Set Up Analyze Particles");
+		allStepArray = newArray("brightness", "sbb", "threshold", "analyzeParticle", "stardist");
+		allStepNameArray = newArray("Set Up Brightness", "Set Up Subtract Background And Blur", "Set Up Threshold", "Set Up Analyze Particles", "Set Up StarDist");
 
 		stepArray = newArray();
 		nameStepArray = newArray();
@@ -469,6 +518,31 @@ macro "runInteractiveSegmentation" {
 		actionStr = "Next Step: " + nameStepArray[iStepInt + 1];
 		if (iStepInt > 0) actionStr = actionStr + "," + "Previous Step: " + nameStepArray[iStepInt - 1];
 		return actionStr;
+	}
+
+	function askFinalChoice(moveOnIndexInt) {
+		// Final dialog of the setup mode: move on, go back to one of the steps, or stop. Return the choice (lower case).
+		choiceArray = newArray(moveOnLabelStr);
+		for (i = 0; i < moveOnIndexInt; i++) {
+			choiceArray[choiceArray.length] = "Back To: " + nameStepArray[i];
+		}
+		choiceArray[choiceArray.length] = "Stop Macro";
+		Dialog.create("Segmentation Of " + imgTitle + " Done");
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addMessage("All the steps of the segmentation of " + imgTitle + " are set up.");
+		Dialog.addRadioButtonGroup("What do you want to do?", choiceArray, choiceArray.length, 1, choiceArray[0]);
+		Dialog.show();
+		finalChoiceStr = toLowerCase(Dialog.getRadioButton());
+		print("Choice is: " + finalChoiceStr);
+		return finalChoiceStr;
+	}
+
+	function getBackStepIndex(finalChoiceStr, moveOnIndexInt) {
+		// Index of the step chosen in the final dialog ("back to: <name of the step>"), or -1 to move on
+		for (i = 0; i < moveOnIndexInt; i++) {
+			if (finalChoiceStr == "back to: " + toLowerCase(nameStepArray[i])) return i;
+		}
+		return -1;
 	}
 
 	function updateIStep(iStepInt, choiceStr) {

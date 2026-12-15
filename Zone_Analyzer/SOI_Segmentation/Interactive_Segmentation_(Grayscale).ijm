@@ -196,7 +196,7 @@ macro "Interactive_segmentation_(grayscale)" {
 			rename(nameChannelArray[c]);
 			setChannelColor(colorChannelArray[c]);
 			retStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannelArray[c] + "||" + soiSettingDir + "||" + modeStr + "||" +
-							  "brightness,sbb,threshold,analyzeParticle");
+							  "brightness,sbb,threshold,analyzeParticle||Open Next Image/Channel");
 			if (isStopRequested(retStr)) return retStr;
 
 			if (modeStr == "batch") saveSoi(imgTitle, nameChannelArray[c]);

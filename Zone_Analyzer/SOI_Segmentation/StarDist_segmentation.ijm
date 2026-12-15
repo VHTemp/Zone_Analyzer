@@ -3,9 +3,11 @@
  * @location    Fiji/plugins/Zone_Analyzer/SOI_segmentation/
  * @description Script of the Zone Analyzer menu used to define the Signals Of Interest (SOI) with StarDist 2D, a deep
  *              learning method that detects objects with a star-convex shape (nuclei, cells). Each chosen channel
- *              (or the RGB image) is segmented with runInteractiveStarDist, with its own model:
+ *              is segmented with runInteractiveSegmentation in 3 steps: brightness, subtract background and blur
+ *              (optional preprocessing: without change, the image is not modified), then StarDist
+ *              (runInteractiveStarDist), with its own model. An RGB image goes directly to StarDist (H&E model):
  *                - setup mode: the model and the settings of each channel are defined/checked on images opened one
- *                  after the other (random image or chosen image); the result of new settings is shown below the
+ *                  after the other (random image or chosen image); the result of new settings is shown above the
  *                  result of the previous settings; the SOI are not saved
  *                - segmentation: the saved settings are applied to the images and the SOI are saved
  *              All the channels of an image are segmented, then the next image is opened.
@@ -19,7 +21,8 @@
  *                   and whether you start with the setup mode.
  *                2. Check the StarDist models: add a model (.zip exported for Fiji) or change the folder of the models.
  *                3. Choose the channels to segment and the name of their SOI (default: <channel>_StarDist).
- *                4. Setup mode: choose the model and the settings of each channel, image after image.
+ *                4. Setup mode: for each channel, set up the brightness, the subtraction of the background and the
+ *                   blur, then the model and the settings of StarDist; move on, or go back to a step.
  *                5. Segmentation of the images (only the images not segmented yet, or all images again).
  *
  * @param       none (the parameters are asked in dialogs)
@@ -28,6 +31,7 @@
  *
  * @output      SOI/<imgTitle>/<SOI name>.zip : SOI of each channel (or <SOI name>_abs.txt if no object)
  *              za_setting/SOI/StarDist/starDistSetting.csv : StarDist settings of each channel
+ *              za_setting/SOI/StarDist/thresholdSetting.csv : brightness, background and blur settings of each channel
  *              za_setting/SOI/StarDist/usedChannels.csv : channels chosen for the segmentation
  *              <folder of the StarDist models>/<model>.zip (+ <model>_thresholds.json) : models added by the user
  *              HOW_TO_CITE.txt
@@ -331,7 +335,7 @@ macro "StarDist_segmentation" {
 	function getDefaultSoiName(nameChannel) {
 		// Name of the SOI of the channel used last time (starDistSetting.csv), otherwise <channel>_StarDist
 		// ("Nuclei_StarDist" for RGB images)
-		savedNameStr = getSavedSetting(nameChannel, "soiName");
+		savedNameStr = getSavedSetting(starDistTableStr, nameChannel, "soiName");
 		if (savedNameStr != "") return savedNameStr;
 		if (nameChannel == "RGB") return "Nuclei_StarDist";
 		return nameChannel + "_StarDist";
@@ -403,7 +407,7 @@ macro "StarDist_segmentation" {
 		Table.open(tablePath);
 		if (Table.size(starDistTableStr) > 0 && Table.columnExists("channel", starDistTableStr)) {
 			for (c = 0; c < usedChannelArray.length; c++) {
-				rowInt = getRowOfChannel(usedChannelArray[c]);
+				rowInt = getRowOfChannel(starDistTableStr, usedChannelArray[c]);
 				if (rowInt >= 0) Table.set("soiName", rowInt, soiNameArray[c], starDistTableStr);
 			}
 			Table.update(starDistTableStr);
@@ -412,37 +416,40 @@ macro "StarDist_segmentation" {
 		close(starDistTableStr);
 	}
 
-	function getSavedSetting(nameChannel, columnNameStr) {
-		// Value of a column of starDistSetting.csv for the channel, or "" if not found
-		tablePath = starDistSettingDir + starDistTableStr;
+	function getSavedSetting(tableStr, nameChannel, columnNameStr) {
+		// Value of a column of a setting table (starDistSetting.csv or thresholdSetting.csv) for the channel,
+		// or "" if not found
+		tablePath = starDistSettingDir + tableStr;
 		if (!File.exists(tablePath)) return "";
-		close(starDistTableStr);
+		close(tableStr);
 		Table.open(tablePath);
 		valueStr = "";
-		if (Table.size(starDistTableStr) > 0 && Table.columnExists("channel", starDistTableStr) && Table.columnExists(columnNameStr, starDistTableStr)) {
-			rowInt = getRowOfChannel(nameChannel);
-			if (rowInt >= 0) valueStr = String.trim(Table.getString(columnNameStr, rowInt, starDistTableStr));
+		if (Table.size(tableStr) > 0 && Table.columnExists("channel", tableStr) && Table.columnExists(columnNameStr, tableStr)) {
+			rowInt = getRowOfChannel(tableStr, nameChannel);
+			if (rowInt >= 0) valueStr = String.trim(Table.getString(columnNameStr, rowInt, tableStr));
 		}
-		close(starDistTableStr);
+		close(tableStr);
 		if (valueStr == "NaN") valueStr = "";
 		return valueStr;
 	}
 
-	function getRowOfChannel(nameChannel) {
-		// Row of the channel in the open table starDistSetting.csv, or -1
-		for (r = 0; r < Table.size(starDistTableStr); r++) {
-			if (Table.getString("channel", r, starDistTableStr) == nameChannel) return r;
+	function getRowOfChannel(tableStr, nameChannel) {
+		// Row of the channel in the open table tableStr, or -1
+		for (r = 0; r < Table.size(tableStr); r++) {
+			if (Table.getString("channel", r, tableStr) == nameChannel) return r;
 		}
 		return -1;
 	}
 
 	function getChannelsWithoutSetting() {
-		// Chosen channels without saved StarDist settings, separated by ", " ("" if all are set up)
+		// Chosen channels without saved settings (StarDist, and brightness/background/blur), separated by ", "
+		// ("" if all are set up)
 		missingStr = "";
 		for (c = 0; c < usedChannelArray.length; c++) {
-			// The value is stored in a variable first: ImageJ cannot compare the text returned by a function directly
-			modelNameStr = getSavedSetting(usedChannelArray[c], "model");
-			if (modelNameStr == "") {
+			// The values are stored in variables first: ImageJ cannot compare the text returned by a function directly
+			modelNameStr = getSavedSetting(starDistTableStr, usedChannelArray[c], "model");
+			channelStr = getSavedSetting("thresholdSetting.csv", usedChannelArray[c], "channel");
+			if (modelNameStr == "" || channelStr == "") {
 				if (missingStr != "") missingStr = missingStr + ", ";
 				missingStr = missingStr + usedChannelArray[c];
 			}
@@ -540,8 +547,11 @@ macro "StarDist_segmentation" {
 			selectImage(channelTitleStr);
 			rename(nameChannelArray[c]);
 			if (bitDepth() != 24) setChannelColor(colorChannelArray[c]);
-			retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", nameChannelArray[c] + "||" + starDistSettingDir + "||" + modeStr + "||" +
-							  nameChannelArray[c] + "||" + soiNameStr + "||" + modelDir);
+			// Steps: brightness, subtract background and blur, StarDist (RGB image: StarDist only, the H&E model needs RGB)
+			stepsStr = "brightness,sbb,stardist";
+			if (bitDepth() == 24) stepsStr = "stardist";
+			retStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannelArray[c] + "||" + starDistSettingDir + "||" + modeStr + "||" +
+							  stepsStr + "||Open Next Image/Channel||" + soiNameStr + "||" + modelDir);
 			if (isStopRequested(retStr)) return retStr;
 
 			if (modeStr == "batch") saveSoi(imgTitle, soiNameStr);
