@@ -65,7 +65,6 @@ macro "correctZoi" {
 	// 2. Main code
 	setBatchMode("exit and display");
 	selectImage(imgTitle);
-	runMacro(utilsDir + "setImgLocation.ijm", imgTitle);
 
 	// Initial order of the zones (restored before saving)
 	zoneOrderArray = getRoiNames();
@@ -75,9 +74,11 @@ macro "correctZoi" {
 	isLooping = true;
 	actionStr = "";
 	while (isLooping) {
+		sortRoisByName(zoneOrderArray); // a corrected zone keeps its place in the list of the dialog
 		zoneNameArray = getRoiNames();
 		runMacro(utilsDir + "setZoneColors.ijm");
 		selectImage(imgTitle);
+		runMacro(utilsDir + "resetImgView.ijm", imgTitle); // at each step: whole image, centered, without zoom
 		roiManager("deselect");
 		run("Select None");
 		roiManager("Show All without labels");
@@ -86,8 +87,15 @@ macro "correctZoi" {
 		Dialog.createNonBlocking("Check And Correct The Zones");
 		Dialog.setLocation(screenWidth * 0.64, screenHeight * 0.12);
 		Dialog.addMessage("Image: " + imgTitle);
-		Dialog.addChoice("What do you want to do?", actionLabelArray);
-		if (zoneNameArray.length > 0) Dialog.addChoice("Zone (only for Redraw, Combine and Remove):", zoneNameArray);
+		// Radio buttons: actions on 2 columns (3 rows for 6 actions), zones on one column per group of 10 zones
+		// (a new column every 10 zones, so that the dialog does not get too high)
+		actionRowsInt = Math.ceil(actionLabelArray.length / 2);
+		Dialog.addRadioButtonGroup("What do you want to do?", actionLabelArray, actionRowsInt, 2, actionLabelArray[0]);
+		if (zoneNameArray.length > 0) {
+			zoneColumnsInt = Math.ceil(zoneNameArray.length / 10);
+			zoneRowsInt = Math.ceil(zoneNameArray.length / zoneColumnsInt);
+			Dialog.addRadioButtonGroup("Zone (only for Redraw, Combine and Remove):", zoneNameArray, zoneRowsInt, zoneColumnsInt, zoneNameArray[0]);
+		}
 		Dialog.addMessage("______________________________________________________");
 		if (isInArray("next", actionKeyArray)) Dialog.addMessage(getActionLabel("next") + ": the zones are correct. Save them and go to the next step / image.");
 		if (isInArray("redraw", actionKeyArray)) Dialog.addMessage(getActionLabel("redraw") + ": draw the new outline of the zone on the image, then click OK.");
@@ -100,9 +108,9 @@ macro "correctZoi" {
 		Dialog.addMessage("______________________________________________________");
 		Dialog.show();
 
-		actionStr = getActionKey(Dialog.getChoice());
+		actionStr = getActionKey(Dialog.getRadioButton());
 		nameZoneStr = "";
-		if (zoneNameArray.length > 0) nameZoneStr = Dialog.getChoice();
+		if (zoneNameArray.length > 0) nameZoneStr = Dialog.getRadioButton();
 		print("User choice: " + actionStr + " (zone: " + nameZoneStr + ")");
 
 		// Drawn selection (must be on imgTitle)
