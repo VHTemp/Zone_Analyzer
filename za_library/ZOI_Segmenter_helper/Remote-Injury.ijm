@@ -79,7 +79,6 @@ macro "Remote-Injury" {
 	//------------------------------------------------------------
 	// 2.2 The user draws the wound
 	selectImage(imgTitle);
-	runMacro(utilsDir + "setImgLocation.ijm", imgTitle);
 	roiManager("deselect");
 	run("Select None");
 	roiManager("Show All without labels");
@@ -87,6 +86,7 @@ macro "Remote-Injury" {
 
 	isDone = 0;
 	while (!isDone) {
+		runMacro(utilsDir + "resetImgView.ijm", imgTitle); // at each try: whole image, centered, without zoom
 		waitForUser("If there is an injury, circle it as follows:\n" +
 					" - Inside the tissue: draw the boundary between the remote and the injured areas as precisely as possible.\n" +
 					" - Outside the tissue: draw a line outside the outline of the tissue and connect it back to the starting point.\n" +
