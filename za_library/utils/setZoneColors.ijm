@@ -6,7 +6,8 @@
  *                - Wound: blue
  *                - Uninjured: yellow
  *                - Remote: red
- *                - BZ1, BZ2... (border zones): gradient of green (BZ1 dark green -> last BZ light green)
+ *                - BZ1, BZ2... (border zones): gradient of orange (BZ1 dark orange -> last BZ light orange).
+ *                  Not green: green is the usual color of the muscle / myocardium markers.
  *                - tissue / section: cyan
  *                - any other name: white
  *
@@ -37,7 +38,7 @@ macro "setZoneColors" {
 	//===========================================================//
 	// 2. Main code
 
-	// Number of border zones, to build the gradient of green
+	// Number of border zones, to build the gradient of orange
 	bzCountInt = 0;
 	for (r = 0; r < roiCountInt; r++) {
 		nameZoneStr = RoiManager.getName(r);
@@ -65,12 +66,12 @@ macro "setZoneColors" {
 	// 3. Functions
 
 	function getBorderZoneColor(bzNumberInt, bzCountInt) {
-		// Gradient from dark green (BZ1) to light green (last BZ)
-		if (bzCountInt <= 1) return "#00C800";
+		// Gradient from dark orange (BZ1: #CC5500) to light orange (last BZ: #FFC878)
+		if (bzCountInt <= 1) return "#FF8C00";
 		tNum = (bzNumberInt - 1) / (bzCountInt - 1);
-		redInt = round(0 + 144 * tNum);
-		greenInt = round(100 + 138 * tNum);
-		blueInt = round(0 + 144 * tNum);
+		redInt = round(204 + 51 * tNum);
+		greenInt = round(85 + 115 * tNum);
+		blueInt = round(0 + 120 * tNum);
 		return "#" + convertToHex2(redInt) + convertToHex2(greenInt) + convertToHex2(blueInt);
 	}
 
