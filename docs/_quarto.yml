@@ -18,6 +18,8 @@ website:
         text: Settings and results
       - href: reference.qmd
         text: Library reference
+      - href: known-bugs.qmd
+        text: ImageJ Scripting Pitfall
       - href: citation.qmd
         text: How to cite
 

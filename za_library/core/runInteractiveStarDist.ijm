@@ -178,8 +178,8 @@ macro "runInteractiveStarDist" {
 		isRgbConverted = getNumSetting("convertRgbTo8bit", rowInt, 0) == 1;
 		minSizeStr = getStrSetting("minSize", rowInt, "0");
 		maxSizeStr = getStrSetting("maxSize", rowInt, "Infinity");
-		print("Model: " + modelStr);
-		print(getSettingSummary());
+		summaryStr = getSettingSummary();
+		print(summaryStr);
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		return 1;
 	}
@@ -245,10 +245,11 @@ macro "runInteractiveStarDist" {
 		Table.set("modelFileSize", rowInt, modelSizeNum, tableNameStr);
 		Table.set("modelFileDate", rowInt, modelDateStr, tableNameStr);
 		Table.set("normalizeInput", rowInt, isNormalized, tableNameStr);
-		Table.set("percentileLow", rowInt, percentileLowNum, tableNameStr);
-		Table.set("percentileHigh", rowInt, percentileHighNum, tableNameStr);
-		Table.set("probThresh", rowInt, probThreshNum, tableNameStr);
-		Table.set("nmsThresh", rowInt, nmsThreshNum, tableNameStr);
+		// Thresholds saved as text: a number of the table is saved with 3 decimals only
+		Table.set("percentileLow", rowInt, d2s(percentileLowNum, 3), tableNameStr);
+		Table.set("percentileHigh", rowInt, d2s(percentileHighNum, 3), tableNameStr);
+		Table.set("probThresh", rowInt, d2s(probThreshNum, 6), tableNameStr);
+		Table.set("nmsThresh", rowInt, d2s(nmsThreshNum, 6), tableNameStr);
 		Table.set("nTiles", rowInt, nTilesInt, tableNameStr);
 		Table.set("excludeBoundary", rowInt, excludeBoundaryInt, tableNameStr);
 		Table.set("convertRgbTo8bit", rowInt, isRgbConverted, tableNameStr);
@@ -276,6 +277,7 @@ macro "runInteractiveStarDist" {
 
 	function askSetting() {
 		// Dialog of the StarDist settings. Return 1 if the settings are valid, 0 otherwise (a message is shown).
+		previousModelStr = modelStr;
 		defaultModelStr = modelStr;
 		if (!isInArray(modelStr, modelArray)) {
 			print("WARNING: the model " + modelStr + " was not found in " + modelDir);
@@ -285,7 +287,7 @@ macro "runInteractiveStarDist" {
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
 		Dialog.addMessage("Channel: " + nameChannel + "   -   SOI: " + soiName);
 		Dialog.addChoice("Model:", modelArray, defaultModelStr);
-		Dialog.addCheckbox("Use the thresholds optimized for this model (probability and overlap)", false);
+		Dialog.addCheckbox("Use the thresholds optimized for this model (automatic when the model is changed)", false);
 		Dialog.addMessage("Normalization of the image (percentiles of the pixel values):");
 		Dialog.addCheckbox("Normalize the image", isNormalized);
 		Dialog.addNumber("Percentile low:", percentileLowNum, 1, 6, "");
@@ -318,7 +320,8 @@ macro "runInteractiveStarDist" {
 		maxSizeStr = String.trim(Dialog.getString());
 		if (minSizeStr == "") minSizeStr = "0";
 		if (maxSizeStr == "") maxSizeStr = "Infinity";
-		if (isModelThresholdUsed) setModelThresholds(modelStr);
+		// New model: its optimized thresholds are used (the thresholds of the previous model do not fit)
+		if (isModelThresholdUsed || modelStr != previousModelStr) setModelThresholds(modelStr);
 
 		// Check the settings
 		if (isNaN(percentileLowNum) || isNaN(percentileHighNum) || percentileLowNum < 0 || percentileHighNum > 100 || percentileLowNum >= percentileHighNum) {
@@ -358,7 +361,8 @@ macro "runInteractiveStarDist" {
 			isRgbConverted = 1;
 		}
 		print("Settings chosen for " + nameChannel + ":");
-		print(getSettingSummary());
+		summaryStr = getSettingSummary();
+		print(summaryStr);
 		return 1;
 	}
 
@@ -383,7 +387,9 @@ macro "runInteractiveStarDist" {
 	function isModelAvailable(modelName) {
 		// 1 if the model can be used: model of the plugin, or file <name>.zip in the folder of the models
 		if (isBuiltInModel(modelName)) return 1;
-		return File.exists(modelDir + modelName + ".zip");
+		// File.exists returns a text ("1" or "0"): a number is returned, to be used in a condition
+		if (File.exists(modelDir + modelName + ".zip")) return 1;
+		return 0;
 	}
 
 	function checkModelFile() {

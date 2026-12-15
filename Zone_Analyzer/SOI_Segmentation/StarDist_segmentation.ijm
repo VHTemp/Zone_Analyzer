@@ -440,7 +440,9 @@ macro "StarDist_segmentation" {
 		// Chosen channels without saved StarDist settings, separated by ", " ("" if all are set up)
 		missingStr = "";
 		for (c = 0; c < usedChannelArray.length; c++) {
-			if (getSavedSetting(usedChannelArray[c], "model") == "") {
+			// The value is stored in a variable first: ImageJ cannot compare the text returned by a function directly
+			modelNameStr = getSavedSetting(usedChannelArray[c], "model");
+			if (modelNameStr == "") {
 				if (missingStr != "") missingStr = missingStr + ", ";
 				missingStr = missingStr + usedChannelArray[c];
 			}

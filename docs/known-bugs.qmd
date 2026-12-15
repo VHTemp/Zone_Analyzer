@@ -1,0 +1,112 @@
+---
+title: "Known bugs and pitfalls"
+---
+
+Pitfalls of the ImageJ macro language met while developing Zone Analyzer, and bugs of the plugin already fixed.
+**Read this page before writing or changing a macro.** Each pitfall below has already crashed the plugin at least
+once. Test any unusual construct in ImageJ before using it in the plugin.
+
+## 1. Functions that return text
+
+### 1.1 A user function that returns text cannot start a comparison
+
+Error: `Numeric return value expected in line ...`
+
+```javascript
+if (getSavedSetting(c, "model") == "") ...   // fails
+x = f() + "a";                               // fails
+return f(x);                                 // fails (inside another function)
+```
+
+Fix: store the result in a variable first.
+
+```javascript
+modelNameStr = getSavedSetting(c, "model");
+if (modelNameStr == "") ...
+```
+
+- `if ("a" == f())` works, and so does `x = f();`.
+- With a function that returns a number, none of these forms is a problem.
+- Met twice: `getActionLabel` in correctZoi, `getSavedSetting` in StarDist_segmentation.
+
+### 1.2 The `File.*` functions return text, not a number
+
+`File.exists(path)` returns `"1"` or `"0"` (text). It works in an `if`. But a user function that does
+`return File.exists(path);` returns text: if it is used in a condition (`if (!isModelAvailable(m))`),
+it gives the error of 1.1.
+
+```javascript
+// Fix
+if (File.exists(path)) return 1;
+return 0;
+```
+
+Met in `runInteractiveStarDist` (`isModelAvailable`).
+
+### 1.3 A text comparison assigned to a variable is read as text
+
+`x = strVar == "a";` is parsed as a text assignment. Write instead:
+
+```javascript
+x = 0;
+if (strVar == "a") x = 1;
+```
+
+## 2. Comparisons and arrays
+
+- **Comparison assigned to an array element**: `arr[i] = a >= b;` fails (`';' expected`).
+  `x = a >= b;` works. Fix: `arr[i] = 0; if (a >= b) arr[i] = 1;`
+- **Condition as argument of a function**: `f(a == b)` fails. Compute the condition first.
+- **`==` between texts ignores the case**: `"DAPI" == "dapi"` is true.
+- **Numbers stored as text** are compared as texts: use `parseInt()` / `parseFloat()`.
+- **Expandable arrays**: `setOption("ExpandableArrays", true)` is needed (already in every macro).
+- **A returned array is a reference**, not a copy: use `Array.copy()` when needed.
+
+## 3. `runMacro` and called macros
+
+- **One text argument only**: the values are separated by `||` and read with `split(arg, "(\\|\\|)")`.
+- **Only text is returned**: read a number back with `parseFloat()`, an array with `String.join` / `split`.
+- **Separate interpreter**: the `var` variables of the caller do not exist in the called macro.
+- **`"[aborted]"`** is returned when the called macro calls `exit`, ends with an error, or when a dialog is
+  cancelled. Every caller checks `"stop macro"` and `"[aborted]"`. A called macro never uses `exit` to stop the
+  plugin: it returns `"stop macro"`.
+- **`return` at the end of the `macro "..." { }` block of a called macro**: silent error that ends the batch mode
+  of the caller; its hidden images are lost. Do not call such a macro during batch mode
+  (found while working on Segmentation Viewer; to check in `runInteractiveSegmentation` in batch mode).
+- **Image opened by a called macro during batch mode**: it cannot be selected by the caller ("not found").
+  The analyses therefore open their images directly with `open()`.
+
+## 4. Batch mode, ROI Manager, windows
+
+- **`run("From ROI Manager")`** fails in batch mode if the user closed the ROI Manager window.
+  Use a loop with `roiManager("select", r)` then `Overlay.addSelection(color, width)`.
+- **ROI Manager closed + batch mode**: each macro then uses its own hidden ROI Manager (the zones were shown in
+  yellow in the viewer). The window can only be opened again out of batch mode.
+- **"Threshold" window left open**: it progressively colors the active images in red.
+  Close it after each threshold step.
+- **`Merge Channels` with one channel** does nothing (ZOI_segmentation showed the first channel).
+- **After an error**, the windows are left open so that the Debug window can be read. Only "Stop Macro" closes
+  everything; Log, Debug and Exception are never closed. Every macro declares `var macroNameStr` so that the
+  Debug window shows where the code stopped.
+
+## 5. Names
+
+- **Do not name a function like an ImageJ function**: a function `addMessage` clashes with `Dialog.addMessage`.
+- **Unique Fiji command names**: Fiji identifies a script of the menu by its name only, whatever the submenu.
+  Two scripts with the same name in two submenus cause a "Duplicate command" (point of attention, not tested:
+  this is why there is no `StarDist_segmentation` on the ZOI side).
+- **Spaces in image names** cause errors: `initializeProject` renames the images (and their SOI, ZOI and
+  colocalization folders).
+
+## 6. Numbers, tables and files
+
+- **Concatenation of a number**: `"" + 0.479071` gives `"0.4791"` (4 decimals). Use `d2s(x, n)` when the
+  precision matters (`d2s` always uses a decimal point).
+- **`Table.save`** saves numbers with 3 decimals only: `0.479071` becomes `0.479`.
+  Save precise values as text with `d2s` (StarDist thresholds).
+- **Windows paths in JSON**: the arguments of StarDist are read as JSON, where `\` is a special character.
+  Replace it with `/`: `replace(path, "\\\\", "/")`.
+- **`getDirectory("macros")`** returns a path with `\` on Windows, to which `/` are added: both coexist
+  (`...\macros\za_library/utils/`) and it works.
+- **"Access denied" on a path ending with a folder**: usually a folder opened as a file (empty file name,
+  renamed file, double `/`). Check with `File.exists` and `File.isDirectory`.
