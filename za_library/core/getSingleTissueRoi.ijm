@@ -233,10 +233,11 @@ macro "getSingleTissueRoi" {
 		setForegroundColor(255, 255, 255);
 		roiManager("Fill");
 		run("Select None");
-		// Explicit threshold: the objects are the filled pixels (255). Without it, "Convert to Mask" uses
-		// an automatic threshold that takes the most frequent value as background: if the objects cover
+		
+		// Explicit threshold: the objects are the filled pixels (255). Without it, if the objects cover
 		// more than half of the image, the mask is inverted and the ROI becomes the whole image.
 		setThreshold(255, 255);
+
 		run("Convert to Mask");
 		run("Fill Holes");
 		setObjectColors();
