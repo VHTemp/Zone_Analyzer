@@ -84,15 +84,25 @@ macro "Remote-Injury" {
 	roiManager("Show All without labels");
 	setTool("freehand");
 
+	// The other images (channels used to see the zones...) are hidden behind the image to draw on
+	runMacro(utilsDir + "setMultipleImagesLocation.ijm");
 	isDone = 0;
 	while (!isDone) {
+		selectImage(imgTitle);
 		runMacro(utilsDir + "resetImgView.ijm", imgTitle); // at each try: whole image, centered, without zoom
-		waitForUser("If there is an injury, circle it as follows:\n" +
-					" - Inside the tissue: draw the boundary between the remote and the injured areas as precisely as possible.\n" +
-					" - Outside the tissue: draw a line outside the outline of the tissue and connect it back to the starting point.\n" +
-					"   No need to be precise.\n" +
-					"Then click on 'OK'.\n \n" +
-					"If there is no wound, click directly on 'OK' (without selection).");
+		Dialog.createNonBlocking("Draw The Wound");
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addMessage("Image: " + imgTitle);
+		Dialog.addMessage("If there is an injury, circle it on the image as follows:\n" +
+						  " - Inside the tissue: draw the boundary between the remote and the injured areas as precisely as possible.\n" +
+						  " - Outside the tissue: draw a line outside the outline of the tissue and connect it back to the starting point.\n" +
+						  "   No need to be precise.\n" +
+						  "Then click on 'OK'.\n \n" +
+						  "If there is no wound, click directly on 'OK' (without selection).");
+		Dialog.addMessage("");
+		Dialog.addRadioButtonGroup("What do you want to do?", newArray("Continue", "Stop Macro"), 2, 1, "Continue");
+		Dialog.show();
+		if (toLowerCase(Dialog.getRadioButton()) == "stop macro") return "stop macro";
 		selectImage(imgTitle);
 		if (selectionType() == -1) {
 			// No wound

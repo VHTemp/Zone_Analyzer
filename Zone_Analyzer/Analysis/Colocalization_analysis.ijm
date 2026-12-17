@@ -8,9 +8,10 @@
  *                  area is covered by the SOI of this channel. Each channel has its own overlap factor.
  *                - Second level: a SOI colocalizes with a combination of channels (e.g. GFP-RFP) if it colocalizes
  *                  with each channel of the combination.
- *              The overlap factor of each channel is chosen on an image: the outline of each SOI of the reference
+ *              The overlap factor of each channel is chosen on an image shown in 3 synchronized windows (merge of the
+ *              reference channel and the channel, reference channel, channel): the outline of each SOI of the reference
  *              channel is colored (Ice lookup table) according to the percentage of its area covered by the channel
- *              (legend with the histogram of the percentages below the image).
+ *              (legend with the histogram of the percentages in a window below the images).
  *              Note: the zones must not overlap; channel names should not contain "-" (used in the combinations).
  *
  * @usage       Plugins > Zone Analyzer > Analysis > Colocalization analysis
@@ -579,12 +580,8 @@ macro "Colocalization_analysis" {
 		radButArray = newArray("Validate the overlap factor", "Show the next image", "Stop Macro");
 		while (true) {
 			previewTitleStr = showOverlapPreview(imgArray[imgIndex], channel);
-			// content of the slices (see makePreviewImg)
-			selectImage(previewTitleStr);
-			setSlice(2);
-			slice2LabelStr = getMetadata("Label");
-			setSlice(1);
-			slice1LabelStr = getMetadata("Label");
+			// titles of the windows (see showOverlapPreview)
+			previewArray = split(previewTitleStr, "(\\|\\|)");
 
 			Dialog.createNonBlocking("Overlap Factor: " + channel + " in " + refChannel);
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
@@ -593,12 +590,12 @@ macro "Colocalization_analysis" {
 			Dialog.addMessage("Reference channel: " + refChannel + "\nChannel of interest: " + channel);
 			Dialog.addMessage("Image " + (imgIndex + 1) + "/" + imgArray.length + ": " + imgArray[imgIndex]);
 			Dialog.addMessage("");
-			Dialog.addMessage("Color of the outline of each SOI of " + refChannel + ": percentage of its area covered by the\n" +
-							  "SOI of " + channel + ", from 0 % (green) to 100 % (red), see the legend below the image.\n" +
+			Dialog.addMessage("Windows (synchronized: zoom, position, cursor): " + previewArray[0] + ", " + previewArray[1] + ", " + previewArray[2] + ".\n" +
+							  "Color of the outline of each SOI of " + refChannel + ": percentage of its area covered by the\n" +
+							  "SOI of " + channel + ", from 0 % (green) to 100 % (red), see the legend below the images.\n" +
 							  "Bars of the legend: number of SOI of " + refChannel + " in each class of 5 % (bar on the left of 0 %: SOI at 0 %).\n" +
 							  "White line: half of the colocalization events (SOI above 0 %) are above this percentage.\n" +
-							  "Slice 1: " + slice1LabelStr + ". Slice 2: " + slice2LabelStr + ".\n" +
-							  "Show / hide the SOI: ROI Manager > Show All / Show None.\n" +
+							  "Show / hide the SOI on a window: Image > Overlay > Show Overlay / Hide Overlay.\n" +
 							  "Percentage of each SOI (%Area): Results table, in the order of the ROI Manager.");
 			Dialog.addMessage("");
 			Dialog.addMessage("Percentage of the area of a SOI of " + refChannel + " that must be covered by " + channel + "\n" +
@@ -611,7 +608,11 @@ macro "Colocalization_analysis" {
 			choiceStr = Dialog.getRadioButton();
 			print("Overlap factor: " + overlapFactorNum + " %. Choice is: " + choiceStr);
 
-			close(previewTitleStr);
+			// The windows are no longer synchronized, and closed
+			runMacro(utilsDir + "synchronizeImages.ijm", "stop");
+			for (k = 0; k < previewArray.length; k++) {
+				close(previewArray[k]);
+			}
 			roiManager("reset");
 			run("Clear Results");
 			if (choiceStr == "Stop Macro") stopMacro("");
@@ -634,20 +635,27 @@ macro "Colocalization_analysis" {
 	}
 
 	function showOverlapPreview(imgTitle, channel) {
-		// Show the image to check the overlap of the channel in the reference channel. Return its title.
-		//   - stack: merge of the reference channel and the channel, then the channel in gray, legend below
-		//     (colors and histogram of the percentages)
-		//   - Results table: percentage of the area of each SOI of the reference channel covered by the channel (%Area)
-		//   - ROI Manager: SOI of the reference channel, outline colored according to %Area (Ice lookup table).
-		//     The SOI are not drawn on the image: they can be shown / hidden (Show All / Show None).
+		// Show the image to check the overlap of the channel in the reference channel, in 4 windows:
+		//   - 3 images (RGB), synchronized (zoom, position, cursor: see utils/synchronizeImages), side by side in the
+		//     image zone of the screen: merge of the reference channel and the channel (in their colors), reference
+		//     channel in gray, channel in gray. The outlines of the SOI of the reference channel are drawn in their
+		//     overlay, colored according to %Area (Ice lookup table).
+		//   - legend below the images: colors and histogram of the percentages
+		//   - Results table: percentage of the area of each SOI of the reference channel covered by the channel (%Area);
+		//     ROI Manager: SOI of the reference channel (same order), outline colored according to %Area
+		// Return the titles of the 4 windows, separated by "||" (merge, reference channel, channel, legend).
 		print("Overlap of " + channel + " in " + refChannel + ", image: " + imgTitle);
 		imgSoiDir = soiDir + imgTitle + "/";
 		refZipPath = getSoiZipPath(imgSoiDir, refChannel);
 		channelZipPath = getSoiZipPath(imgSoiDir, channel);
-		previewTitleStr = "Overlap_" + channel + "_in_" + refChannel;
+		mergeTitleStr = "Merge " + refChannel + " + " + channel;
+		refTitleStr = refChannel + " (reference)";
+		channelTitleStr = channel + " (channel of interest)";
+		legendTitleStr = "Legend " + channel + " in " + refChannel;
+		if (refTitleStr == channelTitleStr) channelTitleStr = channel + " (channel of interest, 2)";
 
 		// The ROI Manager window must be open (the user may have closed it), out of batch mode:
-		// otherwise, in batch mode, a hidden ROI Manager is used and the SOI are not shown
+		// otherwise, in batch mode, a hidden ROI Manager is used
 		runMacro(utilsDir + "setROIManagerLocation.ijm");
 		setBatchMode(true);
 
@@ -655,7 +663,7 @@ macro "Colocalization_analysis" {
 		open(imgDir + imgTitle);
 		selectImage(imgTitle);
 		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
-		makePreviewImg(imgTitle, channel, previewTitleStr);
+		makePreviewImages(imgTitle, channel, mergeTitleStr, refTitleStr, channelTitleStr);
 
 		// Percentage of the area of each SOI of the reference channel covered by the channel
 		measureCoveredArea(channelZipPath, refZipPath, widthInt, heightInt);
@@ -663,24 +671,27 @@ macro "Colocalization_analysis" {
 		for (r = 0; r < roiManager("count"); r++) {
 			overlapArray[r] = getResult("%Area", r);
 		}
-		addLegend(previewTitleStr, channel, overlapArray);
-		colorRoisByOverlap(previewTitleStr, overlapArray);
+		makeLegend(legendTitleStr, widthInt, channel, overlapArray);
+		colorRoisByOverlap(newArray(mergeTitleStr, refTitleStr, channelTitleStr), overlapArray);
 
-		// Only the preview image is open: it is displayed when the batch mode stops
-		selectImage(previewTitleStr);
-		setBatchMode(false);
-		runMacro(utilsDir + "setMultipleImagesLocation.ijm");
-		selectImage(previewTitleStr);
-		setSlice(1);
-		roiManager("Show All without labels");
-		return previewTitleStr;
+		// The 4 windows are displayed when the batch mode stops: the 3 images above, the legend below
+		setBatchMode("exit and display");
+		runMacro(utilsDir + "tileImages.ijm", "0||0||65||73||" + mergeTitleStr + "||" + refTitleStr + "||" + channelTitleStr);
+		selectImage(legendTitleStr);
+		setLocation(0.20 * screenWidth, 0.75 * screenHeight, 0.40 * screenWidth, 0.90 * screenHeight);
+		runMacro(utilsDir + "synchronizeImages.ijm", "start||" + mergeTitleStr + "||" + refTitleStr + "||" + channelTitleStr);
+		selectImage(mergeTitleStr);
+		roiManager("Show None");
+		return mergeTitleStr + "||" + refTitleStr + "||" + channelTitleStr + "||" + legendTitleStr;
 	}
 
-	function makePreviewImg(imgTitle, channel, previewTitleStr) {
-		// Stack of the image (RGB), named previewTitleStr: slice 1 = merge of the reference channel and the channel, in
-		// their colors (general_setting.csv), slice 2 = the channel in gray. The display range is not changed.
-		// When a SOI is not a channel of the image (RGB image, RGB marker, Weka class), all the channels are used.
-		// The image imgTitle is closed.
+	function makePreviewImages(imgTitle, channel, mergeTitleStr, refTitleStr, channelTitleStr) {
+		// 3 RGB images of the image imgTitle (the display range of the channels is not changed):
+		//   - mergeTitleStr: merge of the reference channel and the channel, in their colors (general_setting.csv)
+		//   - refTitleStr: the reference channel in gray
+		//   - channelTitleStr: the channel in gray
+		// When a SOI is not a channel of the image (RGB image, RGB marker, Weka class), all the channels are used
+		// (merge of all the channels; all the channels in gray). The image imgTitle is closed.
 		selectImage(imgTitle);
 		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
 		refIndex = getChannelIndex(refChannel, channelsInt);
@@ -690,48 +701,34 @@ macro "Colocalization_analysis" {
 			channelIndex = -1;
 		}
 
-		// Slice 1: merge (sum of the two channels in their colors, as a composite image)
+		// Merge (sum of the two channels in their colors, as a composite image)
 		if (refIndex >= 0 && channelIndex >= 0) {
 			makeChannelRgb(imgTitle, refIndex, getChannelLut(refIndex), "refColor");
 			makeChannelRgb(imgTitle, channelIndex, getChannelLut(channelIndex), "channelColor");
 			imageCalculator("Add create", "refColor", "channelColor");
-			rename("merge");
+			rename(mergeTitleStr);
 			close("refColor");
 			close("channelColor");
-			slice1LabelStr = "Merge " + refChannel + " + " + channel;
 		} else {
-			makeAllChannelsRgb(imgTitle, "merge");
-			slice1LabelStr = "All the channels";
+			makeAllChannelsRgb(imgTitle, mergeTitleStr);
 		}
 
-		// Slice 2: the channel (not the reference channel) in gray, or all the channels in gray
-		if (channelIndex >= 0) {
-			makeChannelRgb(imgTitle, channelIndex, "Grays", "channelGray");
-			slice2LabelStr = channel + " in gray";
-		} else {
-			selectImage("merge");
-			run("Duplicate...", "title=channelGray");
-			run("8-bit");
-			run("RGB Color");
-			slice2LabelStr = "All the channels in gray";
-		}
+		// Reference channel and channel in gray (or all the channels in gray)
+		makeGrayRgb(imgTitle, refIndex, mergeTitleStr, refTitleStr);
+		makeGrayRgb(imgTitle, channelIndex, mergeTitleStr, channelTitleStr);
 		close(imgTitle);
+	}
 
-		// Stack of the two images
-		selectImage("channelGray");
-		run("Select All");
-		run("Copy");
-		close("channelGray");
-		selectImage("merge");
-		run("Add Slice");
-		setSlice(2);
-		makeRectangle(0, 0, widthInt, heightInt);
-		run("Paste");
-		run("Select None");
-		setMetadata("Label", slice2LabelStr);
-		setSlice(1);
-		setMetadata("Label", slice1LabelStr);
-		rename(previewTitleStr);
+	function makeGrayRgb(imgTitle, c, mergeTitleStr, newTitleStr) {
+		// RGB copy of channel c of the image in gray, or (c = -1) of the merge of all the channels in gray
+		if (c >= 0) {
+			makeChannelRgb(imgTitle, c, "Grays", newTitleStr);
+			return;
+		}
+		selectImage(mergeTitleStr);
+		run("Duplicate...", "title=[" + newTitleStr + "]");
+		run("8-bit");
+		run("RGB Color");
 	}
 
 	function makeChannelRgb(imgTitle, c, lutStr, newTitleStr) {
@@ -740,8 +737,8 @@ macro "Colocalization_analysis" {
 		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
 		if (channelsInt > 1) Stack.setChannel(c + 1);
 		getMinAndMax(minNum, maxNum);
-		if (channelsInt > 1) run("Duplicate...", "title=" + newTitleStr + " duplicate channels=" + (c + 1));
-		else run("Duplicate...", "title=" + newTitleStr);
+		if (channelsInt > 1) run("Duplicate...", "title=[" + newTitleStr + "] duplicate channels=" + (c + 1));
+		else run("Duplicate...", "title=[" + newTitleStr + "]");
 		selectImage(newTitleStr);
 		applyLut(lutStr);
 		setMinAndMax(minNum, maxNum);
@@ -751,7 +748,7 @@ macro "Colocalization_analysis" {
 	function makeAllChannelsRgb(imgTitle, newTitleStr) {
 		// RGB copy of the image: merge of all the channels with the colors of general_setting.csv (RGB image: copy)
 		selectImage(imgTitle);
-		run("Duplicate...", "title=" + newTitleStr + " duplicate");
+		run("Duplicate...", "title=[" + newTitleStr + "] duplicate");
 		selectImage(newTitleStr);
 		if (bitDepth() == 24) return;
 		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
@@ -769,15 +766,12 @@ macro "Colocalization_analysis" {
 		}
 	}
 
-	function addLegend(imgTitleStr, channel, overlapArray) {
-		// Black band added below the image (every slice), with the legend of the colors of the SOI of the reference
-		// channel: Ice lookup table, from 0 % to 100 % of their area covered by the channel (ticks every 10 %).
-		// Above the colored bar: bar plot of the percentages (overlapArray, see drawBarPlot) and white line at the
+	function makeLegend(legendTitleStr, widthInt, channel, overlapArray) {
+		// Image legendTitleStr (RGB, as wide as the image: widthInt), with the legend of the colors of the SOI of the
+		// reference channel: Ice lookup table, from 0 % to 100 % of their area covered by the channel (ticks every
+		// 10 %). Above the colored bar: bar plot of the percentages (overlapArray, see drawBarPlot) and white line at the
 		// percentage above which there are half of the colocalization events (see drawHalfLine).
-		// The image is not covered by the legend, and the SOI keep their position.
-		selectImage(imgTitleStr);
-		widthInt = getWidth();
-		heightInt = getHeight();
+		// It is shown in its own window, below the images.
 		fontSizeInt = maxOf(12, round(widthInt / 40));
 		marginInt = round(fontSizeInt / 2);
 		barXInt = round(widthInt * 0.07);                          // the bar of the SOI at 0 % is on its left
@@ -844,21 +838,8 @@ macro "Colocalization_analysis" {
 			setFont("SansSerif", titleFontSizeInt, "antialiased");
 		}
 		drawString(titleStr, round(widthInt / 2), titleYInt);
-		run("Select All");
-		run("Copy");
-		close("legend");
-
-		// Band below the image, and legend pasted in the band of each slice
-		selectImage(imgTitleStr);
-		setBackgroundColor(0, 0, 0);
-		run("Canvas Size...", "width=" + widthInt + " height=" + (heightInt + bandHeightInt) + " position=Top-Center zero");
-		for (s = 1; s <= nSlices; s++) {
-			setSlice(s);
-			makeRectangle(0, heightInt, widthInt, bandHeightInt);
-			run("Paste");
-			run("Select None");
-		}
-		setSlice(1);
+		run("Select None");
+		rename(legendTitleStr);
 	}
 
 	function drawBarPlot(overlapArray, barXInt, barWidthInt, plotTopInt, plotHeightInt) {
@@ -958,26 +939,32 @@ macro "Colocalization_analysis" {
 		return halfNum;
 	}
 
-	function colorRoisByOverlap(imgTitleStr, overlapArray) {
+	function colorRoisByOverlap(titleArray, overlapArray) {
 		// Color the outline of each ROI of the ROI Manager (SOI of the reference channel) according to the percentage of
 		// its area covered by the channel (overlapArray, same order as the ROI Manager), with the Ice lookup table:
-		// 0 % = first color (green), 100 % = last color (red).
-		// The ROIs are not drawn on the image: they stay in the ROI Manager, visible on every slice.
+		// 0 % = first color (green), 100 % = last color (red). The outlines are drawn in the overlay of the images of
+		// titleArray (shown on the 3 synchronized windows); the ROIs keep their color in the ROI Manager.
 		newImage("iceLut", "8-bit black", 1, 1, 1);
 		run("Ice");
 		getLut(redArray, greenArray, blueArray);
 		close("iceLut");
 
-		selectImage(imgTitleStr);
+		// Thin line (zoom in to see the colors better): 1 pixel for an image up to 7499 pixels, then 2 pixels...
+		selectImage(titleArray[0]);
+		lineWidthInt = maxOf(1, round(maxOf(getWidth(), getHeight()) / 5000));
 		for (r = 0; r < roiManager("count"); r++) {
 			lutIndexInt = round(overlapArray[r] * 255 / 100);
 			colorStr = "#" + getHexStr(redArray[lutIndexInt]) + getHexStr(greenArray[lutIndexInt]) + getHexStr(blueArray[lutIndexInt]);
 			roiManager("select", r);
 			roiManager("Set Color", colorStr);
+			for (k = 0; k < titleArray.length; k++) {
+				selectImage(titleArray[k]);
+				roiManager("select", r);
+				Overlay.addSelection(colorStr, lineWidthInt);
+			}
 		}
 		roiManager("deselect");
-		// Thin line (zoom in to see the colors better): 1 pixel for an image up to 7499 pixels, then 2 pixels...
-		roiManager("Set Line Width", maxOf(1, round(maxOf(getWidth(), getHeight()) / 5000)));
+		roiManager("Set Line Width", lineWidthInt);
 		roiManager("Remove Slice Info");
 		run("Select None");
 	}

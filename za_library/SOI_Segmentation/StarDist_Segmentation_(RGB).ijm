@@ -4,8 +4,9 @@
  * @description Script used to define the Signals Of Interest (SOI) of RGB images (e.g.
  *              histology) with StarDist 2D, a deep learning method that detects objects with a star-convex shape
  *              (nuclei, cells). Several markers can be segmented, each with its own model. Each marker is segmented
- *              with runInteractiveRGBSegmentation in 4 steps: color correction, brightness, subtract background and
- *              blur, then StarDist (runInteractiveStarDist), with the same logic as StarDist_Segmentation_(Grayscale):
+ *              with runInteractiveRGBSegmentation in 5 steps: color correction, brightness, subtract background and
+ *              blur, StarDist (runInteractiveStarDist), then Analyze Particles (filter of the objects detected: size,
+ *              circularity, edges), with the same logic as StarDist_Segmentation_(Grayscale):
  *                - setup mode: the settings of each marker are defined/checked on images opened one after the other
  *                  (random image or chosen image); at the StarDist step, the result of new settings is shown above the
  *                  result of the previous settings; the SOI are not saved
@@ -180,13 +181,13 @@ macro "StarDist_Segmentation_(RGB)" {
 	logMarkersStr = String.join(markerArray, ", ");
 	logModelDir = replace(modelDir, "\\\\", "/");
 	paramStr = "Markers segmented||" + logMarkersStr + "||Images selected||" + imagesStr +
-			   "||Steps||color correction, brightness, subtract background and blur, StarDist" +
+			   "||Steps||color correction, brightness, subtract background and blur, StarDist, analyze particles (filter of the objects)" +
 			   "||Folder of the StarDist models||`" + logModelDir + "`" +
 			   "||SOI saved in||`SOI/<image>/<marker>.zip`";
 	startAnalysisLog(imgDir, "SOI segmentation - StarDist segmentation", "imagej,stardist", toBeAnalyzedArray.length, paramStr);
 	logMarkersStr = String.join(markerArray, ",");
 	addLogSetting("StarDist settings", starDistSettingDir + starDistTableStr, "channel", logMarkersStr);
-	addLogSetting("Settings of the preparation (color correction, brightness, background, blur)", starDistSettingDir + "rgbThresholdSetting.csv",
+	addLogSetting("Settings of the preparation (color correction, brightness, background, blur) and of the filter of the objects", starDistSettingDir + "rgbThresholdSetting.csv",
 				  "marker", logMarkersStr);
 
 	print("~~~~~~~~~~~~~~~~~~~~~");
@@ -451,9 +452,10 @@ macro "StarDist_Segmentation_(RGB)" {
 			selectImage(imgTitle);
 			run("Select None");
 			run("Duplicate...", "title=[" + markerNameStr + "]");
-			// Steps: color correction, brightness, subtract background and blur, StarDist
+			// Steps: color correction, brightness, subtract background and blur, StarDist, analyze particles (filter of the objects)
 			retStr = runMacro(coreDir + "runInteractiveRGBSegmentation.ijm", markerNameStr + "||" + starDistSettingDir + "||" + modeStr + "||" +
-							  "colorBalance,brightness,sbb,stardist||Open Next Image/Marker||" + markerNameStr + "||" + modelDir);
+							  "colorBalance,brightness,sbb,stardist,analyzeParticle||Open Next Image/Marker||Marker: " + markerNameStr + "||black||" +
+							  markerNameStr + "||" + modelDir);
 			if (isStopRequested(retStr)) return retStr;
 
 			if (modeStr == "batch") saveSoi(imgTitle, markerNameStr);

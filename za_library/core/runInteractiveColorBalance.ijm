@@ -17,7 +17,8 @@
  *
  * @usage       retStr = runMacro(coreDir + "runInteractiveColorBalance.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
  *                                isColorBalanced + "||" + colorBalanceSigmaNum + "||" + colorBalanceMethodStr + "||" +
- *                                colorBalanceShrinkNum + "||" + possibleActionStr);
+ *                                colorBalanceShrinkNum + "||" + possibleActionStr +
+ *                                "||" + channelLabelStr + "||" + textColorStr);
  *
  * @param modeStr                "setup" or "batch"
  * @param imgTitleBeforeStr      title of the input image (RGB)
@@ -27,6 +28,9 @@
  * @param colorBalanceMethodStr  automatic threshold method used to detect the background (e.g. Huang)
  * @param colorBalanceShrinkNum  the background is shrunk by this distance (pixels) to stay away from the tissue
  * @param possibleActionStr      actions proposed to the user, separated by "," ("Next Step: ...,Previous Step: ...")
+ * @param channelLabelStr    (optional) first line of the dialogs: name of the channel/marker (e.g. "Channel: DAPI";
+ *                           "-": none)
+ * @param textColorStr       (optional) color of this line (e.g. "#0000FF", see utils/getChannelTextColor; default: black)
  *
  * @return      setup mode: choice || isColorBalanced || colorBalanceSigmaNum || colorBalanceMethodStr || colorBalanceShrinkNum,
  *              or "stop macro". The choice is "skip" (and isColorBalanced 0) if the image has a dark background.
@@ -43,6 +47,7 @@
 // 3. Functions
 
 var macroNameStr = "runInteractiveColorBalance"; // name of the macro: shows in the Debug window where the code stopped
+var channelLabelStr, textColorStr; // first line of the dialogs: name of the channel/marker, and its color
 var isColorBalanced, colorBalanceSigmaNum, colorBalanceMethodStr, colorBalanceShrinkNum;
 var minBackgroundPercentNum = 2; // below this percentage of the image, the background is not used
 var maxGainNum = 1.5; // above this gain, the "background" found is too colored: it is probably tissue (no correction)
@@ -69,6 +74,12 @@ macro "runInteractiveColorBalance" {
 	colorBalanceShrinkNum = parseFloat(argArray[6]);
 	if (isNaN(colorBalanceShrinkNum)) colorBalanceShrinkNum = 5;
 	possibleActionArray = split(argArray[7], ",");
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 9) {
+		channelLabelStr = argArray[8];
+		textColorStr = argArray[9];
+	}
 
 	//===========================================================//
 	// 2. Main code
@@ -114,6 +125,7 @@ macro "runInteractiveColorBalance" {
 
 			Dialog.createNonBlocking("Color Correction Step");
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 			Dialog.addMessage("Color correction (white balance) of the RGB image.");
 			Dialog.addMessage("The background (bright area without tissue) is detected automatically and used as a gray reference:\n" +
 							  "each channel is multiplied by a gain so that the background becomes neutral gray.");

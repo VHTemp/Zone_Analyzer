@@ -169,8 +169,10 @@ macro "Weka_training" {
 		if (isPreprocessingUsed) {
 			preprocessModeStr = "batch";
 			if (isPreprocessingSetup) preprocessModeStr = "setup";
+			labelStr = getPreparationLabel();
+			textColorStr = getPreparationTextColor();
 			preparedTitleStr = runMacro(coreDir + "runInteractiveWekaPreprocessing.ijm", preparedTitleStr + "||" + modelDir + "||" +
-										preprocessModeStr + "||" + imageTypeStr + "||" + usedNameStr);
+										preprocessModeStr + "||" + imageTypeStr + "||" + usedNameStr + "||" + labelStr + "||" + textColorStr);
 			if (isStopRequested(preparedTitleStr)) stopFromCalledMacro(preparedTitleStr);
 			isPreprocessingSetup = 0;
 		}
@@ -363,6 +365,35 @@ macro "Weka_training" {
 		}
 		if (useCountInt == 1) return "grayscale";
 		return "composite";
+	}
+
+	function getPreparationLabel() {
+		// First line of the dialogs of the preparation of the images: name of the channel(s) used by the model
+		if (nameChannelArray[0] == "RGB") return "Image: RGB";
+		labelStr = "";
+		countInt = 0;
+		for (c = 0; c < useForTrainingArray.length; c++) {
+			if (parseInt(useForTrainingArray[c]) != 1) continue;
+			if (countInt > 0) labelStr = labelStr + ", ";
+			labelStr = labelStr + nameChannelArray[c];
+			countInt++;
+		}
+		if (countInt == 1) return "Channel: " + labelStr;
+		return "Channels: " + labelStr;
+	}
+
+	function getPreparationTextColor() {
+		// Color of the first line of the dialogs: color of the channel when only one channel is used, black otherwise
+		if (nameChannelArray[0] == "RGB") return "black";
+		colorStr = "black";
+		countInt = 0;
+		for (c = 0; c < useForTrainingArray.length; c++) {
+			if (parseInt(useForTrainingArray[c]) != 1) continue;
+			countInt++;
+			if (c < colorChannelArray.length) colorStr = runMacro(utilsDir + "getChannelTextColor.ijm", colorChannelArray[c]);
+		}
+		if (countInt != 1) colorStr = "black";
+		return colorStr;
 	}
 
 	function getUsedChannelNames() {

@@ -1,18 +1,21 @@
 /**
  * @name        synchronizeWindows
  * @location    Fiji/macros/za_library/utils/
- * @description JavaScript used by Segmentation_Viewer (the macro language cannot do it):
+ * @description JavaScript used by Segmentation_Viewer and utils/synchronizeImages (the macro language cannot do it):
  *                - keeps the size and the location of the windows shown (a zoom no longer enlarges a window):
  *                  checked every 100 ms by a timer, which stops by itself when the macro is no longer running,
  *                - same zoom and same position in all the windows shown (zoom with the mouse wheel too),
  *                - cursor and slice synchronized with the tool Analyze > Tools > Synchronize Windows.
- *              Only the windows shown are used (an image hidden by the batch mode has no window).
+ *              Only the windows shown are used (an image hidden by the batch mode has no window), and only the windows
+ *              of the images named in titlesStr if it is given.
  *
  * @usage       jsStr = "var keepInt = 1; var syncInt = 1;\n" + File.openAsString(utilsDir + "synchronizeWindows.js");
  *              eval("script", jsStr);
  *
  * @param keepInt  1: start (or restart) for the windows shown. 0: stop everything (timer and tool).
  * @param syncInt  1: zoom, position, cursor and slice synchronized. 0: only the size of the windows is kept.
+ * @param titlesStr  (optional) titles of the images to synchronize, separated by "||" (all the windows shown if
+ *                   it is not defined or empty)
  *
  * @return      nothing (errors are written in the Log window)
  */
@@ -32,7 +35,9 @@ var oldTimer = IJ.getProperty('ZoneAnalyzer.windowTimer');
 if (oldTimer != null) oldTimer.stop();
 IJ.setProperty('ZoneAnalyzer.windowTimer', null);
 
-// 2. Windows shown, with their size and location
+// 2. Windows shown (only the images of titlesStr if it is given), with their size and location
+var titleFilterArray = null;
+if (typeof titlesStr !== 'undefined' && titlesStr != '') titleFilterArray = titlesStr.split('||');
 var winArray = [];
 var boundsArray = [];
 var idVector = new Vector();
@@ -40,7 +45,9 @@ var idArray = WindowManager.getIDList();
 if (idArray != null) {
 	for (var i = 0; i < idArray.length; i++) {
 		var imp = WindowManager.getImage(idArray[i]);
-		if (imp != null && imp.getWindow() != null) {
+		var isKept = imp != null && imp.getWindow() != null;
+		if (isKept && titleFilterArray != null) isKept = titleFilterArray.indexOf(String(imp.getTitle())) >= 0;
+		if (isKept) {
 			winArray.push(imp.getWindow());
 			boundsArray.push(new Rectangle(imp.getWindow().getBounds()));
 			idVector.add(Integer.valueOf(idArray[i]));

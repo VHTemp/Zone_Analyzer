@@ -636,7 +636,7 @@ macro "Segmentation_Viewer" {
 		// If JavaScript is not available, nothing is done (see isJavaScriptAvailable).
 		if (!isSyncAvailable) return;
 		isToolOpen = isOpen("Synchronize Windows");
-		jsStr = "var keepInt = " + keepInt + "; var syncInt = " + isSyncOn + ";\n";
+		jsStr = "var keepInt = " + keepInt + "; var syncInt = " + isSyncOn + "; var titlesStr = '';\n"; // all the windows shown
 		jsStr = jsStr + File.openAsString(utilsDir + "synchronizeWindows.js");
 		eval("script", jsStr);
 		if (!isToolOpen && isOpen("Synchronize Windows")) {

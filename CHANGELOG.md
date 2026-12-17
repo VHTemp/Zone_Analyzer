@@ -5,6 +5,12 @@ Notable changes to Zone Analyzer, by version.
 ## [Unreleased]
 
 ### Added
+- `utils/tileImages`, `utils/synchronizeImages`, `utils/drawRoisOnOverlay`, `utils/showSegmentationTry`,
+  `utils/getChannelTextColor`: windows side by side and synchronized (zoom, position, cursor, as in Segmentation Viewer),
+  outlines of the ROIs in an overlay, check of a try of segmentation, color of the name of a channel in the dialogs.
+- StarDist segmentation (grayscale and RGB): step Analyze Particles after StarDist. The objects of StarDist are filtered
+  (size, circularity, exclude on edges) without being merged in a mask: touching objects stay separated. Settings in
+  `thresholdSetting.csv` / `rgbThresholdSetting.csv` (the size filter of the StarDist dialog is removed).
 - Analysis log (`utils/writeAnalysisLog`): each segmentation (ZOI, Interactive, Weka, StarDist), session of correction
   of the ZOI and analysis (ZOI, SOI, colocalization) adds one entry to `ANALYSIS_LOG.md` (Markdown) in the project
   folder, to write the Materials and Methods (the top of the file gives the channels of the project): date, versions of Zone Analyzer, ImageJ and the plugins, image folder and
@@ -54,6 +60,26 @@ Notable changes to Zone Analyzer, by version.
   option of the threshold step of the grayscale images.
 
 ### Changed
+- ZOI segmentation: first dialog as in Interactive segmentation (folder, "Open a specific image to set up", "Start
+  with the setup mode"), then a dialog listing the ZOI already defined in `ZOI/` (number of images per segmenter) and
+  the action. The specific image is segmented first (then the other images of the folder), or is the first image
+  checked (Check And Correct). The setup mode is given to the segmenters with settings (Whole-tissue: no more
+  "Threshold setting found" dialog). The single-image mode is removed.
+- Check And Correct The Zones (`correctZoi`): the other images (Mask...) are stacked behind the image to correct.
+- Remote-Injury: the drawing of the wound is asked in a non-blocking dialog on the right (with Stop Macro).
+- Interactive segmentation (grayscale), StarDist segmentation (grayscale) and Weka: the channels are displayed in gray
+  during the steps (Weka with merged channels: in gray while their display range is set, in their colors once merged).
+  The first line of each dialog of the steps names the channel / marker / class, in the color of the channel.
+- Check of the threshold (grayscale and RGB) and of Analyze Particles: the image to compare and the mask take the whole
+  image zone, synchronized; outlines of the new try in orange, of the previous try (or of the previous step for the
+  first try of Analyze Particles) in cyan on the mask, without labels.
+- StarDist step: the dialog of the settings is always shown first (also when the user comes back to this step): StarDist
+  is no longer run before the settings are validated.
+- Interactive segmentation (grayscale and RGB): the segmentation of all the images runs in the batch mode of ImageJ
+  (images not displayed: faster). `runInteractiveSegmentation`, `runInteractiveRGBSegmentation`, `getTableValue`,
+  `ensureTable` and `openTableIfExists` are batch-safe (no `macro` block, see `docs/known-bugs.qmd`).
+- Colocalization analysis: the image is shown in 3 synchronized windows (merge of the two channels, reference channel
+  and channel in gray, outlines in their overlay) and the legend (histogram) in its own window below the images.
 - `runInteractiveSegmentation`: new step `stardist`; after the last step, a final dialog proposes to move on (e.g. "Open Next Image/Channel"), to go back to one of the steps, or to stop (Interactive segmentation (grayscale), Weka segmentation and the ZOI segmenters too).
 - Segmentation Viewer and Colocalization analysis: a SOI named <channel>_StarDist` is linked to its channel (color of the channel, channel shown when the overlap factors are chosen).
 - `utils/checkPlugins`: installation help for StarDist (update sites CSBDeep, StarDist and TensorFlow).
@@ -96,6 +122,8 @@ Notable changes to Zone Analyzer, by version.
 - Border zones (BZ1, BZ2...): gradient of orange instead of green (green is the usual color of the muscle / myocardium markers).
 
 ### Fixed
+- Batch mode: a `return` inside the `macro` block of a called macro ended the batch mode of the caller and lost its
+  hidden images (silent error "'}' expected", see `docs/known-bugs.qmd`).
 - StarDist: the custom thresholds were read with 3 decimals only (`Table.getString` on a number of a `.csv` file).
 - Brightness step on RGB images in batch mode: the color correction made by the previous step was undone (`setMinAndMax`
   on an RGB image restores the last snapshot of the image).

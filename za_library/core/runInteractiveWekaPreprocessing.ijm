@@ -18,9 +18,12 @@
  *                  step (Next/Previous step); they are saved in preprocessingSetting.csv of the model folder
  *                - batch mode (next images of the training, Weka segmentation): the saved settings are applied
  *              Batch mode of ImageJ is not used: the composite image is converted to RGB in a new image (Flatten).
+ *              Display: a grayscale image is displayed in gray; the channels of a composite image are displayed in gray
+ *              while their display range is set (channel slider), then the conversion to RGB gives them their colors.
+ *              The first line of each dialog names the channel(s) (channelLabelStr).
  *
  * @usage       imgTitle = runMacro(coreDir + "runInteractiveWekaPreprocessing.ijm", imgTitle + "||" + modelDir + "||" + modeStr + "||" +
- *                                  imageTypeStr + "||" + channelNamesStr);
+ *                                  imageTypeStr + "||" + channelNamesStr + "||" + channelLabelStr + "||" + textColorStr);
  *              if (imgTitle == "stop macro" || imgTitle == "[aborted]") ...
  *
  * @param imgTitle         title of the image prepared by prepareWekaImage
@@ -28,6 +31,8 @@
  * @param modeStr          "setup" or "batch"
  * @param imageTypeStr     "grayscale", "rgb" or "composite"
  * @param channelNamesStr  names of the channels of the composite image, separated by "," ("-" otherwise)
+ * @param channelLabelStr  (optional) first line of the dialogs, e.g. "Channel: DAPI" ("-": none)
+ * @param textColorStr     (optional) color of this line (see utils/getChannelTextColor; default: black)
  *
  * @return      title of the prepared image (same title as the input image; the other images of the steps are closed),
  *              "stop macro" (stopped by the user) or "[aborted]" (error in a step)
@@ -55,6 +60,7 @@ var channelMinArray, channelMaxArray;
 var isColorBalanced, colorBalanceSigmaNum, colorBalanceMethodStr, colorBalanceShrinkNum;
 var minBrightnessNum, maxBrightnessNum, subtBackgroundSigmaNum, subtBackgroundOptStr, blurSigmaNum;
 var stepArray, nameStepArray, imgTitleBeforeArray, imgTitleAfterArray, isStepSkippedArray, stepDirectionInt;
+var channelLabelStr, textColorStr; // first line of the dialogs (name of the channel(s)) and its color
 
 macro "runInteractiveWekaPreprocessing" {
 	//===========================================================//
@@ -68,8 +74,8 @@ macro "runInteractiveWekaPreprocessing" {
 	//------------------------------------------------------------
 	// 1.2 Arguments
 	argArray = split(getArgument(), "(\\|\\|)");
-	if (argArray.length != 5) {
-		exit("Error in runInteractiveWekaPreprocessing: 5 arguments are needed, separated by ||:\n" +
+	if (argArray.length < 5) {
+		exit("Error in runInteractiveWekaPreprocessing: 5 arguments are needed (and 2 optional), separated by ||:\n" +
 			 "- title of the image prepared by prepareWekaImage\n" +
 			 "- modelDir: folder of the Weka model\n" +
 			 "- mode: either setup or batch\n" +
@@ -82,6 +88,12 @@ macro "runInteractiveWekaPreprocessing" {
 	modeStr = toLowerCase(argArray[2]);
 	imageTypeStr = toLowerCase(argArray[3]);
 	channelNameArray = split(argArray[4], ",");
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 6) {
+		channelLabelStr = argArray[5];
+		textColorStr = argArray[6];
+	}
 
 	if (!isOpen(imgTitle)) exit("Error in runInteractiveWekaPreprocessing: image not found: " + imgTitle);
 	if (modeStr != "setup" && modeStr != "batch") exit("Error in runInteractiveWekaPreprocessing: invalid mode (only setup or batch)");
@@ -110,6 +122,11 @@ macro "runInteractiveWekaPreprocessing" {
 
 	//===========================================================//
 	// 2. Main code
+	// A grayscale image is displayed in gray (display only: the pixel values do not change)
+	if (imageTypeStr == "grayscale") {
+		selectImage(imgTitle);
+		run("Grays");
+	}
 	setSegmentationStep();
 	retStr = doPreprocessing();
 	return retStr;
@@ -295,7 +312,7 @@ macro "runInteractiveWekaPreprocessing" {
 			if (stepStr == "colorBalance") {
 				retStr = runMacro(coreDir + "runInteractiveColorBalance.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
 								  isColorBalanced + "||" + colorBalanceSigmaNum + "||" + colorBalanceMethodStr + "||" + colorBalanceShrinkNum + "||" +
-								  possibleActionStr);
+								  possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -310,7 +327,7 @@ macro "runInteractiveWekaPreprocessing" {
 			// Brightness
 			if (stepStr == "brightness") {
 				retStr = runMacro(coreDir + "runInteractiveBrightness.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
-								  minBrightnessNum + "||" + maxBrightnessNum + "||" + possibleActionStr);
+								  minBrightnessNum + "||" + maxBrightnessNum + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -323,7 +340,7 @@ macro "runInteractiveWekaPreprocessing" {
 			// Subtract the background and/or blur the image
 			if (stepStr == "sbb") {
 				retStr = runMacro(coreDir + "runInteractiveSubtractBackgroundAndBlur.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
-								  subtBackgroundSigmaNum + "||" + subtBackgroundOptStr + "||" + blurSigmaNum + "||" + possibleActionStr);
+								  subtBackgroundSigmaNum + "||" + subtBackgroundOptStr + "||" + blurSigmaNum + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -422,6 +439,15 @@ macro "runInteractiveWekaPreprocessing" {
 		run("Select None");
 		run("Duplicate...", "title=[" + channelsTitleStr + "] duplicate");
 		setChannelRanges(channelsTitleStr);
+		// The channels are displayed in gray, one at a time (channel slider), with their name; the conversion to RGB
+		// (doChannelBrightness) gives them their colors
+		selectImage(channelsTitleStr);
+		for (c = 0; c < channelNameArray.length; c++) {
+			Stack.setChannel(c + 1);
+			setMetadata("Label", channelNameArray[c]);
+		}
+		Stack.setChannel(1);
+		Stack.setDisplayMode("grayscale");
 		runMacro(utilsDir + "setMultipleImagesLocation.ijm");
 		runMacro(utilsDir + "setBCLocation.ijm");
 		selectImage(channelsTitleStr);
@@ -430,9 +456,11 @@ macro "runInteractiveWekaPreprocessing" {
 		actionArray[actionArray.length] = "Stop Macro";
 		Dialog.createNonBlocking("Channels Step");
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 		Dialog.addMessage("The channels " + String.join(channelNameArray, ", ") + " are merged into one RGB image (image " + channelsTitleStr + ").");
 		Dialog.addMessage("In the B&C window, set the min and the max of each channel\n" +
-						  "(move the channel slider of the image to change the channel).");
+						  "(move the channel slider of the image to change the channel; the channels are shown in gray,\n" +
+						  "they get their colors when they are merged).");
 		Dialog.addMessage("The same display ranges are used to convert all the images to RGB (training and segmentation).");
 		Dialog.addMessage("Note: do not click on 'Apply'.");
 		Dialog.addRadioButtonGroup("What do you want to do?", actionArray, actionArray.length, 1, actionArray[0]);

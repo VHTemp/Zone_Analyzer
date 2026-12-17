@@ -6,12 +6,16 @@
  *              or to check and correct the ZOI previously defined.
  *
  * @usage       Plugins > Zone Analyzer > ZOI segmentation
- *                1. Choose the folder containing the images (or a specific image) and what you want to do:
+ *                1. Choose the folder containing the images, whether a specific image is opened first, and whether
+ *                   you start with the setup mode (settings of the segmenter checked step by step, e.g. Whole-tissue).
+ *                2. The ZOI already defined (ZOI/) are listed. Choose what you want to do:
  *                     - Define New Zones Of Interest: choose a segmenter and the channels used to see the zones;
- *                       all the images without ZOI for this segmenter are segmented one after the other.
+ *                       all the images without ZOI for this segmenter are segmented one after the other
+ *                       (the specific image first, if one is chosen).
  *                     - Check And Correct Zones Of Interest: the images are opened one after the other with their
- *                       ZOI, which can be corrected. The session can be continued later.
- *                2. Follow the instructions of the dialogs.
+ *                       ZOI, which can be corrected (from the specific image, if one is chosen). The session can be
+ *                       continued later.
+ *                3. Follow the instructions of the dialogs.
  *
  * @param       none (the parameters are asked in dialogs)
  *
@@ -28,9 +32,10 @@
 // Plan
 // 1. Initialization
 // 2. Main code
-//    2.1 Input folder / image and action
-//    2.2 Define new Zones Of Interest
-//    2.3 Check and correct Zones Of Interest
+//    2.1 Input folder and options
+//    2.2 Zones Of Interest already defined and action
+//    2.3 Define new Zones Of Interest
+//    2.4 Check and correct Zones Of Interest
 // 3. Functions
 //    3.1 Project
 //    3.2 Define new Zones Of Interest
@@ -40,8 +45,9 @@
 
 var macroNameStr = "ZOI_segmentation"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir, segmenterDir;
-var imgDir, parentDir, settingDir, zoiRootDir, specificImgPath;
-var imgArray, nameChannelArray, isSingleImg;
+var imgDir, parentDir, settingDir, zoiRootDir;
+var imgArray, nameChannelArray;
+var isRefImgUsed, isSetupMode; // a specific image is opened first; the segmenter starts in setup mode
 var lastCheckedImgInt;
 var logParentDir = "";   // analysis log: project folder ("" when no entry is open)
 var logDoneInt, logTotalInt, logStartTimeNum; // analysis log: images processed, images to process, start (ms)
@@ -72,30 +78,35 @@ macro "ZOI_segmentation" {
 	// 2. Main code
 
 	//------------------------------------------------------------
-	// 2.1 Input folder / image and action
+	// 2.1 Input folder and options
 	Dialog.create("ZOI Segmentation");
 	Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-	Dialog.addMessage("#### ZOI Segmentation ####");
-	Dialog.addMessage("This macro allows you to define Zones Of Interest (ZOI).");
+	Dialog.addDirectory("Folder containing the images:", "");
+	Dialog.addCheckbox("Open a specific image to set up", false);
+	Dialog.addMessage("If not checked, the images are opened in the order of the folder.\n" +
+					  "Check and correct the ZOI: the check starts with the specific image.");
 	Dialog.addMessage("");
-	Dialog.addDirectory("Select the folder containing the images:", "");
-	Dialog.addMessage("OR");
-	Dialog.addFile("Select a specific image:", "");
-	Dialog.addChoice("What do you want to do?", newArray("Define New Zones Of Interest", "Check And Correct Zones Of Interest"));
+	Dialog.addCheckbox("Start with the setup mode", true);
+	Dialog.addMessage("The setup mode is used to check/modify the settings of the segmenter step by step (e.g. threshold of Whole-tissue).\n" +
+					  "If not checked, the saved settings are applied directly (the setup mode is used if there is no saved setting).");
 	Dialog.show();
 
 	folderDir = Dialog.getString();
-	specificImgPath = Dialog.getString();
-	actionStr = toLowerCase(Dialog.getChoice());
-	if (folderDir == "" && specificImgPath == "") stopMacro("Please select a folder containing the images or a specific image.");
-	loadProject(folderDir, specificImgPath);
+	isRefImgUsed = Dialog.getCheckbox();
+	isSetupMode = Dialog.getCheckbox();
+	if (folderDir == "") stopMacro("Please select the folder containing the images.");
+	loadProject(folderDir);
 
 	//------------------------------------------------------------
-	// 2.2 Define new Zones Of Interest
+	// 2.2 Zones Of Interest already defined and action
+	actionStr = askAction();
+
+	//------------------------------------------------------------
+	// 2.3 Define new Zones Of Interest
 	if (actionStr == "define new zones of interest") actionStr = defineZoi();
 
 	//------------------------------------------------------------
-	// 2.3 Check and correct Zones Of Interest
+	// 2.4 Check and correct Zones Of Interest
 	if (actionStr == "check and correct zones of interest") checkAndCorrectZoi();
 
 	runMacro(utilsDir + "closeAllWindows.ijm");
@@ -107,17 +118,10 @@ macro "ZOI_segmentation" {
 	//------------------------------------------------------------
 	// 3.1 Project
 
-	function loadProject(folderDir, specificImgPath) {
-		// Define the directories and the images from the folder (or the specific image), initialize the project
-		// and load the general setting (names of the channels)
-		isSingleImg = 0;
-		if (specificImgPath != "") isSingleImg = 1;
-		if (isSingleImg) {
-			imgDir = File.getDirectory(specificImgPath);
-			specificImgTitle = File.getName(specificImgPath);
-		} else {
-			imgDir = folderDir;
-		}
+	function loadProject(folderDir) {
+		// Define the directories and the images of the folder, initialize the project and load the general setting
+		// (names of the channels)
+		imgDir = folderDir;
 		if (!endsWith(imgDir, "/") && !endsWith(imgDir, "\\")) imgDir = imgDir + "/";
 
 		retStr = runMacro(coreDir + "initializeProject.ijm", imgDir + "||ZOI_segmentation||imagej");
@@ -126,16 +130,9 @@ macro "ZOI_segmentation" {
 		parentDir = File.getParent(imgDir) + "/";
 		settingDir = parentDir + "za_setting/";
 		zoiRootDir = parentDir + "ZOI/";
-
-		if (isSingleImg) {
-			// The image may have been renamed by initializeProject (spaces replaced by "_")
-			if (!File.exists(imgDir + specificImgTitle)) specificImgTitle = replace(specificImgTitle, " ", "_");
-			if (!File.exists(imgDir + specificImgTitle)) stopMacro("Image not found:\n" + imgDir + specificImgTitle);
-			specificImgPath = imgDir + specificImgTitle;
-			imgArray = newArray(specificImgTitle);
-		} else {
-			imgArray = split(runMacro(utilsDir + "getImageList.ijm", imgDir), "(\\|\\|)");
-		}
+		imgListStr = runMacro(utilsDir + "getImageList.ijm", imgDir);
+		if (imgListStr == "") stopMacro("No image (.tif) found in " + imgDir);
+		imgArray = split(imgListStr, "(\\|\\|)");
 
 		// Load the general setting
 		close("general_setting.csv");
@@ -148,6 +145,56 @@ macro "ZOI_segmentation" {
 		print("Channels: ");
 		Array.print(nameChannelArray);
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
+	}
+
+	function askAction() {
+		// Dialog: Zones Of Interest already defined (one sub-folder of ZOI/ per segmenter, with the number of images that
+		// have a ZOI), and what the user wants to do. Return the choice (lower case).
+		zoiFolderArray = getSubFolderList(zoiRootDir);
+		zoiMessageStr = "No Zones Of Interest found yet in " + zoiRootDir;
+		if (zoiFolderArray.length > 0) zoiMessageStr = "Zones Of Interest found in " + zoiRootDir + ":";
+		for (z = 0; z < zoiFolderArray.length; z++) {
+			zoiCountInt = countZoiFiles(zoiRootDir + zoiFolderArray[z] + "/");
+			zoiMessageStr = zoiMessageStr + "\n     " + zoiFolderArray[z] + ": " + zoiCountInt + " / " + imgArray.length + " images";
+		}
+		print(zoiMessageStr);
+		actionArray = newArray("Define New Zones Of Interest");
+		if (zoiFolderArray.length > 0) actionArray[actionArray.length] = "Check And Correct Zones Of Interest";
+		actionArray[actionArray.length] = "Stop Macro";
+
+		Dialog.create("ZOI Segmentation");
+		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		Dialog.addMessage(imgArray.length + " image(s) in " + imgDir);
+		Dialog.addMessage("");
+		Dialog.addMessage(zoiMessageStr);
+		Dialog.addMessage("");
+		Dialog.addRadioButtonGroup("What do you want to do?", actionArray, actionArray.length, 1, actionArray[0]);
+		Dialog.show();
+
+		actionStr = toLowerCase(Dialog.getRadioButton());
+		print("User choice: " + actionStr);
+		if (actionStr == "stop macro") stopMacro("");
+		return actionStr;
+	}
+
+	function countZoiFiles(zoiDir) {
+		// Number of images of the folder that have a ZOI file in zoiDir
+		countInt = 0;
+		for (i = 0; i < imgArray.length; i++) {
+			if (File.exists(zoiDir + imgArray[i] + ".zip")) countInt++;
+		}
+		return countInt;
+	}
+
+	function askRefImage(purposeStr) {
+		// Specific image chosen by the user (it must be an image of the folder). Return its title.
+		refImgPath = File.openDialog("Select an image of the folder (" + purposeStr + "):");
+		refImgTitle = File.getName(refImgPath);
+		// The image may have been renamed by initializeProject (spaces replaced by "_")
+		if (getIndexInArray(refImgTitle, imgArray) < 0) refImgTitle = replace(refImgTitle, " ", "_");
+		if (getIndexInArray(refImgTitle, imgArray) < 0) stopMacro("The image must be an image of the folder:\n" + imgDir + "\nImage chosen: " + refImgPath);
+		print("Specific image: " + refImgTitle);
+		return refImgTitle;
 	}
 
 	//------------------------------------------------------------
@@ -193,23 +240,15 @@ macro "ZOI_segmentation" {
 			if (isStopRequested(usedChannelsStr)) stopFromCalledMacro(usedChannelsStr);
 			usedChannelArray = split(usedChannelsStr, ",");
 
-			// Images that have to be segmented
+			// Images that have to be segmented: images without ZOI of this segmenter, and the specific image first
 			toBeAnalyzedArray = newArray();
-			if (!isSingleImg) {
-				toBeAnalyzedStr = runMacro(coreDir + "findUnprocessedImages.ijm", imgDir + "||" + zoiDir);
-				if (isStopRequested(toBeAnalyzedStr)) stopFromCalledMacro(toBeAnalyzedStr);
-				if (toBeAnalyzedStr != "") toBeAnalyzedArray = split(toBeAnalyzedStr, "(\\|\\|)");
-			} else {
-				toBeAnalyzedArray = Array.copy(imgArray);
-				if (File.exists(zoiDir + toBeAnalyzedArray[0] + ".zip")) {
-					Dialog.create("Warning");
-					Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-					Dialog.addMessage("The image you want to segment has already been segmented with " + segmenterStr + ".");
-					Dialog.addMessage("If you continue, the previous segmentation will be replaced by the new one.");
-					Dialog.addChoice("What do you want to do?", newArray("Continue", "Stop Macro"));
-					Dialog.show();
-					if (toLowerCase(Dialog.getChoice()) != "continue") stopMacro("Macro stopped by the user");
-				}
+			toBeAnalyzedStr = runMacro(coreDir + "findUnprocessedImages.ijm", imgDir + "||" + zoiDir);
+			if (isStopRequested(toBeAnalyzedStr)) stopFromCalledMacro(toBeAnalyzedStr);
+			if (toBeAnalyzedStr != "") toBeAnalyzedArray = split(toBeAnalyzedStr, "(\\|\\|)");
+			refImgTitle = "";
+			if (isRefImgUsed) {
+				refImgTitle = askRefImage("first image segmented with " + segmenterStr);
+				toBeAnalyzedArray = putImageFirst(refImgTitle, toBeAnalyzedArray, segmenterStr, zoiDir);
 			}
 			imgCountDownInt = toBeAnalyzedArray.length;
 			print("Number of images to segment: " + imgCountDownInt);
@@ -218,14 +257,19 @@ macro "ZOI_segmentation" {
 			if (imgCountDownInt == 0) {
 				showMessage("Zone Analyzer", "All images were segmented with " + segmenterStr + ".\n" +
 							"To define the ZOI again, delete them in " + zoiDir + "\nor use 'Check And Correct Zones Of Interest'.");
-			} else if (!isSingleImg && imgCountDownInt < imgArray.length) {
+			} else if (imgCountDownInt < imgArray.length && refImgTitle == "") {
 				Dialog.create("Segmentation");
 				Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
 				Dialog.addMessage(imgCountDownInt + " images left to segment (out of " + imgArray.length + ") with " + segmenterStr + ".");
-				Dialog.addChoice("What do you want to do?", newArray("Continue", "Stop Macro"));
+				Dialog.addRadioButtonGroup("What do you want to do?", newArray("Continue", "Stop Macro"), 2, 1, "Continue");
 				Dialog.show();
-				if (toLowerCase(Dialog.getChoice()) != "continue") stopMacro("Macro stopped by the user");
+				if (toLowerCase(Dialog.getRadioButton()) != "continue") stopMacro("Macro stopped by the user");
 			}
+
+			// Mode of the segmenters with settings (Whole-tissue, also run by Remote-Injury and Border-Zone-From-Wound):
+			// setup (settings checked step by step) or batch (saved settings applied). Kept in the table "mode", which
+			// Whole-tissue updates when the user leaves the setup mode.
+			setSegmenterMode(isSetupMode);
 
 			// Analysis log: one entry per segmenter
 			if (toBeAnalyzedArray.length > 0) {
@@ -234,7 +278,7 @@ macro "ZOI_segmentation" {
 				logSegmenterStr = segmenterStr;
 				logDeletedStr = "";
 				imagesStr = "images without ZOI of this segmenter";
-				if (isSingleImg) imagesStr = toBeAnalyzedArray[0] + " (one image)";
+				if (refImgTitle != "") imagesStr = imagesStr + ", " + refImgTitle + " first (specific image)";
 				usedChannelsLogStr = String.join(usedChannelArray, ", ");
 				paramStr = "Segmenter||" + segmenterStr + "||Channels used to see the zones||" + usedChannelsLogStr + "||Images selected||" + imagesStr +
 						   "||ZOI saved in||`ZOI/" + segmenterStr + "/<image>.zip`";
@@ -256,28 +300,19 @@ macro "ZOI_segmentation" {
 			endAnalysisLog("completed");
 
 			// What to do next?
-			if (!isSingleImg) {
-				Dialog.create("All Images Were Segmented!");
-				Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-				Dialog.addMessage("Congratulations! All images were segmented with " + segmenterStr + "!");
-				Dialog.addChoice("What do you want to do?", newArray("Continue With Another Segmenter", "Continue With The Same Segmenter",
-								 "Check And Correct Zones Of Interest", "Stop Macro"));
-				Dialog.show();
-				nextActionStr = toLowerCase(Dialog.getChoice());
-			} else {
-				Dialog.create("Image Segmented!");
-				Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-				Dialog.addMessage("Congratulations! The image was segmented!");
-				Dialog.addChoice("What do you want to do?", newArray("Continue With Another Segmenter", "Continue With The Same Segmenter",
-								 "Check And Correct Zones Of Interest", "Stop Macro"));
-				Dialog.addMessage("");
-				Dialog.addFile("Select a specific image:", specificImgPath);
-				Dialog.addMessage("Note: the last image is selected by default.");
-				Dialog.show();
-				nextActionStr = toLowerCase(Dialog.getChoice());
-				newImgPath = Dialog.getString();
-				if (newImgPath != "" && newImgPath != specificImgPath) loadProject("", newImgPath);
-			}
+			nextActionArray = newArray("Continue With Another Segmenter", "Continue With The Same Segmenter",
+									   "Check And Correct Zones Of Interest", "Stop Macro");
+			Dialog.create("All Images Were Segmented!");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("Congratulations! All images were segmented with " + segmenterStr + "!");
+			Dialog.addRadioButtonGroup("What do you want to do?", nextActionArray, nextActionArray.length, 1, nextActionArray[0]);
+			Dialog.addMessage("");
+			Dialog.addCheckbox("Open a specific image first", isRefImgUsed);
+			Dialog.addCheckbox("Setup mode", isSetupMode);
+			Dialog.show();
+			nextActionStr = toLowerCase(Dialog.getRadioButton());
+			isRefImgUsed = Dialog.getCheckbox();
+			isSetupMode = Dialog.getCheckbox();
 
 			if (nextActionStr == "check and correct zones of interest") {
 				return "check and correct zones of interest";
@@ -341,6 +376,36 @@ macro "ZOI_segmentation" {
 		return actionStr;
 	}
 
+	function putImageFirst(refImgTitle, toBeAnalyzedArray, segmenterStr, zoiDir) {
+		// List of the images to segment, with the specific image first (it may already have a ZOI: the user is warned
+		// that it will be replaced)
+		if (File.exists(zoiDir + refImgTitle + ".zip")) {
+			Dialog.create("Warning");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage(refImgTitle + " has already been segmented with " + segmenterStr + ".");
+			Dialog.addMessage("If you continue, the previous segmentation will be replaced by the new one.");
+			Dialog.addRadioButtonGroup("What do you want to do?", newArray("Continue", "Stop Macro"), 2, 1, "Continue");
+			Dialog.show();
+			if (toLowerCase(Dialog.getRadioButton()) != "continue") stopMacro("Macro stopped by the user");
+		}
+		sortedArray = newArray(refImgTitle);
+		for (i = 0; i < toBeAnalyzedArray.length; i++) {
+			if (toBeAnalyzedArray[i] != refImgTitle) sortedArray[sortedArray.length] = toBeAnalyzedArray[i];
+		}
+		return sortedArray;
+	}
+
+	function setSegmenterMode(isSetup) {
+		// Table "mode" read by the segmenters that have settings (see Whole-tissue): "setup" or "batch"
+		modeStr = "batch";
+		if (isSetup) modeStr = "setup";
+		close("mode");
+		Table.create("mode");
+		Table.set("mode", 0, modeStr, "mode");
+		Table.update("mode");
+		print("Mode of the segmenter: " + modeStr);
+	}
+
 	function getSegmenterFiles() {
 		// List of the segmenters (.ijm files) of ZOI_Segmenter_helper
 		fileArray = getFileList(segmenterDir);
@@ -401,9 +466,14 @@ macro "ZOI_segmentation" {
 		}
 		if (!isZoiFound) stopMacro("No ZOI found for these images in " + zoiDir);
 
-		// Check whether the correction was already started (index of the last image checked in lastCheckedImgIndex.txt)
+		// Specific image: the check starts with it. Otherwise, check whether the correction was already started
+		// (index of the last image checked in lastCheckedImgIndex.txt)
 		lastCheckedImgInt = 0;
-		if (!isSingleImg && File.exists(indexPath)) {
+		if (isRefImgUsed) {
+			refImgTitle = askRefImage("first image checked");
+			lastCheckedImgInt = getIndexInArray(refImgTitle, imgArray);
+			if (!File.exists(zoiDir + refImgTitle + ".zip")) print("No ZOI for " + refImgTitle + ": the check starts with the next image that has ZOI");
+		} else if (File.exists(indexPath)) {
 			savedIndexInt = parseInt(String.trim(File.openAsString(indexPath)));
 			if (!isNaN(savedIndexInt) && savedIndexInt >= 0 && savedIndexInt < imgArray.length) {
 				Dialog.create("Restart Or Continue");
@@ -436,6 +506,7 @@ macro "ZOI_segmentation" {
 		logDeletedStr = "";
 		startStr = "first image";
 		if (lastCheckedImgInt > 0) startStr = "image " + (lastCheckedImgInt + 1) + " (" + imgArray[lastCheckedImgInt] + "), previous session continued";
+		if (isRefImgUsed) startStr = "image " + (lastCheckedImgInt + 1) + " (" + imgArray[lastCheckedImgInt] + "), specific image";
 		paramStr = "ZOI checked||`ZOI/" + segmenterStr + "/`||Start||" + startStr;
 		startAnalysisLog(imgDir, "ZOI correction - " + segmenterStr, "imagej", zoiCountInt, paramStr);
 
@@ -465,7 +536,7 @@ macro "ZOI_segmentation" {
 				actionStr = runMacro(coreDir + "correctZoi.ijm", "next,redraw,combine,remove,delete,previous,stop||" + imgTitle + "||" + zoiDir);
 				if (actionStr == "[aborted]") stopFromCalledMacro(actionStr); // error: windows left open
 				recordCorrection(imgTitle, zoiDir, actionStr, zoiBeforeStr);
-				if (!isSingleImg) File.saveString("" + lastCheckedImgInt, indexPath);
+				File.saveString("" + lastCheckedImgInt, indexPath);
 				run("Close All");
 				roiManager("reset");
 				if (isStopRequested(actionStr)) stopFromCalledMacro(actionStr);

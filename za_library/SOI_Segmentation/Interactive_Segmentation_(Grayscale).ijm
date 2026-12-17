@@ -5,8 +5,11 @@
  *              (one or several channels). Each chosen channel is segmented with runInteractiveSegmentation
  *              (brightness, subtract background and blur, threshold, analyze particles):
  *                - setup mode: the settings of each channel are defined/checked on images opened one after the
- *                  other (random image or chosen image); the SOI are not saved
- *                - segmentation: the saved settings are applied to all images and the SOI are saved
+ *                  other (random image or chosen image); the SOI are not saved. The channels are displayed in gray
+ *                  (easier to segment); the first line of each dialog names the channel, in its color.
+ *                - segmentation: the saved settings are applied to all images and the SOI are saved. The batch mode
+ *                  of ImageJ is used (images not displayed: faster). The macros called during the batch mode must be
+ *                  batch-safe (no "return" inside a block, see docs/known-bugs.qmd, section 3).
  *
  * @usage       Called by Plugins > Zone Analyzer > SOI segmentation > Interactive segmentation when the images of the project are
  *              grayscale images (general_setting.csv). The script of the menu does step 1 and initializes the project:
@@ -42,7 +45,7 @@
 var macroNameStr = "Interactive_segmentation_(grayscale)"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir;
 var imgDir, parentDir, settingDir, soiSettingDir, soiDir;
-var imgArray, nameChannelArray, colorChannelArray, usedChannelArray;
+var imgArray, nameChannelArray, colorChannelArray, textColorArray, usedChannelArray;
 var initChannelsInt, initSlicesInt, initFramesInt, refImgTitleStr;
 var logParentDir = "";   // analysis log: project folder ("" when no entry is open)
 var logDoneInt, logTotalInt, logStartTimeNum; // analysis log: images processed, images to process, start (ms)
@@ -149,7 +152,7 @@ macro "Interactive_segmentation_(grayscale)" {
 	}
 
 	//------------------------------------------------------------
-	// 2.4 Segmentation of all images
+	// 2.4 Segmentation of all images (batch mode of ImageJ: the images are not displayed)
 	// Analysis log: parameters and settings applied to all images
 	logChannelsStr = String.join(usedChannelArray, ", ");
 	paramStr = "Channels segmented||" + logChannelsStr + "||Steps||brightness, subtract background and blur, threshold, analyze particles" +
@@ -160,13 +163,20 @@ macro "Interactive_segmentation_(grayscale)" {
 
 	print("~~~~~~~~~~~~~~~~~~~~~");
 	print("Start segmentation");
+	// Batch mode: the ROI Manager window must be open first (otherwise each macro uses its own hidden ROI Manager),
+	// and the images are opened here with open() (an image opened by another macro cannot be selected)
+	run("Close All");
+	runMacro(utilsDir + "setROIManagerLocation.ijm");
+	File.makeDirectory(soiDir);
+	setBatchMode(true);
 	for (i = 0; i < imgArray.length; i++) {
 		run("Close All");
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("Open image n" + (i + 1) + ": " + imgArray[i]);
-		imgTitle = runMacro(utilsDir + "openImage.ijm", imgDir + imgArray[i]);
-		if (isStopRequested(imgTitle)) stopFromCalledMacro(imgTitle);
-		runMacro(utilsDir + "ensureDirectory.ijm", imgTitle + "||" + soiDir);
+		if (!File.exists(imgDir + imgArray[i])) stopMacro("Image not found:\n" + imgDir + imgArray[i]);
+		open(imgDir + imgArray[i]);
+		imgTitle = getTitle();
+		File.makeDirectory(soiDir + imgTitle + "/");
 		selectImage(imgTitle);
 		readLogPixelSize(); // analysis log
 		retStr = performSegmentation(i, imgTitle, "batch");
@@ -174,7 +184,9 @@ macro "Interactive_segmentation_(grayscale)" {
 		logDoneInt = i + 1;
 		addLogPixelSize(imgTitle);
 		print((i + 1) + " out of " + imgArray.length + " segmented");
+		showProgress(i + 1, imgArray.length);
 	}
+	setBatchMode(false);
 	print("All images were processed");
 	endAnalysisLog("completed");
 	runMacro(utilsDir + "closeAllWindows.ijm");
@@ -205,9 +217,10 @@ macro "Interactive_segmentation_(grayscale)" {
 			print(nameChannelArray[c] + " was selected for segmentation");
 			selectImage(channelTitleStr);
 			rename(nameChannelArray[c]);
-			setChannelColor(colorChannelArray[c]);
+			run("Grays"); // display only: the channels are segmented in gray (the first line of the dialogs has its color)
 			retStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannelArray[c] + "||" + soiSettingDir + "||" + modeStr + "||" +
-							  "brightness,sbb,threshold,analyzeParticle||Open Next Image/Channel");
+							  "brightness,sbb,threshold,analyzeParticle||Open Next Image/Channel||Channel: " + nameChannelArray[c] + "||" +
+							  textColorArray[c]);
 			if (isStopRequested(retStr)) return retStr;
 
 			if (modeStr == "batch") saveSoi(imgTitle, nameChannelArray[c]);
@@ -294,19 +307,15 @@ macro "Interactive_segmentation_(grayscale)" {
 			}
 		}
 		close("general_setting.csv");
+		// Color of the name of each channel in the dialogs (first line)
+		textColorArray = newArray(nameChannelArray.length);
+		for (c = 0; c < nameChannelArray.length; c++) {
+			textColorArray[c] = runMacro(utilsDir + "getChannelTextColor.ijm", colorChannelArray[c]);
+		}
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		print("Channels: ");
 		Array.print(nameChannelArray);
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-	}
-
-	function setChannelColor(colorChannelStr) {
-		// Display the current image with the color (LUT) chosen for the channel at the start of the project
-		// (only the display changes, not the pixel values)
-		lutArray = getList("LUTs");
-		for (l = 0; l < lutArray.length; l++) {
-			if (lutArray[l] == colorChannelStr) run(colorChannelStr);
-		}
 	}
 
 	function isInArray(valueStr, inputArray) {

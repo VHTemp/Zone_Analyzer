@@ -87,11 +87,35 @@ if (strVar == "a") x = 1;
 - **`"[aborted]"`** is returned when the called macro calls `exit`, ends with an error, or when a dialog is
   cancelled. Every caller checks `"stop macro"` and `"[aborted]"`. A called macro never uses `exit` to stop the
   plugin: it returns `"stop macro"`.
-- **`return` at the end of the `macro "..." { }` block of a called macro**: silent error that ends the batch mode
-  of the caller; its hidden images are lost. Do not call such a macro during batch mode
-  (found while working on Segmentation Viewer; to check in `runInteractiveSegmentation` in batch mode).
+- **`return` inside a block (the `macro "..." { }` block included) of a called macro**: silent error that ends the
+  batch mode of the caller; **its hidden images are lost**. Confirmed in ImageJ 1.54u (December 2026): after the
+  `return`, the interpreter checks that the block ends with `}`, raises the error `'}' expected` without showing it
+  (the macro is already done), and the error handler switches off the batch mode and empties the table of the hidden
+  images. The returned text is still received by the caller. A macro without `return` in a block is safe.
+  Fix (*batch-safe* macro): no `macro` block, the code in a function, a single `return` at the top level:
+
+  ```javascript
+  var macroNameStr = "getTableValue";
+  resultStr = runMainCode();
+  return resultStr;
+
+  function runMainCode() {
+      ...                  // return anywhere in the function (inside if, for...)
+      return valueStr;
+  }
+  ```
+
+  Batch-safe macros: `runInteractiveSegmentation`, `runInteractiveRGBSegmentation`, `utils/getTableValue`,
+  `utils/ensureTable`, `utils/openTableIfExists`, `utils/getChannelTextColor`. Any macro called while the caller is in
+  batch mode must be batch-safe, or end without `return` (as the batch path of the step macros).
 - **Image opened by a called macro during batch mode**: it cannot be selected by the caller ("not found").
   The analyses therefore open their images directly with `open()`.
+- **A called macro that enters the batch mode itself** (`setBatchMode(true)` while the caller is not in batch mode)
+  ends it when it finishes. If the caller is already in batch mode, `setBatchMode(true)` does nothing, but
+  `setBatchMode(false)` in the called macro ends the batch mode of the caller: test `is("Batch Mode")` first
+  (`isBatchModeEntered` in `runInteractiveSegmentation`).
+- **A statement that is only a call returning text** (`runMacro(utilsDir + "ensureTable.ijm", ...);`) writes the
+  returned text in the Log (e.g. a line `1`). Harmless; assign it to a variable to avoid it.
 
 ## 4. Batch mode, ROI Manager, windows
 
@@ -123,6 +147,9 @@ if (strVar == "a") x = 1;
   this is why there is no StarDist segmentation script on the ZOI side).
 - **Spaces in image names** cause errors: `initializeProject` renames the images (and their SOI, ZOI and
   colocalization folders).
+- **Titles with spaces in the options of a command**: `run("Duplicate...", "title=" + titleStr)` keeps only the
+  first word (`"DAPI (reference)"` gives `"DAPI"`). Put the title in brackets: `"title=[" + titleStr + "]"`.
+  Met in Colocalization analysis (December 2026).
 
 ## 6. Numbers, tables and files
 
@@ -141,3 +168,14 @@ if (strVar == "a") x = 1;
   (`...\macros\za_library/utils/`) and it works.
 - **"Access denied" on a path ending with a folder**: usually a folder opened as a file (empty file name,
   renamed file, double `/`). Check with `File.exists` and `File.isDirectory`.
+
+## 7. How to test without Fiji
+
+- Compile ImageJ 1 from the sources (github.com/imagej/ImageJ) and run the macros under `xvfb-run`, with
+  `-Dplugins.dir=<fake Fiji>` (folder with `macros/za_library` and `plugins/`).
+- A small Java program answers the dialogs from a script (title of the dialog => radio button, fields, checkboxes,
+  screenshot), presses OK and writes the content of each dialog (texts with their color) and the Log.
+- Missing plugins are replaced by small Java plugins that imitate them (StarDist: objects of an Otsu threshold in the
+  ROI Manager; Convexify: a command name declared in a `plugins.config`).
+- Java 21 has no JavaScript engine: `utils/setWindowLocation(AndSize)` and `utils/synchronizeImages` are replaced by
+  empty versions for the tests.

@@ -65,6 +65,10 @@ macro "correctZoi" {
 	// 2. Main code
 	setBatchMode("exit and display");
 	selectImage(imgTitle);
+	// All the images at the same place, the image to correct in front: the other images of the segmenter (Mask...)
+	// are hidden behind it
+	runMacro(utilsDir + "setMultipleImagesLocation.ijm");
+	selectImage(imgTitle);
 
 	// Initial order of the zones (restored before saving)
 	zoneOrderArray = getRoiNames();

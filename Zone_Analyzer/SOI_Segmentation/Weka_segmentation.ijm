@@ -157,7 +157,8 @@ macro "Weka_segmentation" {
 			print("Segmentation of " + className);
 			selectImage(className);
 			runMacro(utilsDir + "setImgLocation.ijm", className);
-			retStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", className + "||" + modelDir + "||" + modeStr + "||threshold,analyzeParticle");
+			retStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", className + "||" + modelDir + "||" + modeStr + "||threshold,analyzeParticle||" +
+							  "Move On To The Next Step Of The Setup Process||Class: " + className + " (probability map)||black");
 			if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
 			saveSoi(imgSoiDir, className);
 			close(className + "_*");

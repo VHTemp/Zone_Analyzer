@@ -8,28 +8,34 @@
  *                brightness      -> runInteractiveBrightness
  *                sbb             -> runInteractiveSubtractBackgroundAndBlur
  *                rgbThreshold    -> runInteractiveRGBThreshold (Color Threshold of ImageJ)
- *                analyzeParticle -> runInteractiveAnalyzeParticles
  *                stardist        -> runInteractiveStarDist (objects detected by StarDist, see StarDist_Segmentation_(RGB))
+ *                analyzeParticle -> runInteractiveAnalyzeParticles (after stardist: filter of the objects of StarDist)
  *              The image stays RGB until the RGB threshold step. In setup mode the user can go back and forth
  *              between the steps. After the last step, a final dialog proposes to move on (e.g. "Open Next
  *              Image/Marker"), to go back to one of the steps, or to stop. The settings are saved (one row per marker)
  *              in rgbThresholdSetting.csv (and starDistSetting.csv for the step stardist). In batch mode the saved
  *              settings are applied. With the step stardist, the batch mode of ImageJ is not used (StarDist needs
  *              displayed images).
+ *              The first line of each dialog names the marker (channelLabelStr).
+ *              This macro can be called while the caller is in the batch mode of ImageJ (batch-safe structure, see
+ *              below): the batch mode of the caller is kept.
  *
  * @usage       lastImgTitleStr = runMacro(coreDir + "runInteractiveRGBSegmentation.ijm", markerNameStr + "||" + settingDir + "||" + modeStr + "||" +
- *                                         "colorBalance,brightness,sbb,rgbThreshold,analyzeParticle");
+ *                                         "colorBalance,brightness,sbb,rgbThreshold,analyzeParticle||Open Next Image/Marker||Marker: " + markerNameStr + "||black");
  *              lastImgTitleStr = runMacro(coreDir + "runInteractiveRGBSegmentation.ijm", markerNameStr + "||" + settingDir + "||" + modeStr + "||" +
- *                                         "colorBalance,brightness,sbb,stardist||Open Next Image/Marker||" + markerNameStr + "||" + modelDir);
+ *                                         "colorBalance,brightness,sbb,stardist,analyzeParticle||Open Next Image/Marker||Marker: " + markerNameStr +
+ *                                         "||black||" + soiName + "||" + modelDir);
  *              if (lastImgTitleStr == "stop macro" || lastImgTitleStr == "[aborted]") ...
  *
  * @param markerNameStr  title of the image to segment (RGB, one slice, one frame); it is also the name of the row
  *                       in rgbThresholdSetting.csv (name of the marker)
  * @param settingDir     folder where rgbThresholdSetting.csv is saved (za_setting/SOI/RGB/)
  * @param modeStr        "setup" or "batch"
- * @param stepsStr       steps to run, separated by ",": colorBalance, brightness, sbb, rgbThreshold, analyzeParticle, stardist
+ * @param stepsStr       steps to run, separated by ",": colorBalance, brightness, sbb, rgbThreshold, stardist, analyzeParticle
  * @param moveOnLabelStr (optional) label of the choice "move on" of the final dialog
  *                       (default: "Move On To The Next Step Of The Setup Process")
+ * @param channelLabelStr (optional) first line of the dialogs, e.g. "Marker: Collagen" ("-": none)
+ * @param textColorStr   (optional) color of this line (default: black)
  * @param soiName        (optional, step stardist only) name of the SOI
  * @param modelDir       (optional, step stardist only) folder of the StarDist models for RGB images (za_models/StarDist/rgb/)
  *
@@ -38,7 +44,7 @@
  * @output      settingDir/rgbThresholdSetting.csv (setup mode)
  */
 
-// Plan
+// Plan (in runMainCode)
 // 1. Initialization
 //    1.1 Global variables
 //    1.2 Arguments
@@ -60,8 +66,15 @@ var minSizeStr, maxSizeStr, minCircularityNum, maxCircularityNum, isEdgesExclude
 var imgTitleBeforeArray, imgTitleAfterArray, stepArray, nameStepArray, imgToMeasureStr, imgToCompareStr;
 var isStepSkippedArray, stepDirectionInt;
 var moveOnLabelStr, soiName, starDistModelDir, isStarDistUsed;
+var channelLabelStr, textColorStr; // first line of the dialogs (name of the marker) and its color
 
-macro "runInteractiveRGBSegmentation" {
+// Batch-safe macro: no "macro" block, the result is returned at the top level. It can be called during the batch
+// mode of ImageJ: a "return" inside a block (macro block included) ends the batch mode of the caller and its hidden
+// images are lost (see docs/known-bugs.qmd, section 3). The code is in the function runMainCode().
+resultStr = runMainCode();
+return resultStr;
+
+function runMainCode() {
 	//===========================================================//
 	// 1. Initialization
 	requires("1.54p");
@@ -79,8 +92,9 @@ macro "runInteractiveRGBSegmentation" {
 			 "- name of the marker: title of the RGB image (one slice, one frame) = name of the marker\n" +
 			 "- settingDir: the folder za_setting/SOI/RGB/\n" +
 			 "- mode: either setup or batch\n" +
-			 "- steps: names of the steps separated by ',' among colorBalance, brightness, sbb, rgbThreshold, analyzeParticle, stardist\n" +
+			 "- steps: names of the steps separated by ',' among colorBalance, brightness, sbb, rgbThreshold, stardist, analyzeParticle\n" +
 			 "- (optional) label of the choice 'move on' of the final dialog\n" +
+			 "- (optional) first line of the dialogs (name of the marker) and its color\n" +
 			 "- (optional, step stardist) name of the SOI and folder of the StarDist models");
 	}
 	imgTitle = argArray[0];
@@ -90,11 +104,17 @@ macro "runInteractiveRGBSegmentation" {
 	stepsStr = argArray[3];
 	moveOnLabelStr = "Move On To The Next Step Of The Setup Process";
 	if (argArray.length > 4) moveOnLabelStr = argArray[4];
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 6) {
+		channelLabelStr = argArray[5];
+		textColorStr = argArray[6];
+	}
 	soiName = "";
 	starDistModelDir = "";
-	if (argArray.length > 6) {
-		soiName = argArray[5];
-		starDistModelDir = argArray[6];
+	if (argArray.length > 8) {
+		soiName = argArray[7];
+		starDistModelDir = argArray[8];
 	}
 	isStarDistUsed = 0;
 	if (indexOf(stepsStr, "stardist") >= 0) isStarDistUsed = 1;
@@ -315,7 +335,13 @@ macro "runInteractiveRGBSegmentation" {
 			selectImage(imgTitle + "_initial");
 		}
 
-		if (modeStr == "batch" && !isStarDistUsed) setBatchMode(true); // StarDist needs displayed images
+		// Batch mode of ImageJ (not with StarDist: it needs displayed images). If the caller is already in batch mode,
+		// its batch mode is kept at the end (isBatchModeEntered = 0)
+		isBatchModeEntered = 0;
+		if (modeStr == "batch" && !isStarDistUsed && !is("Batch Mode")) {
+			setBatchMode(true);
+			isBatchModeEntered = 1;
+		}
 		iStepInt = 0;
 		while (true) {
 			stepStr = stepArray[iStepInt];
@@ -345,7 +371,7 @@ macro "runInteractiveRGBSegmentation" {
 			if (stepStr == "colorBalance") {
 				retStr = runMacro(coreDir + "runInteractiveColorBalance.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
 								  isColorBalanced + "||" + colorBalanceSigmaNum + "||" + colorBalanceMethodStr + "||" + colorBalanceShrinkNum + "||" +
-								  possibleActionStr);
+								  possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -360,7 +386,7 @@ macro "runInteractiveRGBSegmentation" {
 			// STEP 2: Brightness (on RGB images, the display range changes the pixel values of the 3 channels)
 			if (stepStr == "brightness") {
 				retStr = runMacro(coreDir + "runInteractiveBrightness.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
-								  minBrightnessNum + "||" + maxBrightnessNum + "||" + possibleActionStr);
+								  minBrightnessNum + "||" + maxBrightnessNum + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -373,7 +399,7 @@ macro "runInteractiveRGBSegmentation" {
 			// STEP 3: Subtract the background and/or blur the image
 			if (stepStr == "sbb") {
 				retStr = runMacro(coreDir + "runInteractiveSubtractBackgroundAndBlur.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
-								  subtBackgroundSigmaNum + "||" + subtBackgroundOptStr + "||" + blurSigmaNum + "||" + possibleActionStr);
+								  subtBackgroundSigmaNum + "||" + subtBackgroundOptStr + "||" + blurSigmaNum + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -388,7 +414,7 @@ macro "runInteractiveRGBSegmentation" {
 			if (stepStr == "rgbThreshold") {
 				retStr = runMacro(coreDir + "runInteractiveRGBThreshold.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
 								  colorSpaceStr + "||" + topPanelStr + "||" + middlePanelStr + "||" + bottomPanelStr + "||" +
-								  watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr);
+								  watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -401,12 +427,15 @@ macro "runInteractiveRGBSegmentation" {
 				}
 			}
 
-			// STEP 5: Analyze Particles
+			// STEP 5: Analyze Particles. After StarDist: filter of the objects of StarDist ("rois": they are not merged in
+			// a mask, touching objects stay separated)
 			if (stepStr == "analyzeParticle") {
+				sourceStr = "mask";
+				if (isStarDistUsed) sourceStr = "rois";
 				retStr = runMacro(coreDir + "runInteractiveAnalyzeParticles.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
 								  minSizeStr + "||" + maxSizeStr + "||" + minCircularityNum + "||" + maxCircularityNum + "||" +
 								  isEdgesExcluded + "||" + isHolesIncluded + "||" + imgToMeasureStr + "||" + imgToCompareStr + "||" +
-								  possibleActionStr);
+								  possibleActionStr + "||" + channelLabelStr + "||" + textColorStr + "||" + sourceStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -425,7 +454,7 @@ macro "runInteractiveRGBSegmentation" {
 			// STEP 6: StarDist (the objects are put in the ROI Manager; settings saved in starDistSetting.csv)
 			if (stepStr == "stardist") {
 				retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", imgTitleBeforeStr + "||" + settingDir + "||" + modeStr + "||" +
-								  imgTitle + "||" + soiName + "||" + starDistModelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr);
+								  imgTitle + "||" + soiName + "||" + starDistModelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") choiceStr = retStr;
 			}
@@ -435,7 +464,7 @@ macro "runInteractiveRGBSegmentation" {
 
 		// Save the settings
 		if (modeStr == "setup") saveSetting();
-		if (modeStr == "batch") setBatchMode(false);
+		if (isBatchModeEntered) setBatchMode(false);
 
 		lastImgTitleStr = imgTitleAfterArray[iStepInt];
 		return lastImgTitleStr;
@@ -458,9 +487,9 @@ macro "runInteractiveRGBSegmentation" {
 		print("Define the steps of the segmentation");
 
 		inputStepArray = split(stepsStr, ",");
-		allStepArray = newArray("colorBalance", "brightness", "sbb", "rgbThreshold", "analyzeParticle", "stardist");
+		allStepArray = newArray("colorBalance", "brightness", "sbb", "rgbThreshold", "stardist", "analyzeParticle");
 		allStepNameArray = newArray("Set Up Color Correction", "Set Up Brightness", "Set Up Subtract Background And Blur",
-									"Set Up RGB Threshold", "Set Up Analyze Particles", "Set Up StarDist");
+									"Set Up RGB Threshold", "Set Up StarDist", "Set Up Analyze Particles");
 
 		stepArray = newArray();
 		nameStepArray = newArray();
@@ -553,6 +582,7 @@ macro "runInteractiveRGBSegmentation" {
 		choiceArray[choiceArray.length] = "Stop Macro";
 		Dialog.create("Segmentation Of " + imgTitle + " Done");
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 		Dialog.addMessage("All the steps of the segmentation of " + imgTitle + " are set up.");
 		Dialog.addRadioButtonGroup("What do you want to do?", choiceArray, choiceArray.length, 1, choiceArray[0]);
 		Dialog.show();

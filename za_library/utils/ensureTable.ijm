@@ -13,13 +13,19 @@
  * @output      tableDir/tableNameStr (empty table) if it did not exist
  */
 
-// Plan
+// Plan (in runMainCode)
 // 1. Initialization
 // 2. Main code
 
 var macroNameStr = "ensureTable"; // name of the macro: shows in the Debug window where the code stopped
 
-macro "ensureTable" {
+// Batch-safe macro: no "macro" block, the result is returned at the top level. It can be called during the batch
+// mode of ImageJ: a "return" inside a block (macro block included) ends the batch mode of the caller and its hidden
+// images are lost (see docs/known-bugs.qmd, section 3). The code is in the function runMainCode().
+resultStr = runMainCode();
+return resultStr;
+
+function runMainCode() {
 	//===========================================================//
 	// 1. Initialization
 	requires("1.54p");

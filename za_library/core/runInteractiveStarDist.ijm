@@ -3,14 +3,15 @@
  * @location    Fiji/macros/za_library/core/
  * @description Step "stardist" of runInteractiveSegmentation (grayscale images) and of runInteractiveRGBSegmentation
  *              (RGB images): interactive (setup mode) or automatic (batch mode) segmentation of an image with StarDist
- *              2D (objects with a star-convex shape: nuclei, cells). The objects detected are put in the ROI Manager,
- *              then filtered by size.
+ *              2D (objects with a star-convex shape: nuclei, cells). The objects detected are put in the ROI Manager
+ *              (they are filtered by the next step, Analyze Particles: size, circularity, edges).
  *                - setup mode: the user chooses the model and the settings (percentiles of the normalization,
- *                  thresholds optimized for the model or custom thresholds, size filter...). The result is shown above
- *                  the result of the previous settings ("Reset"), until the user leaves the step ("Next Step: ..." or
- *                  "Previous Step: ..."): the settings are then saved (one row per channel) in starDistSetting.csv.
- *                  The image is always normalized (needed by the models). If settings already exist for the channel,
- *                  StarDist is run with them first.
+ *                  thresholds optimized for the model or custom thresholds...). The dialog of the settings is always
+ *                  shown first (filled with the saved settings of the channel, if any): StarDist is not run before.
+ *                  The result is shown above the result of the previous settings ("Reset"), until the user leaves the
+ *                  step ("Next Step: ..." or "Previous Step: ..."): the settings are then saved (one row per channel)
+ *                  in starDistSetting.csv, and the objects in getDirectory("temp")/manualThresholdSegmentationROI.zip
+ *                  (read by the step Analyze Particles). The image is always normalized (needed by the models).
  *                - batch mode: the saved settings are applied.
  *              The models depend on the type of the image (see listStarDistModels):
  *                - grayscale image: Versatile (fluorescent nuclei), DSB 2018 (from StarDist 2D paper) and the models of
@@ -20,7 +21,8 @@
  *              short time.
  *
  * @usage       retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", imgTitleBeforeStr + "||" + settingDir + "||" + modeStr + "||" +
- *                                nameChannel + "||" + soiName + "||" + modelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr);
+ *                                nameChannel + "||" + soiName + "||" + modelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr +
+ *                                "||" + channelLabelStr + "||" + textColorStr);
  *              if (retStr == "stop macro" || retStr == "[aborted]") ...
  *
  * @param imgTitle     title of the image to segment (one channel or RGB, one slice, one frame), e.g. the image after
@@ -33,11 +35,15 @@
  * @param imgTitleAfterStr   title of the image showing the result (setup mode)
  * @param possibleActionStr  actions proposed after the step (setup mode), separated by ",", e.g.
  *                           "Next Step: <name>,Previous Step: <name>". "Reset" and "Stop Macro" are added.
+ * @param channelLabelStr    (optional) first line of the dialogs: name of the channel/marker (e.g. "Channel: DAPI";
+ *                           "-": none)
+ * @param textColorStr       (optional) color of this line (e.g. "#0000FF", see utils/getChannelTextColor; default: black)
  *
  * @return      setup mode: the action chosen ("Next Step: ..." or "Previous Step: ...", objects in the ROI Manager);
  *              batch mode: "ok" (objects in the ROI Manager); "stop macro" (stopped by the user) or "[aborted]" (error)
  *
  * @output      settingDir/starDistSetting.csv (setup mode)
+ *              getDirectory("temp")/manualThresholdSegmentationROI.zip (setup mode: objects of the current settings)
  */
 
 // Plan
@@ -57,12 +63,13 @@
 //------------------------------------------------------------
 // 1.1 Global variables
 var macroNameStr = "runInteractiveStarDist"; // name of the macro: shows in the Debug window where the code stopped
+var channelLabelStr, textColorStr; // first line of the dialogs: name of the channel/marker, and its color
 var coreDir, utilsDir, imgTitle, settingDir, modeStr, nameChannel, soiName, modelDir, imgTitleAfterStr, possibleActionArray;
 var tableNameStr = "starDistSetting.csv";
 var modelArray, isRgbImg, unitStr;
 var modelStr, percentileLowNum, percentileHighNum;
 var thresholdModeStr, probThreshNum, nmsThreshNum, optProbThreshNum, optNmsThreshNum, customProbThreshNum, customNmsThreshNum;
-var nTilesInt, excludeBoundaryInt, minSizeStr, maxSizeStr;
+var nTilesInt, excludeBoundaryInt;
 
 macro "runInteractiveStarDist" {
 	//===========================================================//
@@ -77,8 +84,8 @@ macro "runInteractiveStarDist" {
 	//------------------------------------------------------------
 	// 1.2 Arguments
 	argArray = split(getArgument(), "(\\|\\|)");
-	if (argArray.length != 8) {
-		exit("Error in runInteractiveStarDist: 8 arguments are needed, separated by ||:\n" +
+	if (argArray.length < 8) {
+		exit("Error in runInteractiveStarDist: 8 arguments are needed (and 2 optional), separated by ||:\n" +
 			 "- title of the image to segment (one channel or RGB, one slice, one frame)\n" +
 			 "- settingDir: folder of starDistSetting.csv (e.g. za_setting/SOI/StarDist/)\n" +
 			 "- mode: either setup or batch\n" +
@@ -98,6 +105,12 @@ macro "runInteractiveStarDist" {
 	if (!endsWith(modelDir, "/") && !endsWith(modelDir, "\\")) modelDir = modelDir + "/";
 	imgTitleAfterStr = argArray[6];
 	possibleActionArray = split(argArray[7], ",");
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 9) {
+		channelLabelStr = argArray[8];
+		textColorStr = argArray[9];
+	}
 	possibleActionArray[possibleActionArray.length] = "Reset";
 	possibleActionArray[possibleActionArray.length] = "Stop Macro";
 
@@ -200,8 +213,6 @@ macro "runInteractiveStarDist" {
 		applyThresholdMode();
 		nTilesInt = round(getNumSetting("nTiles", rowInt, 0));
 		excludeBoundaryInt = round(getNumSetting("excludeBoundary", rowInt, 2));
-		minSizeStr = getStrSetting("minSize", rowInt, "0");
-		maxSizeStr = getStrSetting("maxSize", rowInt, "Infinity");
 		summaryStr = getSettingSummary();
 		print(summaryStr);
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
@@ -240,8 +251,6 @@ macro "runInteractiveStarDist" {
 		applyThresholdMode();
 		nTilesInt = 0;
 		excludeBoundaryInt = 2;
-		minSizeStr = "0";
-		maxSizeStr = "Infinity";
 		print("Initial setting loaded...");
 	}
 
@@ -283,9 +292,10 @@ macro "runInteractiveStarDist" {
 		Table.set("customNmsThresh", rowInt, d2s(customNmsThreshNum, 6), tableNameStr);
 		Table.set("nTiles", rowInt, nTilesInt, tableNameStr);
 		Table.set("excludeBoundary", rowInt, excludeBoundaryInt, tableNameStr);
-		Table.set("minSize", rowInt, minSizeStr, tableNameStr);
-		Table.set("maxSize", rowInt, maxSizeStr, tableNameStr);
 		Table.set("date", rowInt, dateStr, tableNameStr);
+		// Size filter of the previous versions: now in the step Analyze Particles (thresholdSetting.csv)
+		if (Table.columnExists("minSize", tableNameStr)) Table.deleteColumn("minSize", tableNameStr);
+		if (Table.columnExists("maxSize", tableNameStr)) Table.deleteColumn("maxSize", tableNameStr);
 		// Table.open reads the thresholds of the other rows as numbers, and Table.save writes numbers with 3 decimals
 		// only: they are written again as text
 		for (r = 0; r < Table.size(tableNameStr); r++) {
@@ -311,8 +321,7 @@ macro "runInteractiveStarDist" {
 		summaryStr = "Model: " + modelStr + "\n";
 		summaryStr = summaryStr + "Percentiles: " + percentileLowNum + " - " + percentileHighNum +
 					 "   |   Thresholds (" + thresholdModeStr + "): probability " + d2s(probThreshNum, 4) + ", overlap " + d2s(nmsThreshNum, 4) + "\n" +
-					 "Tiles: " + getTilesText() + "   |   Boundary exclusion: " + excludeBoundaryInt + " px" +
-					 "   |   Size: " + minSizeStr + " - " + maxSizeStr + " " + unitStr + "^2";
+					 "Tiles: " + getTilesText() + "   |   Boundary exclusion: " + excludeBoundaryInt + " px";
 		return summaryStr;
 	}
 
@@ -333,7 +342,9 @@ macro "runInteractiveStarDist" {
 
 		Dialog.createNonBlocking("StarDist Settings: " + nameChannel);
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-		Dialog.addMessage("Channel: " + nameChannel + "   -   SOI: " + soiName);
+		if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
+		if (channelLabelStr == "-") Dialog.addMessage("Channel: " + nameChannel + "   -   SOI: " + soiName);
+		else Dialog.addMessage("SOI: " + soiName);
 		Dialog.addChoice("Model:", modelArray, defaultModelStr);
 		Dialog.addMessage("Normalization of the image (percentiles of the pixel values):");
 		Dialog.addNumber("Percentile low:", percentileLowNum, 1, 6, "");
@@ -349,9 +360,7 @@ macro "runInteractiveStarDist" {
 		Dialog.addNumber("Number of tiles (0 = automatic):", nTilesInt, 0, 6, "");
 		Dialog.addNumber("Boundary exclusion:", excludeBoundaryInt, 0, 6, "pixels");
 		Dialog.addMessage(lineStr);
-		Dialog.addMessage("Filter of the objects detected (size):");
-		Dialog.addString("Minimal size (" + unitStr + "^2):", minSizeStr);
-		Dialog.addString("Maximal size (" + unitStr + "^2):", maxSizeStr);
+		Dialog.addMessage("The objects detected are filtered (size, circularity, edges) at the next step, Analyze Particles.");
 		Dialog.show();
 
 		modelStr = Dialog.getChoice();
@@ -363,10 +372,6 @@ macro "runInteractiveStarDist" {
 		customNmsThreshNum = Dialog.getNumber();
 		nTilesInt = round(Dialog.getNumber());
 		excludeBoundaryInt = round(Dialog.getNumber());
-		minSizeStr = String.trim(Dialog.getString());
-		maxSizeStr = String.trim(Dialog.getString());
-		if (minSizeStr == "") minSizeStr = "0";
-		if (maxSizeStr == "") maxSizeStr = "Infinity";
 		setModelThresholds(modelStr);
 		applyThresholdMode();
 
@@ -381,10 +386,6 @@ macro "runInteractiveStarDist" {
 		}
 		if (isNaN(nTilesInt) || isNaN(excludeBoundaryInt) || nTilesInt < 0 || excludeBoundaryInt < 0) {
 			showMessage("Zone Analyzer", "The number of tiles and the boundary exclusion must be positive (or 0).");
-			return 0;
-		}
-		if (isNaN(parseSize(minSizeStr, NaN)) || (toLowerCase(maxSizeStr) != "infinity" && isNaN(parseSize(maxSizeStr, NaN)))) {
-			showMessage("Zone Analyzer", "The minimal and maximal sizes must be numbers (or Infinity for the maximal size).");
 			return 0;
 		}
 		if (!isModelAvailable(modelStr)) {
@@ -511,21 +512,15 @@ macro "runInteractiveStarDist" {
 		lineWidthInt = maxOf(1, round(maxOf(getWidth(), getHeight()) / 2000));
 		runMacro(utilsDir + "setImgLocation.ijm", imgTitle);
 
-		// Saved settings: StarDist is run with them first. New channel: the settings are asked first.
-		isSettingAsked = !isAlreadySet;
-		if (!isModelAvailable(modelStr)) {
-			print("WARNING: the model " + modelStr + " was not found in " + modelDir + ": choose another model");
-			isSettingAsked = 1;
-		}
+		// The settings are always asked first (filled with the saved settings of the channel, if any): StarDist is not
+		// run before the user validates them (also when the user comes back to this step)
+		if (!isModelAvailable(modelStr)) print("WARNING: the model " + modelStr + " was not found in " + modelDir + ": choose another model");
 		iterInt = 0;
 		prevSummaryStr = "";
 		prevCountInt = 0;
 		while (true) {
 			// 1. Settings
-			if (isSettingAsked) {
-				if (!askSetting()) continue;
-			}
-			isSettingAsked = 1;
+			if (!askSetting()) continue;
 
 			// 2. StarDist
 			showStatus("StarDist is running on " + nameChannel + "...");
@@ -553,6 +548,7 @@ macro "runInteractiveStarDist" {
 			// 4. Check
 			Dialog.createNonBlocking("Check StarDist: " + nameChannel);
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 			Dialog.addMessage("The top window (" + curTitleStr + ") shows the objects detected by StarDist (yellow).");
 			if (iterInt > 0) {
 				Dialog.addMessage("PREVIOUS settings (window " + prevTitleStr + "): " + prevCountInt + " object(s)\n" + prevSummaryStr);
@@ -576,15 +572,22 @@ macro "runInteractiveStarDist" {
 			iterInt++;
 		}
 
-		// The objects of the current settings are in the ROI Manager; the image of the result stays open
+		// The objects of the current settings are in the ROI Manager; the image of the result stays open. They are also
+		// saved for the step Analyze Particles (an empty ROI Manager cannot be saved: the file is deleted)
 		saveSetting();
 		close(prevTitleStr);
+		tempRoiPath = getDirectory("temp") + "manualThresholdSegmentationROI.zip";
+		if (File.exists(tempRoiPath)) File.delete(tempRoiPath);
+		if (roiManager("count") > 0) {
+			roiManager("deselect");
+			roiManager("save", tempRoiPath);
+		}
 		return actionStr;
 	}
 
 	function runStarDist() {
 		// Run StarDist on a copy of the image with the current settings. The objects are put in the ROI Manager
-		// (StarDist empties it first), then filtered by size. Return the number of objects.
+		// (StarDist empties it first). Return the number of objects.
 		inputTitleStr = "za_stardist_input"; // simple title: it is written in the arguments of StarDist
 		close(inputTitleStr);
 		selectImage(imgTitle);
@@ -596,8 +599,6 @@ macro "runInteractiveStarDist" {
 		print("StarDist arguments: " + argsStr);
 		run("Command From Macro", "command=[de.csbdresden.stardist.StarDist2D], args=[" + argsStr + "], process=[false]");
 		close(inputTitleStr);
-
-		filterRoisBySize();
 		return roiManager("count");
 	}
 
@@ -636,48 +637,6 @@ macro "runInteractiveStarDist" {
 		// Number of tiles, as displayed in the dialogs
 		if (nTilesInt > 0) return "" + nTilesInt;
 		return "automatic (" + getAutoTiles() + ")";
-	}
-
-	function filterRoisBySize() {
-		// Delete the objects of the ROI Manager whose area (calibrated unit^2) is outside [minSize, maxSize]
-		minNum = parseSize(minSizeStr, 0);
-		maxNum = parseSize(maxSizeStr, -1); // -1: no maximal size
-		if (minNum <= 0 && maxNum < 0) return;
-		roiCountInt = roiManager("count");
-		if (roiCountInt == 0) return;
-
-		run("Set Measurements...", "area redirect=None decimal=3");
-		run("Clear Results");
-		selectImage(imgTitle);
-		roiManager("deselect");
-		roiManager("Measure");
-		deleteArray = newArray();
-		deleteCountInt = 0;
-		for (r = 0; r < nResults; r++) {
-			areaNum = getResult("Area", r);
-			if (areaNum < minNum || (maxNum >= 0 && areaNum > maxNum)) {
-				deleteArray[deleteCountInt] = r;
-				deleteCountInt++;
-			}
-		}
-		run("Clear Results");
-		close("Results");
-		if (deleteCountInt > 0) {
-			roiManager("select", deleteArray);
-			roiManager("delete");
-		}
-		roiManager("deselect");
-		run("Select None");
-		print("Filter by size: " + deleteCountInt + " object(s) deleted out of " + roiCountInt);
-	}
-
-	function parseSize(sizeStr, defaultNum) {
-		// Size given by the user: number, or defaultNum for "Infinity" and empty texts
-		sizeStr = String.trim(sizeStr);
-		if (sizeStr == "" || toLowerCase(sizeStr) == "infinity") return defaultNum;
-		valueNum = parseFloat(sizeStr);
-		if (isNaN(valueNum)) return defaultNum;
-		return valueNum;
 	}
 
 	function showRoisAsOverlay(titleStr, lineWidthInt) {

@@ -12,7 +12,8 @@
  *
  * @usage       retStr = runMacro(coreDir + "runInteractiveRGBThreshold.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
  *                                colorSpaceStr + "||" + topPanelStr + "||" + middlePanelStr + "||" + bottomPanelStr + "||" +
- *                                watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr);
+ *                                watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr +
+ *                                "||" + channelLabelStr + "||" + textColorStr);
  *
  * @param modeStr               "setup" or "batch"
  * @param imgTitleBeforeStr     title of the input image (RGB)
@@ -24,6 +25,9 @@
  * @param watershedFillHoleStr  "None", "Watershed", "Fill Hole", "Watershed And Then Fill Hole", "Fill Hole And Then Watershed"
  * @param imgToCompareStr       title of the image on which the particles are displayed to the user
  * @param possibleActionStr     actions proposed to the user, separated by "," ("Next Step: ...,Previous Step: ...")
+ * @param channelLabelStr    (optional) first line of the dialogs: name of the channel/marker (e.g. "Channel: DAPI";
+ *                           "-": none)
+ * @param textColorStr       (optional) color of this line (e.g. "#0000FF", see utils/getChannelTextColor; default: black)
  *
  * @return      setup mode: choice || colorSpaceStr || topPanelStr || middlePanelStr || bottomPanelStr || watershedFillHoleStr,
  *              or "stop macro"
@@ -40,6 +44,7 @@
 // 3. Functions
 
 var macroNameStr = "runInteractiveRGBThreshold"; // name of the macro: shows in the Debug window where the code stopped
+var channelLabelStr, textColorStr; // first line of the dialogs: name of the channel/marker, and its color
 var utilsDir;
 var colorSpaceStr, topPanelStr, middlePanelStr, bottomPanelStr;
 var filterArray, minArray, maxArray;
@@ -64,7 +69,14 @@ macro "runInteractiveRGBThreshold" {
 	watershedFillHoleStr = argArray[7];
 	imgToCompareStr = argArray[8];
 	possibleActionArray = split(argArray[9], ",");
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 11) {
+		channelLabelStr = argArray[10];
+		textColorStr = argArray[11];
+	}
 	tempRoiPath = getDirectory("temp") + "manualThresholdSegmentationROI.zip";
+	previousTryPath = getDirectory("temp") + "za_previousTry.zip";
 
 	colorSpaceArray = newArray("HSB", "RGB", "Lab", "YUV");
 	colorSpaceStr = getArrayItem(colorSpaceStr, colorSpaceArray);
@@ -96,6 +108,9 @@ macro "runInteractiveRGBThreshold" {
 
 		runMacro(utilsDir + "setROIManagerLocation.ijm");
 
+		// Previous try (shown in cyan): "none" for the first try, then the ROIs of the last try ("empty" if no ROI)
+		previousTryStr = "none";
+		previousCountInt = 0;
 		while (true) {
 			// Image on which the user defines the color threshold
 			getPanelSettings();
@@ -110,6 +125,7 @@ macro "runInteractiveRGBThreshold" {
 
 			Dialog.createNonBlocking("RGB Threshold Step");
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 			Dialog.addMessage("Color threshold: Image > Adjust > Color Threshold...");
 			Dialog.addMessage("In the 'Threshold Color' window, choose the color space, then for each panel the min and the max.");
 			Dialog.addMessage("With 'Pass', the pixels between min and max are kept; otherwise they are removed (Stop).");
@@ -167,19 +183,24 @@ macro "runInteractiveRGBThreshold" {
 				selectImage("Mask");
 				runMacro(utilsDir + "doWatershedFillHole.ijm", watershedFillHoleStr);
 
-				// Analyze Particles to show to the user all the particles that are selected
+				// Analyze Particles to show to the user all the particles that are selected (ROI Manager)
 				roiManager("reset");
 				selectImage("Mask");
-				run("Analyze Particles...", "  show=Overlay add");
-				print("Number of ROIs detected (Analyze Particles, all sizes): " + roiManager("count"));
+				run("Analyze Particles...", "  add");
+				newCountInt = roiManager("count");
+				print("Number of ROIs detected (Analyze Particles, all sizes): " + newCountInt);
+
+				// Image to compare and mask side by side, synchronized: new try in orange, previous try in cyan
 				runMacro(utilsDir + "setMultipleImagesLocation.ijm");
-				runMacro(utilsDir + "setTwoImagesLocation.ijm", imgToCompareStr + "||" + "Mask");
-				selectImage(imgToCompareStr);
-				roiManager("Show All without labels");
+				runMacro(utilsDir + "showSegmentationTry.ijm", imgToCompareStr + "||Mask||" + previousTryStr);
+				resultMessageStr = "Particles (all sizes), outlined in orange: " + newCountInt;
+				if (previousTryStr != "none") resultMessageStr = resultMessageStr + "\nPrevious try, outlined in cyan on the mask: " + previousCountInt;
 
 				Dialog.createNonBlocking("Check RGB Thresholding");
 				Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-				Dialog.addMessage("Check the thresholding on the image " + imgToCompareStr);
+				if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
+				Dialog.addMessage("Check the thresholding on the image " + imgToCompareStr + " and on the mask (the windows are synchronized).");
+				Dialog.addMessage(resultMessageStr);
 				Dialog.addMessage("Please note that the particles may be more precisely defined in the next step.");
 				Dialog.addMessage("");
 				Dialog.addRadioButtonGroup("What do you want to do?", secondActionArray, secondActionArray.length, 1, secondActionArray[0]);
@@ -187,10 +208,16 @@ macro "runInteractiveRGBThreshold" {
 
 				choiceStr = toLowerCase(Dialog.getRadioButton());
 				print("Choice is: " + choiceStr);
+				// The windows can be moved again; the outlines are removed
+				runMacro(utilsDir + "synchronizeImages.ijm", "stop");
+				removeOverlay(imgToCompareStr);
+				removeOverlay("Mask");
 
 				if (indexOf(choiceStr, "next step") >= 0) {
 					// Temporarily save the ROIs, to compare them with the ROIs of the "Analyze Particles" step
-					roiManager("save", tempRoiPath);
+					// (an empty ROI Manager cannot be saved: the file is deleted)
+					if (File.exists(tempRoiPath)) File.delete(tempRoiPath);
+					if (roiManager("count") > 0) roiManager("save", tempRoiPath);
 					close(imgTitleAfterStr);
 					selectImage("Mask");
 					rename(imgTitleAfterStr);
@@ -208,8 +235,17 @@ macro "runInteractiveRGBThreshold" {
 					return "stop macro";
 
 				} else if (choiceStr == "reset") {
+					// The ROIs of this try are kept to be shown (in cyan) with the next try
 					print("Reset image");
 					close("Mask");
+					previousCountInt = roiManager("count");
+					previousTryStr = "empty";
+					if (File.exists(previousTryPath)) File.delete(previousTryPath);
+					if (previousCountInt > 0) {
+						roiManager("deselect");
+						roiManager("save", previousTryPath);
+						previousTryStr = previousTryPath;
+					}
 					roiManager("reset");
 					continue;
 				} else {
@@ -245,6 +281,13 @@ macro "runInteractiveRGBThreshold" {
 
 	//===========================================================//
 	// 3. Functions
+
+	function removeOverlay(imgTitleStr) {
+		// Remove the overlay of the image (outlines of the tries), if the image is open
+		if (!isOpen(imgTitleStr)) return;
+		selectImage(imgTitleStr);
+		run("Remove Overlay");
+	}
 
 	function closeColorThresholdWindow() {
 		// close("Threshold Color") does not close the window of the Color Threshold: it is selected and closed

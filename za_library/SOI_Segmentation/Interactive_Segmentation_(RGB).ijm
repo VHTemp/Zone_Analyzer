@@ -7,7 +7,8 @@
  *              of ImageJ, analyze particles):
  *                - setup mode: the settings of each marker are defined/checked on images opened one after the
  *                  other (random image or chosen image); the SOI are not saved
- *                - segmentation: the saved settings are applied to the images and the SOI are saved
+ *                - segmentation: the saved settings are applied to the images and the SOI are saved. The batch mode
+ *                  of ImageJ is used (images not displayed: faster).
  *              All the markers of an image are segmented, then the next image is opened.
  *
  * @usage       Called by Plugins > Zone Analyzer > SOI segmentation > Interactive segmentation when the images of the project are
@@ -169,13 +170,21 @@ macro "Interactive_segmentation_(RGB)" {
 
 	print("~~~~~~~~~~~~~~~~~~~~~");
 	print("Start segmentation: " + toBeAnalyzedArray.length + " image(s)");
+	// Batch mode of ImageJ (images not displayed: faster). The ROI Manager window must be open first (otherwise each
+	// macro uses its own hidden ROI Manager), the images are opened here with open() (an image opened by another macro
+	// cannot be selected), and the macros called must be batch-safe (see docs/known-bugs.qmd, section 3)
+	run("Close All");
+	runMacro(utilsDir + "setROIManagerLocation.ijm");
+	File.makeDirectory(soiDir);
+	setBatchMode(true);
 	for (i = 0; i < toBeAnalyzedArray.length; i++) {
 		run("Close All");
 		print("~~~~~~~~~~~~~~~~~~~~~");
 		print("Open image n" + (i + 1) + "/" + toBeAnalyzedArray.length + ": " + toBeAnalyzedArray[i]);
-		imgTitle = runMacro(utilsDir + "openImage.ijm", imgDir + toBeAnalyzedArray[i]);
-		if (isStopRequested(imgTitle)) stopFromCalledMacro(imgTitle);
-		runMacro(utilsDir + "ensureDirectory.ijm", imgTitle + "||" + soiDir);
+		if (!File.exists(imgDir + toBeAnalyzedArray[i])) stopMacro("Image not found:\n" + imgDir + toBeAnalyzedArray[i]);
+		open(imgDir + toBeAnalyzedArray[i]);
+		imgTitle = getTitle();
+		File.makeDirectory(soiDir + imgTitle + "/");
 		selectImage(imgTitle);
 		readLogPixelSize(); // analysis log
 		retStr = performSegmentation(imgTitle, "batch");
@@ -183,7 +192,9 @@ macro "Interactive_segmentation_(RGB)" {
 		logDoneInt = i + 1;
 		addLogPixelSize(imgTitle);
 		print((i + 1) + " out of " + toBeAnalyzedArray.length + " segmented");
+		showProgress(i + 1, toBeAnalyzedArray.length);
 	}
+	setBatchMode(false);
 	print("All images were processed");
 	endAnalysisLog("completed");
 	runMacro(utilsDir + "closeAllWindows.ijm");
@@ -420,7 +431,7 @@ macro "Interactive_segmentation_(RGB)" {
 			run("Select None");
 			run("Duplicate...", "title=[" + markerNameStr + "]");
 			retStr = runMacro(coreDir + "runInteractiveRGBSegmentation.ijm", markerNameStr + "||" + rgbSettingDir + "||" + modeStr + "||" +
-							  "colorBalance,brightness,sbb,rgbThreshold,analyzeParticle||Open Next Image/Marker");
+							  "colorBalance,brightness,sbb,rgbThreshold,analyzeParticle||Open Next Image/Marker||Marker: " + markerNameStr + "||black");
 			if (isStopRequested(retStr)) return retStr;
 
 			if (modeStr == "batch") saveSoi(imgTitle, markerNameStr);

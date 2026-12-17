@@ -7,7 +7,8 @@
  *                - batch mode: the saved min and max are applied on the image
  *
  * @usage       retStr = runMacro(coreDir + "runInteractiveBrightness.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
- *                                minBrightnessNum + "||" + maxBrightnessNum + "||" + possibleActionStr);
+ *                                minBrightnessNum + "||" + maxBrightnessNum + "||" + possibleActionStr +
+ *                                "||" + channelLabelStr + "||" + textColorStr);
  *
  * @param modeStr            "setup" or "batch"
  * @param imgTitleBeforeStr  title of the input image
@@ -15,6 +16,9 @@
  * @param minBrightnessNum   initial minimum of the display
  * @param maxBrightnessNum   initial maximum of the display
  * @param possibleActionStr  actions proposed to the user, separated by "," ("Next Step: ...,Previous Step: ...")
+ * @param channelLabelStr    (optional) first line of the dialogs: name of the channel/marker (e.g. "Channel: DAPI";
+ *                           "-": none)
+ * @param textColorStr       (optional) color of this line (e.g. "#0000FF", see utils/getChannelTextColor; default: black)
  *
  * @return      setup mode: choice (lower case) || minBrightnessNum || maxBrightnessNum, or "stop macro"
  *              batch mode: nothing
@@ -29,6 +33,7 @@
 //    2.2 Batch mode
 
 var macroNameStr = "runInteractiveBrightness"; // name of the macro: shows in the Debug window where the code stopped
+var channelLabelStr, textColorStr; // first line of the dialogs: name of the channel/marker, and its color
 
 macro "runInteractiveBrightness" {
 	//===========================================================//
@@ -46,6 +51,12 @@ macro "runInteractiveBrightness" {
 	minBrightnessNum = parseFloat(argArray[3]);
 	maxBrightnessNum = parseFloat(argArray[4]);
 	possibleActionArray = split(argArray[5], ",");
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 7) {
+		channelLabelStr = argArray[6];
+		textColorStr = argArray[7];
+	}
 	possibleActionArray[possibleActionArray.length] = "Stop Macro";
 
 	//===========================================================//
@@ -68,6 +79,7 @@ macro "runInteractiveBrightness" {
 
 		Dialog.createNonBlocking("Brightness Step");
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 		Dialog.addMessage("Brightness: Image > Adjust > Brightness/Contrast...");
 		Dialog.addMessage("In the B&C window, choose the min and the max.");
 		Dialog.addMessage("Note: do not click on 'Apply'.");

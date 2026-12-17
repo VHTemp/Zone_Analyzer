@@ -6,27 +6,35 @@
  *                brightness      -> runInteractiveBrightness
  *                sbb             -> runInteractiveSubtractBackgroundAndBlur
  *                threshold       -> runInteractiveThreshold
- *                analyzeParticle -> runInteractiveAnalyzeParticles
  *                stardist        -> runInteractiveStarDist (objects detected by StarDist, see StarDist_segmentation)
+ *                analyzeParticle -> runInteractiveAnalyzeParticles (after stardist: filter of the objects of StarDist)
  *              In setup mode the user can go back and forth between the steps. After the last step, a final dialog
  *              proposes to move on (e.g. "Open Next Image/Channel"), to go back to one of the steps, or to stop.
  *              The settings are saved (one row per channel) in thresholdSetting.csv (and starDistSetting.csv for
  *              the step stardist). In batch mode the saved settings are applied.
  *              With the step stardist, the batch mode of ImageJ is not used (StarDist needs displayed images), and an
  *              RGB image is not converted to 8-bit when stardist is the only step (H&E model).
+ *              The first line of each dialog names the channel (channelLabelStr), in the color of the channel.
+ *              This macro can be called while the caller is in the batch mode of ImageJ (batch-safe structure, see
+ *              below): the batch mode of the caller is kept.
  *
  * @usage       lastImgTitleStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannel + "||" + settingDir + "||" + modeStr + "||" + "brightness,sbb,threshold");
  *              lastImgTitleStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannel + "||" + settingDir + "||" + modeStr + "||" +
- *                                         "brightness,sbb,stardist||Open Next Image/Channel||" + soiName + "||" + modelDir);
+ *                                         "brightness,sbb,threshold,analyzeParticle||Open Next Image/Channel||Channel: " + nameChannel + "||" + textColorStr);
+ *              lastImgTitleStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannel + "||" + settingDir + "||" + modeStr + "||" +
+ *                                         "brightness,sbb,stardist,analyzeParticle||Open Next Image/Channel||Channel: " + nameChannel + "||" +
+ *                                         textColorStr + "||" + soiName + "||" + modelDir);
  *              if (lastImgTitleStr == "stop macro" || lastImgTitleStr == "[aborted]") ...
  *
  * @param nameChannel  title of the image to segment (one channel, one slice, one frame); it is also the name
  *                     of the row in thresholdSetting.csv (name of the channel/marker)
  * @param settingDir   folder where thresholdSetting.csv is saved (e.g. za_setting/ZOI/Whole-tissue/)
  * @param modeStr      "setup" or "batch"
- * @param stepsStr     steps to run, separated by ",": brightness, sbb, threshold, analyzeParticle, stardist
+ * @param stepsStr     steps to run, separated by ",": brightness, sbb, threshold, stardist, analyzeParticle
  * @param moveOnLabelStr  (optional) label of the choice "move on" of the final dialog
  *                        (default: "Move On To The Next Step Of The Setup Process")
+ * @param channelLabelStr (optional) first line of the dialogs, e.g. "Channel: DAPI" ("-": none)
+ * @param textColorStr    (optional) color of this line (e.g. "#0000FF", see utils/getChannelTextColor; default: black)
  * @param soiName      (optional, step stardist only) name of the SOI
  * @param modelDir     (optional, step stardist only) folder of the StarDist models added by the user
  *
@@ -35,7 +43,7 @@
  * @output      settingDir/thresholdSetting.csv (setup mode)
  */
 
-// Plan
+// Plan (in runMainCode)
 // 1. Initialization
 //    1.1 Global variables
 //    1.2 Arguments
@@ -54,8 +62,15 @@ var thresholdMethodStr, minThresholdNum, maxThresholdNum, isDarkBackground, wate
 var minSizeStr, maxSizeStr, minCircularityNum, maxCircularityNum, isEdgesExcluded, isHolesIncluded;
 var imgTitleBeforeArray, imgTitleAfterArray, stepArray, nameStepArray, imgToMeasureStr, imgToCompareStr;
 var moveOnLabelStr, soiName, starDistModelDir, isStarDistUsed, isStarDistOnly;
+var channelLabelStr, textColorStr; // first line of the dialogs (name of the channel) and its color
 
-macro "runInteractiveSegmentation" {
+// Batch-safe macro: no "macro" block, the result is returned at the top level. It can be called during the batch
+// mode of ImageJ: a "return" inside a block (macro block included) ends the batch mode of the caller and its hidden
+// images are lost (see docs/known-bugs.qmd, section 3). The code is in the function runMainCode().
+resultStr = runMainCode();
+return resultStr;
+
+function runMainCode() {
 	//===========================================================//
 	// 1. Initialization
 	requires("1.54p");
@@ -73,8 +88,9 @@ macro "runInteractiveSegmentation" {
 			 "- name of the channel: title of the image (one channel, one slice, one frame) = name of the marker/channel\n" +
 			 "- settingDir: the folder za_setting/SOI/... or za_setting/ZOI/...\n" +
 			 "- mode: either setup or batch\n" +
-			 "- steps: names of the steps separated by ',' among brightness, sbb, threshold, analyzeParticle, stardist\n" +
+			 "- steps: names of the steps separated by ',' among brightness, sbb, threshold, stardist, analyzeParticle\n" +
 			 "- (optional) label of the choice 'move on' of the final dialog\n" +
+			 "- (optional) first line of the dialogs (name of the channel) and its color\n" +
 			 "- (optional, step stardist) name of the SOI and folder of the StarDist models");
 	}
 	imgTitle = argArray[0];
@@ -84,15 +100,22 @@ macro "runInteractiveSegmentation" {
 	stepsStr = argArray[3];
 	moveOnLabelStr = "Move On To The Next Step Of The Setup Process";
 	if (argArray.length > 4) moveOnLabelStr = argArray[4];
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 6) {
+		channelLabelStr = argArray[5];
+		textColorStr = argArray[6];
+	}
 	soiName = "";
 	starDistModelDir = "";
-	if (argArray.length > 6) {
-		soiName = argArray[5];
-		starDistModelDir = argArray[6];
+	if (argArray.length > 8) {
+		soiName = argArray[7];
+		starDistModelDir = argArray[8];
 	}
 	isStarDistUsed = indexOf(stepsStr, "stardist") >= 0;
+	// StarDist alone (possibly followed by the filter of its objects): an RGB image is not converted to 8-bit
 	isStarDistOnly = 0;
-	if (String.trim(stepsStr) == "stardist") isStarDistOnly = 1;
+	if (String.trim(stepsStr) == "stardist" || String.trim(stepsStr) == "stardist,analyzeParticle") isStarDistOnly = 1;
 	if (isStarDistUsed && starDistModelDir == "") exit("Error in runInteractiveSegmentation: the step stardist needs the name of the SOI and the folder of the StarDist models");
 
 	selectImage(imgTitle);
@@ -226,6 +249,7 @@ macro "runInteractiveSegmentation" {
 		if (bitDepth() == 24 && !isStarDistOnly) {
 			Dialog.create("RGB Image");
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 			Dialog.addMessage("The image is in RGB format.");
 			Dialog.addMessage("The image will be converted to 8-bit.");
 			Dialog.show();
@@ -320,7 +344,13 @@ macro "runInteractiveSegmentation" {
 			selectImage(imgTitle + "_initial");
 		}
 
-		if (modeStr == "batch" && !isStarDistUsed) setBatchMode(true); // StarDist needs displayed images
+		// Batch mode of ImageJ (not with StarDist: it needs displayed images). If the caller is already in batch mode,
+		// its batch mode is kept at the end (isBatchModeEntered = 0)
+		isBatchModeEntered = 0;
+		if (modeStr == "batch" && !isStarDistUsed && !is("Batch Mode")) {
+			setBatchMode(true);
+			isBatchModeEntered = 1;
+		}
 		iStepInt = 0;
 		while (true) {
 			stepStr = stepArray[iStepInt];
@@ -349,7 +379,7 @@ macro "runInteractiveSegmentation" {
 			// STEP 1: Enhance contrast / Brightness
 			if (stepStr == "brightness") {
 				retStr = runMacro(coreDir + "runInteractiveBrightness.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
-								  minBrightnessNum + "||" + maxBrightnessNum + "||" + possibleActionStr);
+								  minBrightnessNum + "||" + maxBrightnessNum + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -362,7 +392,7 @@ macro "runInteractiveSegmentation" {
 			// STEP 2: Subtract the background and/or blur the image
 			if (stepStr == "sbb") {
 				retStr = runMacro(coreDir + "runInteractiveSubtractBackgroundAndBlur.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
-								  subtBackgroundSigmaNum + "||" + subtBackgroundOptStr + "||" + blurSigmaNum + "||" + possibleActionStr);
+								  subtBackgroundSigmaNum + "||" + subtBackgroundOptStr + "||" + blurSigmaNum + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -377,7 +407,7 @@ macro "runInteractiveSegmentation" {
 			if (stepStr == "threshold") {
 				retStr = runMacro(coreDir + "runInteractiveThreshold.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
 								  isDarkBackground + "||" + thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" +
-								  watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr);
+								  watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -390,12 +420,15 @@ macro "runInteractiveSegmentation" {
 				}
 			}
 
-			// STEP 4: Analyze Particles
+			// STEP 4: Analyze Particles. After StarDist: filter of the objects of StarDist ("rois": they are not merged in
+			// a mask, touching objects stay separated)
 			if (stepStr == "analyzeParticle") {
+				sourceStr = "mask";
+				if (isStarDistUsed) sourceStr = "rois";
 				retStr = runMacro(coreDir + "runInteractiveAnalyzeParticles.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
 								  minSizeStr + "||" + maxSizeStr + "||" + minCircularityNum + "||" + maxCircularityNum + "||" +
 								  isEdgesExcluded + "||" + isHolesIncluded + "||" + imgToMeasureStr + "||" + imgToCompareStr + "||" +
-								  possibleActionStr);
+								  possibleActionStr + "||" + channelLabelStr + "||" + textColorStr + "||" + sourceStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") {
 					retArray = split(retStr, "(\\|\\|)");
@@ -409,10 +442,11 @@ macro "runInteractiveSegmentation" {
 				}
 			}
 
-			// STEP 5: StarDist (the objects are put in the ROI Manager; settings saved in starDistSetting.csv)
+			// STEP 5: StarDist (the objects are put in the ROI Manager; settings saved in starDistSetting.csv; run before
+			// Analyze Particles, see the order of the steps in setSegmentationStep)
 			if (stepStr == "stardist") {
 				retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", imgTitleBeforeStr + "||" + settingDir + "||" + modeStr + "||" +
-								  imgTitle + "||" + soiName + "||" + starDistModelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr);
+								  imgTitle + "||" + soiName + "||" + starDistModelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr + "||" + channelLabelStr + "||" + textColorStr);
 				if (isStopRequested(retStr)) return retStr;
 				if (modeStr == "setup") choiceStr = retStr;
 			}
@@ -422,7 +456,7 @@ macro "runInteractiveSegmentation" {
 
 		// Save the settings
 		if (modeStr == "setup") saveSetting();
-		if (modeStr == "batch") setBatchMode(false);
+		if (isBatchModeEntered) setBatchMode(false);
 
 		lastImgTitleStr = imgTitleAfterArray[iStepInt];
 		return lastImgTitleStr;
@@ -445,8 +479,8 @@ macro "runInteractiveSegmentation" {
 		print("Define the steps of the segmentation");
 
 		inputStepArray = split(replace(stepsStr, "analyseParticle", "analyzeParticle"), ",");
-		allStepArray = newArray("brightness", "sbb", "threshold", "analyzeParticle", "stardist");
-		allStepNameArray = newArray("Set Up Brightness", "Set Up Subtract Background And Blur", "Set Up Threshold", "Set Up Analyze Particles", "Set Up StarDist");
+		allStepArray = newArray("brightness", "sbb", "threshold", "stardist", "analyzeParticle");
+		allStepNameArray = newArray("Set Up Brightness", "Set Up Subtract Background And Blur", "Set Up Threshold", "Set Up StarDist", "Set Up Analyze Particles");
 
 		stepArray = newArray();
 		nameStepArray = newArray();
@@ -529,6 +563,7 @@ macro "runInteractiveSegmentation" {
 		choiceArray[choiceArray.length] = "Stop Macro";
 		Dialog.create("Segmentation Of " + imgTitle + " Done");
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 		Dialog.addMessage("All the steps of the segmentation of " + imgTitle + " are set up.");
 		Dialog.addRadioButtonGroup("What do you want to do?", choiceArray, choiceArray.length, 1, choiceArray[0]);
 		Dialog.show();

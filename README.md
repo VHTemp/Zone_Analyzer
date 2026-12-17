@@ -206,6 +206,10 @@ ImageJ (Abort Macro, Esc key) or by Fiji (closed, crash) cannot write anything: 
 - Arguments of a macro: one text, values separated by `||` (`split(arg, "(\\|\\|)")`). A macro can only return a text.
 - A called macro never uses `exit` to stop the plugin: it returns `"stop macro"`; every caller checks
   `"stop macro"` / `"[aborted]"` after `runMacro()`.
+- Batch mode: a `return` inside a block of a called macro (`macro "..." { }` block included) ends the batch mode of
+  the caller and its hidden images are lost. The macros called during the batch mode are *batch-safe*: no `macro`
+  block, the code in the function `runMainCode()`, a single `return` at the top level (see `docs/known-bugs.qmd`).
+  Steps that need displayed images (StarDist, Weka) are not run in batch mode.
 - Choices of the dialogs are written in Title Case and converted to lower case before being used.
 - Analysis log (`utils/writeAnalysisLog`): the scripts that save SOI, ZOI or tables open the entry of the run once the
   dialogs are validated (`startAnalysisLog`), count the images processed (`logDoneInt`), and close it at the end

@@ -87,7 +87,8 @@ macro "Whole-tissue" {
 
 	// Segmentation of the tissue
 	modeStr = askUserMode();
-	segmentationOptionStr = "composite" + "||" + zoiSettingDir + "||" + modeStr + "||" + "brightness,sbb,threshold";
+	segmentationOptionStr = "composite" + "||" + zoiSettingDir + "||" + modeStr + "||" + "brightness,sbb,threshold" +
+							"||Move On To The Next Step Of The Setup Process||Whole-tissue: " + imgTitle + "||black";
 	lastImgTitleStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", segmentationOptionStr);
 	if (lastImgTitleStr == "[aborted]") return "[aborted]"; // error: windows left open to debug
 	if (lastImgTitleStr == "stop macro") {

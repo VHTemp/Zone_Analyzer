@@ -4,12 +4,15 @@
  * @description Threshold step of runInteractiveSegmentation.
  *                - setup mode: the user chooses a threshold method (or a manual threshold), the background and
  *                  the "Watershed / Fill Holes" option, tries the segmentation and validates it. The 'Threshold'
- *                  window is open only while the threshold is defined (it colors in red every active image)
+ *                  window is open only while the threshold is defined (it colors in red every active image).
+ *                  Check of a try: the image to compare and the mask take the whole image zone, synchronized (zoom,
+ *                  position); new try in orange (both images), previous try in cyan (mask), see utils/showSegmentationTry
  *                - batch mode: the saved threshold is applied and the image is converted to a mask
  *
  * @usage       retStr = runMacro(coreDir + "runInteractiveThreshold.ijm", modeStr + "||" + imgTitleBeforeStr + "||" + imgTitleAfterStr + "||" +
  *                                isDarkBackground + "||" + thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" +
- *                                watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr);
+ *                                watershedFillHoleStr + "||" + imgToCompareStr + "||" + possibleActionStr +
+ *                                "||" + channelLabelStr + "||" + textColorStr);
  *
  * @param modeStr               "setup" or "batch"
  * @param imgTitleBeforeStr     title of the input image
@@ -21,12 +24,16 @@
  * @param watershedFillHoleStr  "None", "Watershed", "Fill Hole", "Watershed And Then Fill Hole", "Fill Hole And Then Watershed"
  * @param imgToCompareStr       title of the image on which the particles are displayed to the user
  * @param possibleActionStr     actions proposed to the user, separated by "," ("Next Step: ...,Previous Step: ...")
+ * @param channelLabelStr    (optional) first line of the dialogs: name of the channel/marker (e.g. "Channel: DAPI";
+ *                           "-": none)
+ * @param textColorStr       (optional) color of this line (e.g. "#0000FF", see utils/getChannelTextColor; default: black)
  *
  * @return      setup mode: choice || thresholdMethodStr || minThresholdNum || maxThresholdNum || isDarkBackground || watershedFillHoleStr,
  *              or "stop macro"
  *              batch mode: nothing
  *
  * @output      getDirectory("temp")/manualThresholdSegmentationROI.zip (ROIs found with this threshold, used by the next step)
+ *              getDirectory("temp")/za_previousTry.zip (ROIs of the previous try, temporary)
  */
 
 // Plan
@@ -37,6 +44,7 @@
 // 3. Functions
 
 var macroNameStr = "runInteractiveThreshold"; // name of the macro: shows in the Debug window where the code stopped
+var channelLabelStr, textColorStr; // first line of the dialogs: name of the channel/marker, and its color
 var utilsDir, imgTitleBeforeStr, imgTitleAfterStr;
 var thresholdMethodStr, minThresholdNum, maxThresholdNum, isDarkBackground;
 
@@ -61,7 +69,14 @@ macro "runInteractiveThreshold" {
 	watershedFillHoleStr = replace(argArray[7], "atersheld", "atershed"); // compatibility with old settings
 	imgToCompareStr = argArray[8];
 	possibleActionArray = split(argArray[9], ",");
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 11) {
+		channelLabelStr = argArray[10];
+		textColorStr = argArray[11];
+	}
 	tempRoiPath = getDirectory("temp") + "manualThresholdSegmentationROI.zip";
+	previousTryPath = getDirectory("temp") + "za_previousTry.zip";
 
 	//===========================================================//
 	// 2. Main code
@@ -97,6 +112,9 @@ macro "runInteractiveThreshold" {
 
 		runMacro(utilsDir + "setROIManagerLocation.ijm");
 
+		// Previous try (shown in cyan): "none" for the first try, then the ROIs of the last try ("empty" if no ROI)
+		previousTryStr = "none";
+		previousCountInt = 0;
 		while (true) {
 			initThreshold();
 			// The 'Threshold' window is opened only now, when the Mask is the active image (see closeThresholdWindow)
@@ -106,6 +124,7 @@ macro "runInteractiveThreshold" {
 			// Ask to define / try the threshold method
 			Dialog.createNonBlocking("Threshold Step");
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 			Dialog.addMessage("Threshold: Image > Adjust > Threshold...");
 			Dialog.addChoice("Choose a threshold method:", thresholdMethodArray, thresholdMethodStr);
 			Dialog.addMessage("If you are using the 'Manual' method, fine-tune the threshold in the 'Threshold' window.");
@@ -141,19 +160,24 @@ macro "runInteractiveThreshold" {
 				run("Convert to Mask");
 				runMacro(utilsDir + "doWatershedFillHole.ijm", watershedFillHoleStr);
 
-				// Analyze Particles to show to the user all the particles that are selected
+				// Analyze Particles to show to the user all the particles that are selected (ROI Manager)
 				roiManager("reset");
 				selectImage("Mask");
-				run("Analyze Particles...", "  show=Overlay add");
-				print("Number of ROIs detected (Analyze Particles, all sizes): " + roiManager("count"));
+				run("Analyze Particles...", "  add");
+				newCountInt = roiManager("count");
+				print("Number of ROIs detected (Analyze Particles, all sizes): " + newCountInt);
+
+				// Image to compare and mask side by side, synchronized: new try in orange, previous try in cyan
 				runMacro(utilsDir + "setMultipleImagesLocation.ijm");
-				runMacro(utilsDir + "setTwoImagesLocation.ijm", imgToCompareStr + "||" + "Mask");
-				selectImage(imgToCompareStr);
-				roiManager("Show All without labels");
+				runMacro(utilsDir + "showSegmentationTry.ijm", imgToCompareStr + "||Mask||" + previousTryStr);
+				resultMessageStr = "Particles (all sizes), outlined in orange: " + newCountInt;
+				if (previousTryStr != "none") resultMessageStr = resultMessageStr + "\nPrevious try, outlined in cyan on the mask: " + previousCountInt;
 
 				Dialog.createNonBlocking("Check Thresholding");
 				Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-				Dialog.addMessage("Check the thresholding on the image " + imgToCompareStr);
+				if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
+				Dialog.addMessage("Check the thresholding on the image " + imgToCompareStr + " and on the mask (the windows are synchronized).");
+				Dialog.addMessage(resultMessageStr);
 				Dialog.addMessage("Please note that the particles may be more precisely defined in the next step.");
 				Dialog.addMessage("");
 				Dialog.addRadioButtonGroup("What do you want to do?", secondActionArray, secondActionArray.length, 1, secondActionArray[0]);
@@ -161,10 +185,16 @@ macro "runInteractiveThreshold" {
 
 				choiceStr = toLowerCase(Dialog.getRadioButton());
 				print("Choice is: " + choiceStr);
+				// The windows can be moved again; the outlines are removed
+				runMacro(utilsDir + "synchronizeImages.ijm", "stop");
+				removeOverlay(imgToCompareStr);
+				removeOverlay("Mask");
 
 				if (indexOf(choiceStr, "next step") >= 0) {
 					// Temporarily save the ROIs, to compare them with the ROIs of the "Analyze Particles" step
-					roiManager("save", tempRoiPath);
+					// (an empty ROI Manager cannot be saved: the file is deleted)
+					if (File.exists(tempRoiPath)) File.delete(tempRoiPath);
+					if (roiManager("count") > 0) roiManager("save", tempRoiPath);
 					close(imgTitleAfterStr);
 					selectImage("Mask");
 					rename(imgTitleAfterStr);
@@ -182,7 +212,16 @@ macro "runInteractiveThreshold" {
 					return "stop macro";
 
 				} else if (choiceStr == "reset") {
+					// The ROIs of this try are kept to be shown (in cyan) with the next try
 					print("Reset image");
+					previousCountInt = roiManager("count");
+					previousTryStr = "empty";
+					if (File.exists(previousTryPath)) File.delete(previousTryPath);
+					if (previousCountInt > 0) {
+						roiManager("deselect");
+						roiManager("save", previousTryPath);
+						previousTryStr = previousTryPath;
+					}
 					roiManager("reset");
 					continue;
 				} else {
@@ -232,6 +271,13 @@ macro "runInteractiveThreshold" {
 		// displayed in grays (not with an inverting LUT, which changes the result of the automatic thresholds)
 		if (bitDepth() != 24 && !is("Inverting LUT")) run("Grays");
 		runMacro(utilsDir + "setThreshold.ijm", thresholdMethodStr + "||" + minThresholdNum + "||" + maxThresholdNum + "||" + isDarkBackground);
+	}
+
+	function removeOverlay(imgTitleStr) {
+		// Remove the overlay of the image (outlines of the tries), if the image is open
+		if (!isOpen(imgTitleStr)) return;
+		selectImage(imgTitleStr);
+		run("Remove Overlay");
 	}
 
 	function closeThresholdWindow() {

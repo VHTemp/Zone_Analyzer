@@ -3,9 +3,11 @@
  * @location    Fiji/macros/za_library/SOI_Segmentation/
  * @description Script used to define the Signals Of Interest (SOI) of grayscale images (one or several channels) with
  *              StarDist 2D, a deep learning method that detects objects with a star-convex shape (nuclei, cells).
- *              Each chosen channel is segmented with runInteractiveSegmentation in 3 steps: brightness, subtract
- *              background and blur (optional preprocessing: without change, the image is not modified), then StarDist
- *              (runInteractiveStarDist), with its own model:
+ *              Each chosen channel is segmented with runInteractiveSegmentation in 4 steps: brightness, subtract
+ *              background and blur (optional preprocessing: without change, the image is not modified), StarDist
+ *              (runInteractiveStarDist), with its own model, then Analyze Particles (filter of the objects detected:
+ *              size, circularity, edges). The channels are displayed in gray; the first line of each dialog names the
+ *              channel, in its color:
  *                - setup mode: the model and the settings of each channel are defined/checked on images opened one
  *                  after the other (random image or chosen image); the result of new settings is shown above the
  *                  result of the previous settings; the SOI are not saved
@@ -60,7 +62,7 @@
 var macroNameStr = "StarDist_Segmentation_(Grayscale)"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir;
 var imgDir, parentDir, settingDir, soiSettingDir, soiDir, starDistSettingDir, modelDir;
-var imgArray, nameChannelArray, colorChannelArray, usedChannelArray, soiNameArray;
+var imgArray, nameChannelArray, colorChannelArray, textColorArray, usedChannelArray, soiNameArray;
 var initChannelsInt, initSlicesInt, initFramesInt, refImgTitleStr, isOverwritten;
 var starDistTableStr = "starDistSetting.csv";
 var logParentDir = "";   // analysis log: project folder ("" when no entry is open)
@@ -197,12 +199,13 @@ macro "StarDist_Segmentation_(Grayscale)" {
 	}
 	logModelDir = replace(modelDir, "\\\\", "/");
 	paramStr = "Channels segmented (SOI)||" + soiPairStr + "||Images selected||" + imagesStr +
-			   "||Steps||brightness, subtract background and blur, StarDist" +
+			   "||Steps||brightness, subtract background and blur, StarDist, analyze particles (filter of the objects)" +
 			   "||Folder of the StarDist models||`" + logModelDir + "`||SOI saved in||`SOI/<image>/<SOI name>.zip`";
 	startAnalysisLog(imgDir, "SOI segmentation - StarDist segmentation", "imagej,stardist", toBeAnalyzedArray.length, paramStr);
 	logChannelsStr = String.join(usedChannelArray, ",");
 	addLogSetting("StarDist settings", starDistSettingDir + starDistTableStr, "channel", logChannelsStr);
-	addLogSetting("Settings of the preparation (brightness, background, blur)", starDistSettingDir + "thresholdSetting.csv", "channel", logChannelsStr);
+	addLogSetting("Settings of the preparation (brightness, background, blur) and of the filter of the objects (analyze particles)",
+				  starDistSettingDir + "thresholdSetting.csv", "channel", logChannelsStr);
 
 	print("~~~~~~~~~~~~~~~~~~~~~");
 	print("Start segmentation: " + toBeAnalyzedArray.length + " image(s)");
@@ -444,11 +447,12 @@ macro "StarDist_Segmentation_(Grayscale)" {
 			print(nameChannelArray[c] + " was selected for segmentation (SOI: " + soiNameStr + ")");
 			selectImage(channelTitleStr);
 			rename(nameChannelArray[c]);
-			setChannelColor(colorChannelArray[c]);
-			// Steps: brightness, subtract background and blur, StarDist
-			stepsStr = "brightness,sbb,stardist";
+			run("Grays"); // display only: the channels are segmented in gray (the first line of the dialogs has its color)
+			// Steps: brightness, subtract background and blur, StarDist, analyze particles (filter of the objects)
+			stepsStr = "brightness,sbb,stardist,analyzeParticle";
 			retStr = runMacro(coreDir + "runInteractiveSegmentation.ijm", nameChannelArray[c] + "||" + starDistSettingDir + "||" + modeStr + "||" +
-							  stepsStr + "||Open Next Image/Channel||" + soiNameStr + "||" + modelDir);
+							  stepsStr + "||Open Next Image/Channel||Channel: " + nameChannelArray[c] + "||" + textColorArray[c] + "||" +
+							  soiNameStr + "||" + modelDir);
 			if (isStopRequested(retStr)) return retStr;
 
 			if (modeStr == "batch") saveSoi(imgTitle, soiNameStr);
@@ -527,23 +531,16 @@ macro "StarDist_Segmentation_(Grayscale)" {
 			}
 		}
 		close("general_setting.csv");
+		// Color of the name of each channel in the dialogs (first line)
+		textColorArray = newArray(nameChannelArray.length);
+		for (c = 0; c < nameChannelArray.length; c++) {
+			textColorArray[c] = runMacro(utilsDir + "getChannelTextColor.ijm", colorChannelArray[c]);
+		}
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 		print("Channels: ");
 		Array.print(nameChannelArray);
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
 	}
-
-	function setChannelColor(colorChannelStr) {
-		// Display the current image with the color (LUT) chosen for the channel at the start of the project
-		// (only the display changes, not the pixel values)
-		lutArray = getList("LUTs");
-		for (l = 0; l < lutArray.length; l++) {
-			if (lutArray[l] == colorChannelStr) run(colorChannelStr);
-		}
-	}
-
-	//------------------------------------------------------------
-	// 3.3 Tools
 
 	function isInArray(valueStr, inputArray) {
 		// Return 1 if valueStr is an element of inputArray

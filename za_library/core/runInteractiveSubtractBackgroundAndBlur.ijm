@@ -9,7 +9,8 @@
  *
  * @usage       retStr = runMacro(coreDir + "runInteractiveSubtractBackgroundAndBlur.ijm", modeStr + "||" + imgTitleBeforeStr + "||" +
  *                                imgTitleAfterStr + "||" + subtBackgroundSigmaNum + "||" + subtBackgroundOptStr + "||" +
- *                                blurSigmaNum + "||" + possibleActionStr);
+ *                                blurSigmaNum + "||" + possibleActionStr +
+ *                                "||" + channelLabelStr + "||" + textColorStr);
  *
  * @param modeStr                 "setup" or "batch"
  * @param imgTitleBeforeStr       title of the input image
@@ -18,6 +19,9 @@
  * @param subtBackgroundOptStr    options of Subtract Background: "none" or words among light, create, sliding, disable
  * @param blurSigmaNum            sigma of the Gaussian blur (0 = no blur)
  * @param possibleActionStr       actions proposed to the user, separated by "," ("Next Step: ...,Previous Step: ...")
+ * @param channelLabelStr    (optional) first line of the dialogs: name of the channel/marker (e.g. "Channel: DAPI";
+ *                           "-": none)
+ * @param textColorStr       (optional) color of this line (e.g. "#0000FF", see utils/getChannelTextColor; default: black)
  *
  * @return      setup mode: choice (lower case) || subtBackgroundSigmaNum || subtBackgroundOptStr || blurSigmaNum, or "stop macro"
  *              batch mode: nothing
@@ -33,6 +37,7 @@
 // 3. Functions
 
 var macroNameStr = "runInteractiveSubtractBackgroundAndBlur"; // name of the macro: shows in the Debug window where the code stopped
+var channelLabelStr, textColorStr; // first line of the dialogs: name of the channel/marker, and its color
 var subtBackgroundSigmaNum, subtBackgroundOptStr, blurSigmaNum;
 
 macro "runInteractiveSubtractBackgroundAndBlur" {
@@ -55,6 +60,12 @@ macro "runInteractiveSubtractBackgroundAndBlur" {
 	blurSigmaNum = parseFloat(argArray[5]);
 	if (isNaN(blurSigmaNum)) blurSigmaNum = 0;
 	possibleActionArray = split(argArray[6], ",");
+	channelLabelStr = "-";
+	textColorStr = "black";
+	if (argArray.length > 8) {
+		channelLabelStr = argArray[7];
+		textColorStr = argArray[8];
+	}
 	possibleActionArray[possibleActionArray.length] = "Stop Macro";
 
 	// Note: a comparison cannot be assigned directly to an array element (arr[0] = a >= 0 -> error)
@@ -81,6 +92,7 @@ macro "runInteractiveSubtractBackgroundAndBlur" {
 
 		Dialog.createNonBlocking("Step: Subtract Background / Add Blur");
 		Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+		if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
 		Dialog.addMessage("Subtract the background and/or blur the image.");
 		Dialog.addMessage("You can try the settings on the image with the ImageJ menus, then report them below.");
 		Dialog.addMessage("----------------------------------------------------------------");
