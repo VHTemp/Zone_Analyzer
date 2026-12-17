@@ -3,7 +3,9 @@
  * @location    Fiji/plugins/Zone_Analyzer/SOI_segmentation/
  * @description Script of the Zone Analyzer menu used to define the Signals Of Interest (SOI) with a Trainable Weka
  *              Segmentation (TWS) model trained with Weka_training. The model is loaded only once; then, for each image:
- *                1. the image is prepared as the training images (channels merged...)
+ *                1. the image is prepared as the training images: channels kept or merged (prepareWekaImage), then the
+ *                   preparation saved with the model (runInteractiveWekaPreprocessing in batch mode: color correction,
+ *                   brightness, subtract background and blur). Models of previous versions: no preparation.
  *                2. the probability maps are computed (applyClassifier) and temporarily saved in SOI/ProbaMaps/
  *                3. the probability map of each chosen class is segmented with runInteractiveSegmentation
  *                   (threshold, analyze particles): setup mode (settings checked/defined) or batch mode
@@ -44,7 +46,7 @@ var coreDir, utilsDir;
 var imgDir, parentDir, settingDir, soiSettingDir, soiDir, probaMapsDir, tempInputDir;
 var modelDir, modelNameStr, modelPath;
 var nameChannelArray, useForTrainingArray, colorChannelArray, convertToRgbStr, classArray, segClassArray;
-var twsTitleStr, modeStr;
+var twsTitleStr, modeStr, imageTypeStr, usedNameStr, isPreprocessingUsed;
 
 macro "Weka_segmentation" {
 	//===========================================================//
@@ -205,6 +207,37 @@ macro "Weka_segmentation" {
 		convertToRgbStr = getSettingField(settingStr, "convertToRGB");
 		classArray = split(getSettingField(settingStr, "classList"), ",");
 		if (classArray.length == 0) stopMacro("No class found in the settings of the model.");
+
+		// Preparation of the images saved with the model (models of previous versions: no preparation)
+		isPreprocessingUsed = 0;
+		if (File.exists(modelDir + "preprocessingSetting.csv")) isPreprocessingUsed = 1;
+		else print("Model of a previous version: the images are not prepared (color correction, brightness...)");
+		imageTypeStr = getImageType();
+		usedNameStr = getUsedChannelNames();
+		print("Type of the images used by Weka: " + imageTypeStr);
+	}
+
+	function getImageType() {
+		// Type of the images used by Weka: "rgb" (RGB images), "grayscale" (one channel) or "composite" (channels merged)
+		if (nameChannelArray[0] == "RGB") return "rgb";
+		useCountInt = 0;
+		for (c = 0; c < useForTrainingArray.length; c++) {
+			if (parseInt(useForTrainingArray[c]) == 1) useCountInt++;
+		}
+		if (useCountInt == 1) return "grayscale";
+		return "composite";
+	}
+
+	function getUsedChannelNames() {
+		// Names of the channels used, separated by "," ("-" if there is no channel to merge)
+		if (nameChannelArray[0] == "RGB") return "-";
+		usedArray = newArray();
+		for (c = 0; c < useForTrainingArray.length; c++) {
+			if (parseInt(useForTrainingArray[c]) == 1) usedArray[usedArray.length] = nameChannelArray[c];
+		}
+		if (usedArray.length < 2) return "-";
+		usedStr = String.join(usedArray, ",");
+		return usedStr;
 	}
 
 	function chooseClasses() {
@@ -289,6 +322,11 @@ macro "Weka_segmentation" {
 		preparedTitleStr = runMacro(coreDir + "prepareWekaImage.ijm", imgDir + imgTitle + "||" + String.join(nameChannelArray, ",") + "||" +
 									String.join(useForTrainingArray, ",") + "||" + String.join(colorChannelArray, ",") + "||" + convertToRgbStr);
 		if (isStopRequested(preparedTitleStr)) stopFromCalledMacro(preparedTitleStr);
+		if (isPreprocessingUsed) {
+			preparedTitleStr = runMacro(coreDir + "runInteractiveWekaPreprocessing.ijm", preparedTitleStr + "||" + modelDir + "||batch||" +
+										imageTypeStr + "||" + usedNameStr);
+			if (isStopRequested(preparedTitleStr)) stopFromCalledMacro(preparedTitleStr);
+		}
 		return preparedTitleStr;
 	}
 

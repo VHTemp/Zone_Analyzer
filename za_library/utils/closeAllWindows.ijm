@@ -33,5 +33,10 @@ macro "closeAllWindows" {
 		if (windowArray[w] == "Log" || windowArray[w] == "Debug" || windowArray[w] == "Exception") continue;
 		close(windowArray[w]);
 	}
+	// close("Threshold Color") does not close the window of the Color Threshold: it is selected and closed
+	if (isOpen("Threshold Color")) {
+		selectWindow("Threshold Color");
+		run("Close");
+	}
 	print("All windows/images were closed");
 }

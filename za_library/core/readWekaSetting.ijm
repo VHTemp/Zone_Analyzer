@@ -6,7 +6,9 @@
  *
  * @usage       settingStr = runMacro(coreDir + "readWekaSetting.ijm", modelDir);
  *              Fields (separated by "||"), values separated by ",":
- *                nameChannels=DAPI,GFP||useForTraining=1,0||colorChannel=Blue,Green||convertToRGB=stack image||classList=Nuclei,Background
+ *                nameChannels=DAPI,GFP||useForTraining=1,1||colorChannel=Magenta,Green||convertToRGB=composite||classList=Nuclei,Background
+ *              convertToRGB: "rgb image" (RGB images), "composite" (2 or 3 channels merged), "single channel" (one channel),
+ *              or, for the models of previous versions, "rgb image" / "stack image" (channels merged)
  *
  * @param modelDir  folder of the Weka model (ending with "_WekaModel/")
  *
@@ -65,7 +67,7 @@ macro "readWekaSetting" {
 	if (nameChannelArray[0] == "RGB") convertToRgbStr = "rgb image";
 	if (Table.columnExists("convertToRGB", tableNameStr)) {
 		valueStr = toLowerCase(Table.getString("convertToRGB", 0, tableNameStr));
-		if (valueStr == "rgb image" || valueStr == "stack image") convertToRgbStr = valueStr;
+		if (valueStr == "rgb image" || valueStr == "stack image" || valueStr == "composite" || valueStr == "single channel") convertToRgbStr = valueStr;
 	}
 	classArray = getColumnValues("classList", -1);
 	close(tableNameStr);

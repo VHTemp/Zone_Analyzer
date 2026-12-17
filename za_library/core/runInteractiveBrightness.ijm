@@ -100,7 +100,18 @@ macro "runInteractiveBrightness" {
 	if (modeStr == "batch") {
 		print("Step: Adjust brightness...");
 		selectImage(imgTitleBeforeStr);
-		setMinAndMax(minBrightnessNum, maxBrightnessNum);
-		if (bitDepth() != 24) run("Apply LUT");
+		if (bitDepth() == 24) {
+			// RGB image: setMinAndMax changes the pixel values, but first restores the last snapshot of the image
+			// (ColorProcessor.reset): the changes made in place by the previous steps (e.g. color correction) would be
+			// lost. It is applied on a copy (without snapshot), which is then copied into the image.
+			run("Select None");
+			run("Duplicate...", "title=brightness_tmp");
+			setMinAndMax(minBrightnessNum, maxBrightnessNum);
+			imageCalculator("Copy", imgTitleBeforeStr, "brightness_tmp");
+			close("brightness_tmp");
+		} else {
+			setMinAndMax(minBrightnessNum, maxBrightnessNum);
+			run("Apply LUT");
+		}
 	}
 }

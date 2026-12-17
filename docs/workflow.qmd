@@ -47,27 +47,54 @@ Remote red, border zones green, tissue/section cyan).
 
 | Script | Images | Method |
 |---|---|---|
-| Interactive segmentation (grayscale) | grayscale, one or several channels | brightness, subtract background and blur, threshold, analyze particles |
-| Interactive segmentation (RGB) | RGB (e.g. histology) | color threshold, analyze particles |
-| Weka training | all | training of a Trainable Weka Segmentation model |
-| Weka segmentation | all | probability maps of the model, threshold, analyze particles |
-| StarDist segmentation | grayscale (one model per channel) or RGB | brightness, subtract background and blur (grayscale only, optional), StarDist 2D (objects with a star-convex shape: nuclei, cells), filter by size |
+| Interactive segmentation | grayscale, one or several channels | brightness, subtract background and blur, threshold, analyze particles |
+| | RGB (e.g. histology), one or several markers | color correction, brightness, subtract background and blur, color threshold, analyze particles |
+| Weka training | RGB, one channel, or 2-3 channels merged into one RGB image | preparation of the images (color correction, brightness, subtract background and blur), training of a Trainable Weka Segmentation model |
+| Weka segmentation | as the model | preparation saved with the model, probability maps, threshold, analyze particles |
+| StarDist segmentation | grayscale, one model per channel | brightness, subtract background and blur (optional), StarDist 2D (objects with a star-convex shape: nuclei, cells), filter by size |
+| | RGB (e.g. histology), one or several markers, one model per marker | color correction, brightness, subtract background and blur, StarDist 2D, filter by size |
+
+Interactive segmentation and StarDist segmentation detect the type of the images of the project (`general_setting.csv`)
+and run the grayscale or the RGB version (`za_library/SOI_Segmentation/`): the user does not choose. Below, "(grayscale)"
+and "(RGB)" name these versions.
 
 The settings are defined interactively on a few images (setup mode), then applied to all images.
 The SOI are saved in `SOI/<image>/<SOI name>.zip` (`<SOI name>_abs.txt` if there is no signal).
 
-StarDist segmentation uses the 3 models of the StarDist plugin (Versatile (fluorescent nuclei), Versatile (H&E nuclei),
-DSB 2018) and the models added by the user to the folder of the StarDist models. This folder is shared by all the
-projects: by default `Fiji.app/za_models/StarDist/`, or another folder chosen in the script (e.g. on a server),
-saved in the ImageJ preferences. A model trained in Python is exported for Fiji (`model.export_TF()`), then added
-with "Add A Model": the `.zip` file is copied as `<name>.zip`, and the file `thresholds.json` of the same folder
-(thresholds optimized during the training) as `<name>_thresholds.json`. In the setup mode, each channel goes through
-3 steps (brightness, subtract background and blur, StarDist), with "Next Step" / "Previous Step" as in Interactive
-segmentation (grayscale); a final dialog proposes to open the next image/channel or to go back to one of the steps.
-An RGB image goes directly to StarDist (the H&E model needs the RGB image). In the StarDist step, the result of new
-settings ("Reset") is shown above the result of the previous settings. The thresholds are either optimized for the model
-(fixed values) or custom (entered by the user); the image is always normalized. The SOI are named `<channel>_StarDist` by default:
-with this name, the SOI is linked to its channel in Segmentation Viewer and Colocalization analysis.
+Weka training uses RGB images, one channel (grayscale image), or 2 or 3 channels merged into one RGB image, each channel
+with a color chosen by the user (saved in `za_setting/SOI/weka/speColor_<channels>.csv`). The colors must be different
+enough to be separated in the RGB image (angle between the colors of at least 55 degrees, 3 independent colors): Red +
+Green + Blue keeps the channels fully separated; other colors can be used (e.g. Magenta + Green). To segment several
+channels independently, one model is trained per channel. Before Weka, the images are prepared: display range of each
+merged channel (the same for all the images), color correction (RGB), brightness, subtract background and blur. The
+preparation is defined on the first image of a new model and saved with the model: Weka segmentation applies it to
+each image. The models of previous versions are used without preparation.
+
+Interactive segmentation (RGB) works like Interactive segmentation (grayscale), with one set of settings per marker.
+Its first step corrects the colors (white balance): the background (bright area without tissue) is detected
+automatically (Gaussian blur, automatic threshold, by default Huang, background shrunk away from the tissue) and used as
+a gray reference. The colors are not corrected if no background is found, or if the background found is too colored
+(gain above 1.5: probably tissue, when the image has no background). On a dark background (fluorescence: median of the
+8-bit image below 80), the step is skipped without dialog. The image stays RGB until the color threshold
+step (Color Threshold of ImageJ).
+
+StarDist segmentation (grayscale) uses the 2 models of the StarDist plugin trained on fluorescence images (Versatile
+(fluorescent nuclei), DSB 2018) and the models of `za_models/StarDist/grayscale/`. StarDist segmentation (RGB) uses the
+model of the plugin trained on histology images (Versatile (H&E nuclei)) and the models of `za_models/StarDist/rgb/`.
+The folder of the StarDist models is shared by all the projects: by default `Fiji.app/za_models/StarDist/`, or another
+folder chosen in the script (e.g. on a server), saved in the ImageJ preferences; its sub-folders `grayscale/` and `rgb/`
+are created the first time StarDist is used. A model trained in Python is exported for Fiji (`model.export_TF()`), then
+added with "Add A Model" (to the folder of the type of image of the script): the `.zip` file is copied as `<name>.zip`,
+and the file `thresholds.json` of the same folder (thresholds optimized during the training) as `<name>_thresholds.json`.
+In the setup mode, each channel (grayscale) goes through 3 steps (brightness, subtract background and blur, StarDist),
+and each marker (RGB) through 4 steps (color correction, brightness, subtract background and blur, StarDist), with
+"Next Step" / "Previous Step" as in Interactive segmentation; a final dialog proposes to open the next image/channel
+(or marker) or to go back to one of the steps. In the StarDist step, the result of new settings ("Reset") is shown above
+the result of the previous settings. The thresholds are either optimized for the model (fixed values) or custom (entered
+by the user); the image is always normalized. On grayscale images, the SOI are named `<channel>_StarDist` by default:
+with this name, the SOI is linked to its channel in Segmentation Viewer and Colocalization analysis. On RGB images, the
+first marker is named `Nuclei_StarDist` by default; the names of the markers of StarDist segmentation (RGB) and of
+Interactive segmentation (RGB) must be different (their SOI are in the same folder).
 
 ## 3. Quantification
 

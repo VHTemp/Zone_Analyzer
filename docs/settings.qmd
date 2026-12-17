@@ -30,9 +30,11 @@ Created the first time a project is used (one row per channel).
 |---|---|
 | `thresholdSetting.csv` | segmentation settings of each channel (Interactive segmentation (grayscale)), see below |
 | `usedChannels.csv` | channels chosen for the segmentation |
-| `colorThresholdSetting.csv` | color threshold of each marker (Interactive segmentation (RGB)), see below |
+| `RGB/` | `rgbThresholdSetting.csv` (see below) and `usedMarkers.csv` (markers chosen, column `marker`) of Interactive segmentation (RGB) |
+| `colorThresholdSetting.csv` | record of the settings of the previous versions of Interactive segmentation (RGB) (version 1.0); its markers are proposed the first time the new version is used |
 | `<name>_WekaModel/` | Weka model, see below |
-| `StarDist/` | `starDistSetting.csv` (see below), `thresholdSetting.csv` (brightness, background and blur, same columns as above) and `usedChannels.csv` of StarDist segmentation |
+| `weka/speColor_<channels>.csv` | colors chosen for channels merged into one RGB image for Weka (`<channels>` = names of the channels separated by `-`); columns `channel`, `color`; proposed again when the same channels are merged |
+| `StarDist/` | grayscale images: `starDistSetting.csv` (see below), `thresholdSetting.csv` (brightness, background and blur, same columns as above) and `usedChannels.csv` of StarDist segmentation (grayscale); RGB images: `starDistSetting.csv` (one row per marker), `rgbThresholdSetting.csv` (color correction, brightness, background and blur, same columns as in `RGB/`) and `usedMarkers.csv` (markers chosen, column `marker`) of StarDist segmentation (RGB) |
 
 ### `Colocalization/`
 
@@ -71,37 +73,64 @@ Settings of `runInteractiveSegmentation`, one row per channel (or per Weka class
 | `edgesExclusion` | analyze particles | 1 = particles on the edges excluded |
 | `holesInclusion` | analyze particles | 1 = holes included in the particles |
 
-### `colorThresholdSetting.csv`
+### `SOI/RGB/rgbThresholdSetting.csv`
 
-Settings of Interactive segmentation (RGB), one row per marker (record of the settings used).
+Settings of `runInteractiveRGBSegmentation` (Interactive segmentation (RGB)), one row per marker.
 
-| Column | Description |
-|---|---|
-| `marker` | name of the marker |
-| `colorSpace` | HSB, RGB, Lab or YUV |
-| `blurSigma` | sigma of the Gaussian blur |
-| `top`, `middle`, `bottom` | filter and threshold of each panel of the Color Threshold: `Pass\|min\|max` or `Stop\|min\|max` |
-| `minSize`, `maxSize`, `minCircularity`, `maxCircularity` | settings of Analyze Particles |
-| `watershed`, `edgesExclusion`, `holesInclusion` | 1 = yes, 0 = no |
+| Column | Step | Description |
+|---|---|---|
+| `marker` | | name of the marker (= name of its SOI) |
+| `colorBalance` | color correction | 1 = the colors are corrected (white balance on the background), 0 = no correction (also when the background is dark: step skipped) |
+| `colorBalanceSigma` | color correction | sigma of the Gaussian blur used to detect the background (pixels) |
+| `colorBalanceMethod` | color correction | automatic threshold method used to detect the background (e.g. Huang) |
+| `colorBalanceShrink` | color correction | the background is shrunk by this distance (pixels) to stay away from the tissue |
+| `minBrightness`, `maxBrightness` | brightness | display range applied to the image (3 channels) |
+| `subtBackgroundSigma` | subtract background | rolling ball radius (pixels), 0 = no subtraction |
+| `subtBackgroundOptStr` | subtract background | options: light, create, sliding, disable (or none) |
+| `blurSigma` | blur | sigma of the Gaussian blur, 0 = no blur |
+| `colorSpace` | RGB threshold | HSB, RGB, Lab or YUV |
+| `topPanel`, `middlePanel`, `bottomPanel` | RGB threshold | filter and threshold of each panel of the Color Threshold: `Pass\|min\|max` or `Stop\|min\|max` |
+| `watershedFillHole` | RGB threshold | None, Watershed, Fill Hole, or both (in the chosen order) |
+| `minSize`, `maxSize` | analyze particles | size of the particles (calibrated unit^2) |
+| `minCircularity`, `maxCircularity` | analyze particles | circularity of the particles (0-1) |
+| `edgesExclusion` | analyze particles | 1 = particles on the edges excluded |
+| `holesInclusion` | analyze particles | 1 = holes included in the particles |
 
 ### Weka model (`SOI/<name>_WekaModel/`)
 
 | File | Description |
 |---|---|
-| `trainingSetting.csv` | `nameChannels`, `useForTraining` (1/0), `colorChannel`, `convertToRGB` (rgb image / stack image), `classList` |
+| `trainingSetting.csv` | `nameChannels`, `useForTraining` (1/0), `colorChannel`, `convertToRGB` (`rgb image`: RGB images; `single channel`: one channel; `composite`: 2 or 3 channels merged into one RGB image; `stack image`: previous versions), `classList` |
+| `preprocessingSetting.csv` | preparation of the images before Weka (see below); models of previous versions: no file, no preparation |
 | `<name>_WekaModel.arff` | training data |
 | `<name>_WekaModel.model` | classifier |
 | `thresholdSetting.csv` | segmentation settings of each class (Weka segmentation) |
 
+### `preprocessingSetting.csv` (Weka model)
+
+Preparation of the images before Weka (`runInteractiveWekaPreprocessing`), defined on the first image of a new model and
+applied to all the images of the model (training and segmentation). One row.
+
+| Column | Step | Description |
+|---|---|---|
+| `imageType` | | `grayscale` (one channel), `rgb` (RGB image) or `composite` (2 or 3 channels merged) |
+| `channels` | | channels merged, separated by `\|` (`-` otherwise) |
+| `channelMin`, `channelMax` | channels (composite) | display range of each channel, separated by `\|`, used to convert the merged channels to RGB |
+| `colorBalance`, `colorBalanceSigma`, `colorBalanceMethod`, `colorBalanceShrink` | color correction (rgb, composite) | as in `rgbThresholdSetting.csv` (0 if the background is dark) |
+| `minBrightness`, `maxBrightness` | brightness (grayscale, rgb) | display range applied to the image |
+| `subtBackgroundSigma`, `subtBackgroundOptStr`, `blurSigma` | subtract background and blur | as in `thresholdSetting.csv` |
+
 ### `SOI/StarDist/starDistSetting.csv`
 
-Settings of `runInteractiveStarDist` (StarDist segmentation), one row per channel.
+Settings of `runInteractiveStarDist` (step "stardist" of StarDist segmentation), one row per channel (grayscale images)
+or per marker (RGB images). The other steps are saved in `thresholdSetting.csv` (grayscale) or `rgbThresholdSetting.csv`
+(RGB) of the same folder.
 
 | Column | Description |
 |---|---|
-| `channel` | name of the channel (`RGB` for RGB images) |
+| `channel` | name of the channel (RGB images: name of the marker) |
 | `soiName` | name of the SOI (default `<channel>_StarDist`) |
-| `model` | model of the StarDist plugin, or model of the folder of the StarDist models (`<model>.zip`) |
+| `model` | model of the StarDist plugin for the type of image, or model of the folder of the StarDist models (`<type>/<model>.zip`) |
 | `modelFile`, `modelFileSize`, `modelFileDate` | file of the model used (record; `StarDist plugin` for the models of the plugin) |
 | `normalizeInput` | always 1: the image is normalized with the percentiles below (record) |
 | `percentileLow`, `percentileHigh` | percentiles of the pixel values used for the normalization |
@@ -111,19 +140,20 @@ Settings of `runInteractiveStarDist` (StarDist segmentation), one row per channe
 | `customProbThresh`, `customNmsThresh` | last thresholds entered by the user (proposed again in the dialog) |
 | `nTiles` | number of tiles (0 = automatic: one tile per 2048 x 2048 pixels) |
 | `excludeBoundary` | objects closer to the border of the image than this distance (pixels) are excluded |
-| `convertRgbTo8bit` | 1 = the RGB image is converted to 8-bit (models trained on fluorescence images) |
 | `minSize`, `maxSize` | size of the objects kept (calibrated unit^2) |
 | `date` | date of the settings |
 
 ### Folder of the StarDist models (all the projects)
 
 By default `Fiji.app/za_models/StarDist/` (another folder can be chosen in StarDist segmentation; it is saved in the
-ImageJ preferences, key `za.stardist.modelDir`).
+ImageJ preferences, key `za.stardist.modelDir`). It contains one sub-folder per type of image, both created the first
+time StarDist is used (`core/manageStarDistModels`): `grayscale/` (models trained on single-channel images, used by
+StarDist segmentation (grayscale)) and `rgb/` (models trained on RGB images, used by StarDist segmentation (RGB)).
 
 | File | Description |
 |---|---|
-| `<model>.zip` | model trained in Python and exported for Fiji (`model.export_TF()`) |
-| `<model>_thresholds.json` | (optional) probability and overlap thresholds optimized during the training (`thresholds.json`) |
+| `<type>/<model>.zip` | model trained in Python and exported for Fiji (`model.export_TF()`); `<type>` = `grayscale` or `rgb` |
+| `<type>/<model>_thresholds.json` | (optional) probability and overlap thresholds optimized during the training (`thresholds.json`) |
 
 ## Results (`Quantification/`)
 

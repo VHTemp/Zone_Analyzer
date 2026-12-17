@@ -1,9 +1,10 @@
 /**
  * @name        runInteractiveStarDist
  * @location    Fiji/macros/za_library/core/
- * @description Step "stardist" of runInteractiveSegmentation: interactive (setup mode) or automatic (batch mode)
- *              segmentation of an image with StarDist 2D (objects with a star-convex shape: nuclei, cells). The
- *              objects detected are put in the ROI Manager, then filtered by size.
+ * @description Step "stardist" of runInteractiveSegmentation (grayscale images) and of runInteractiveRGBSegmentation
+ *              (RGB images): interactive (setup mode) or automatic (batch mode) segmentation of an image with StarDist
+ *              2D (objects with a star-convex shape: nuclei, cells). The objects detected are put in the ROI Manager,
+ *              then filtered by size.
  *                - setup mode: the user chooses the model and the settings (percentiles of the normalization,
  *                  thresholds optimized for the model or custom thresholds, size filter...). The result is shown above
  *                  the result of the previous settings ("Reset"), until the user leaves the step ("Next Step: ..." or
@@ -11,9 +12,12 @@
  *                  The image is always normalized (needed by the models). If settings already exist for the channel,
  *                  StarDist is run with them first.
  *                - batch mode: the saved settings are applied.
- *              The models are the 3 models of the StarDist plugin and the models of the folder of the StarDist
- *              models (see listStarDistModels). StarDist is not run in batch mode (hidden images): the image
- *              given to StarDist is a copy shown for a short time.
+ *              The models depend on the type of the image (see listStarDistModels):
+ *                - grayscale image: Versatile (fluorescent nuclei), DSB 2018 (from StarDist 2D paper) and the models of
+ *                  modelDir (za_models/StarDist/grayscale/)
+ *                - RGB image: Versatile (H&E nuclei) and the models of modelDir (za_models/StarDist/rgb/)
+ *              StarDist is not run in batch mode (hidden images): the image given to StarDist is a copy shown for a
+ *              short time.
  *
  * @usage       retStr = runMacro(coreDir + "runInteractiveStarDist.ijm", imgTitleBeforeStr + "||" + settingDir + "||" + modeStr + "||" +
  *                                nameChannel + "||" + soiName + "||" + modelDir + "||" + imgTitleAfterStr + "||" + possibleActionStr);
@@ -25,7 +29,7 @@
  * @param modeStr      "setup" or "batch"
  * @param nameChannel  name of the channel: name of the row in starDistSetting.csv
  * @param soiName      name of the SOI (recorded in starDistSetting.csv)
- * @param modelDir     folder of the StarDist models added by the user
+ * @param modelDir     folder of the StarDist models added by the user for this type of image (see manageStarDistModels)
  * @param imgTitleAfterStr   title of the image showing the result (setup mode)
  * @param possibleActionStr  actions proposed after the step (setup mode), separated by ",", e.g.
  *                           "Next Step: <name>,Previous Step: <name>". "Reset" and "Stop Macro" are added.
@@ -58,7 +62,7 @@ var tableNameStr = "starDistSetting.csv";
 var modelArray, isRgbImg, unitStr;
 var modelStr, percentileLowNum, percentileHighNum;
 var thresholdModeStr, probThreshNum, nmsThreshNum, optProbThreshNum, optNmsThreshNum, customProbThreshNum, customNmsThreshNum;
-var nTilesInt, excludeBoundaryInt, isRgbConverted, minSizeStr, maxSizeStr;
+var nTilesInt, excludeBoundaryInt, minSizeStr, maxSizeStr;
 
 macro "runInteractiveStarDist" {
 	//===========================================================//
@@ -106,7 +110,10 @@ macro "runInteractiveStarDist" {
 	isRgbImg = bitDepth() == 24;
 	getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
 
-	modelArray = split(runMacro(coreDir + "listStarDistModels.ijm", modelDir), "(\\|\\|)");
+	// Models for this type of image
+	imageTypeStr = "grayscale";
+	if (isRgbImg) imageTypeStr = "rgb";
+	modelArray = split(runMacro(coreDir + "listStarDistModels.ijm", modelDir + "||" + imageTypeStr), "(\\|\\|)");
 
 	//------------------------------------------------------------
 	// 1.3 Load the settings of this channel if they exist, otherwise initialize them
@@ -193,7 +200,6 @@ macro "runInteractiveStarDist" {
 		applyThresholdMode();
 		nTilesInt = round(getNumSetting("nTiles", rowInt, 0));
 		excludeBoundaryInt = round(getNumSetting("excludeBoundary", rowInt, 2));
-		isRgbConverted = getNumSetting("convertRgbTo8bit", rowInt, 0) == 1;
 		minSizeStr = getStrSetting("minSize", rowInt, "0");
 		maxSizeStr = getStrSetting("maxSize", rowInt, "Infinity");
 		summaryStr = getSettingSummary();
@@ -213,7 +219,9 @@ macro "runInteractiveStarDist" {
 	function getNumSetting(columnNameStr, rowInt, defaultNum) {
 		// Number of a cell of starDistSetting.csv, or defaultNum if the column is missing or the cell is not a number
 		if (!Table.columnExists(columnNameStr, tableNameStr)) return defaultNum;
-		valueNum = parseFloat(Table.getString(columnNameStr, rowInt, tableNameStr));
+		// Table.get first: Table.getString writes a number read from a .csv file with 3 decimals only
+		valueNum = Table.get(columnNameStr, rowInt, tableNameStr);
+		if (isNaN(valueNum)) valueNum = parseFloat(Table.getString(columnNameStr, rowInt, tableNameStr));
 		if (isNaN(valueNum)) return defaultNum;
 		return valueNum;
 	}
@@ -223,7 +231,6 @@ macro "runInteractiveStarDist" {
 		print("Initialize variables");
 		if (isRgbImg) modelStr = "Versatile (H&E nuclei)";
 		else modelStr = "Versatile (fluorescent nuclei)";
-		isRgbConverted = 0;
 		percentileLowNum = 1;
 		percentileHighNum = 99.8;
 		thresholdModeStr = "optimized";
@@ -276,10 +283,22 @@ macro "runInteractiveStarDist" {
 		Table.set("customNmsThresh", rowInt, d2s(customNmsThreshNum, 6), tableNameStr);
 		Table.set("nTiles", rowInt, nTilesInt, tableNameStr);
 		Table.set("excludeBoundary", rowInt, excludeBoundaryInt, tableNameStr);
-		Table.set("convertRgbTo8bit", rowInt, isRgbConverted, tableNameStr);
 		Table.set("minSize", rowInt, minSizeStr, tableNameStr);
 		Table.set("maxSize", rowInt, maxSizeStr, tableNameStr);
 		Table.set("date", rowInt, dateStr, tableNameStr);
+		// Table.open reads the thresholds of the other rows as numbers, and Table.save writes numbers with 3 decimals
+		// only: they are written again as text
+		for (r = 0; r < Table.size(tableNameStr); r++) {
+			if (r == rowInt) continue;
+			Table.set("percentileLow", r, d2s(Table.get("percentileLow", r, tableNameStr), 3), tableNameStr);
+			Table.set("percentileHigh", r, d2s(Table.get("percentileHigh", r, tableNameStr), 3), tableNameStr);
+			Table.set("probThresh", r, d2s(Table.get("probThresh", r, tableNameStr), 6), tableNameStr);
+			Table.set("nmsThresh", r, d2s(Table.get("nmsThresh", r, tableNameStr), 6), tableNameStr);
+			if (Table.columnExists("customProbThresh", tableNameStr)) {
+				Table.set("customProbThresh", r, d2s(Table.get("customProbThresh", r, tableNameStr), 6), tableNameStr);
+				Table.set("customNmsThresh", r, d2s(Table.get("customNmsThresh", r, tableNameStr), 6), tableNameStr);
+			}
+		}
 		Table.update(tableNameStr);
 		Table.save(settingDir + tableNameStr, tableNameStr);
 		close(tableNameStr);
@@ -294,7 +313,6 @@ macro "runInteractiveStarDist" {
 					 "   |   Thresholds (" + thresholdModeStr + "): probability " + d2s(probThreshNum, 4) + ", overlap " + d2s(nmsThreshNum, 4) + "\n" +
 					 "Tiles: " + getTilesText() + "   |   Boundary exclusion: " + excludeBoundaryInt + " px" +
 					 "   |   Size: " + minSizeStr + " - " + maxSizeStr + " " + unitStr + "^2";
-		if (isRgbImg && isRgbConverted) summaryStr = summaryStr + "   |   RGB converted to 8-bit";
 		return summaryStr;
 	}
 
@@ -330,7 +348,6 @@ macro "runInteractiveStarDist" {
 		Dialog.addMessage("Advanced:");
 		Dialog.addNumber("Number of tiles (0 = automatic):", nTilesInt, 0, 6, "");
 		Dialog.addNumber("Boundary exclusion:", excludeBoundaryInt, 0, 6, "pixels");
-		if (isRgbImg) Dialog.addCheckbox("Convert the RGB image to 8-bit (needed by the fluorescence models)", isRgbConverted);
 		Dialog.addMessage(lineStr);
 		Dialog.addMessage("Filter of the objects detected (size):");
 		Dialog.addString("Minimal size (" + unitStr + "^2):", minSizeStr);
@@ -346,7 +363,6 @@ macro "runInteractiveStarDist" {
 		customNmsThreshNum = Dialog.getNumber();
 		nTilesInt = round(Dialog.getNumber());
 		excludeBoundaryInt = round(Dialog.getNumber());
-		if (isRgbImg) isRgbConverted = Dialog.getCheckbox();
 		minSizeStr = String.trim(Dialog.getString());
 		maxSizeStr = String.trim(Dialog.getString());
 		if (minSizeStr == "") minSizeStr = "0";
@@ -376,21 +392,6 @@ macro "runInteractiveStarDist" {
 			return 0;
 		}
 
-		// Type of image needed by the models of the plugin
-		if (modelStr == "Versatile (H&E nuclei)") {
-			if (!isRgbImg) {
-				showMessage("Zone Analyzer", "The model 'Versatile (H&E nuclei)' needs RGB images (histology).\nPlease choose another model.");
-				return 0;
-			}
-			if (isRgbConverted) {
-				print("The model 'Versatile (H&E nuclei)' needs the RGB image: the image is not converted to 8-bit");
-				isRgbConverted = 0;
-			}
-		}
-		if (isRgbImg && !isRgbConverted && isFluorescenceModel(modelStr)) {
-			print("The model " + modelStr + " needs a single-channel image: the RGB image is converted to 8-bit");
-			isRgbConverted = 1;
-		}
 		print("Settings chosen for " + nameChannel + ":");
 		summaryStr = getSettingSummary();
 		print(summaryStr);
@@ -404,13 +405,6 @@ macro "runInteractiveStarDist" {
 		// 1 if the model is one of the 3 models of the StarDist plugin
 		if (modelName == "Versatile (fluorescent nuclei)") return 1;
 		if (modelName == "Versatile (H&E nuclei)") return 1;
-		if (modelName == "DSB 2018 (from StarDist 2D paper)") return 1;
-		return 0;
-	}
-
-	function isFluorescenceModel(modelName) {
-		// 1 if the model is a model of the plugin trained on fluorescence images (one channel)
-		if (modelName == "Versatile (fluorescent nuclei)") return 1;
 		if (modelName == "DSB 2018 (from StarDist 2D paper)") return 1;
 		return 0;
 	}
@@ -596,7 +590,6 @@ macro "runInteractiveStarDist" {
 		selectImage(imgTitle);
 		run("Select None");
 		run("Duplicate...", "title=" + inputTitleStr);
-		if (isRgbImg && isRgbConverted) run("8-bit");
 		roiManager("reset");
 
 		argsStr = getStarDistArgs(inputTitleStr);

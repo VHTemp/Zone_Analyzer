@@ -5,19 +5,31 @@
  *              images of a project. The images are opened one after the other (random order, each image once);
  *              the user annotates them in the TWS window; the training data are saved after each image and the
  *              classifier is saved at the end. A previous model can be loaded to continue its training.
+ *              Images used by the model:
+ *                - RGB images: RGB image
+ *                - grayscale images: one channel (grayscale image), or 2 or 3 channels merged into one RGB image, each
+ *                  channel with a color chosen by the user (colors different enough to be separated; saved in
+ *                  za_setting/SOI/weka/speColor_<channels>.csv). To segment channels independently, train one model
+ *                  per channel.
+ *              Before Weka, the images are prepared (runInteractiveWekaPreprocessing): color correction, brightness,
+ *              subtract background and blur (display range of each channel for merged channels). The preparation is
+ *              defined on the first image of a new model, then applied to all the images (training and segmentation).
  *
  * @usage       Plugins > Zone Analyzer > SOI segmentation > Weka training
  *                1. Choose the folder containing the images.
  *                2. Choose an existing model or give the name of a new model.
- *                3. New model: choose the channels used for the training (multichannel images) and the classes
- *                   (class of interest, background...).
- *                4. Train the model in the TWS window, image after image.
+ *                3. New model: choose the channels used for the training (multichannel images: 1 to 3 channels, and
+ *                   their colors if several channels are merged) and the classes (class of interest, background...).
+ *                4. New model: define the preparation of the images on the first image.
+ *                5. Train the model in the TWS window, image after image.
  *
  * @param       none (the parameters are asked in dialogs)
  *
  * @return      nothing
  *
  * @output      za_setting/SOI/<name>_WekaModel/trainingSetting.csv : channels, colors, classes
+ *              za_setting/SOI/<name>_WekaModel/preprocessingSetting.csv : preparation of the images
+ *              za_setting/SOI/weka/speColor_<channels>.csv : colors of the merged channels
  *              za_setting/SOI/<name>_WekaModel/<name>_WekaModel.arff : training data
  *              za_setting/SOI/<name>_WekaModel/<name>_WekaModel.model : classifier
  *              HOW_TO_CITE.txt
@@ -32,14 +44,17 @@
 //    2.4 Training, image after image
 // 3. Functions
 //    3.1 Model and settings
-//    3.2 Trainable Weka Segmentation
-//    3.3 Tools
+//    3.2 Colors of the merged channels
+//    3.3 Trainable Weka Segmentation
+//    3.4 Tools
 
 var macroNameStr = "Weka_training"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir;
 var imgDir, parentDir, settingDir, soiSettingDir, modelDir, modelNameStr;
 var nameChannelArray, colorChannelArray, useForTrainingArray, convertToRgbStr, classArray;
-var isExistingModel, twsTitleStr;
+var isExistingModel, twsTitleStr, imageTypeStr;
+var lutNameArray, lutRedArray, lutGreenArray, lutBlueArray;
+var maxMergedChannelInt = 3; // channels merged into one RGB image: 3 at most (red, green and blue components)
 
 macro "Weka_training" {
 	//===========================================================//
@@ -100,6 +115,23 @@ macro "Weka_training" {
 	} else {
 		defineTrainingSetting(isRgb, channelsInt);
 	}
+	imageTypeStr = getImageType();
+	usedNameStr = getUsedChannelNames();
+	print("Type of the images used by Weka: " + imageTypeStr);
+
+	// Preparation of the images: defined on the first image of a new model, then applied to all the images.
+	// Model of a previous version (no preprocessingSetting.csv): the images are not prepared.
+	isPreprocessingUsed = 1;
+	isPreprocessingSetup = 0;
+	if (isExistingModel) {
+		if (!File.exists(modelDir + "preprocessingSetting.csv")) {
+			isPreprocessingUsed = 0;
+			print("Model of a previous version: the images are not prepared (color correction, brightness...)");
+		}
+	} else {
+		isPreprocessingSetup = 1;
+		File.delete(modelDir + "preprocessingSetting.csv");
+	}
 
 	//------------------------------------------------------------
 	// 2.4 Training, image after image (random order, each image used once)
@@ -134,6 +166,14 @@ macro "Weka_training" {
 		preparedTitleStr = runMacro(coreDir + "prepareWekaImage.ijm", imgDir + imgTitle + "||" + String.join(nameChannelArray, ",") + "||" +
 									String.join(useForTrainingArray, ",") + "||" + String.join(colorChannelArray, ",") + "||" + convertToRgbStr);
 		if (isStopRequested(preparedTitleStr)) stopFromCalledMacro(preparedTitleStr);
+		if (isPreprocessingUsed) {
+			preprocessModeStr = "batch";
+			if (isPreprocessingSetup) preprocessModeStr = "setup";
+			preparedTitleStr = runMacro(coreDir + "runInteractiveWekaPreprocessing.ijm", preparedTitleStr + "||" + modelDir + "||" +
+										preprocessModeStr + "||" + imageTypeStr + "||" + usedNameStr);
+			if (isStopRequested(preparedTitleStr)) stopFromCalledMacro(preparedTitleStr);
+			isPreprocessingSetup = 0;
+		}
 
 		// Trainable Weka Segmentation
 		selectImage(preparedTitleStr);
@@ -163,6 +203,7 @@ macro "Weka_training" {
 			Dialog.addMessage("This is the first image used for the training.");
 			Dialog.addMessage("First, go to the 'Settings' of the Weka window to choose the training features.");
 			Dialog.addMessage("Choose them carefully: you won't be able to change them after the first image.");
+			Dialog.addMessage("(Same for the preparation of the images: it is applied to all the images of the model.)");
 			Dialog.addMessage("Then train the model, and click on OK.");
 		} else {
 			Dialog.addMessage("Image n" + (trainingCountInt + 1) + ": " + imgTitle);
@@ -262,12 +303,14 @@ macro "Weka_training" {
 	}
 
 	function defineTrainingSetting(isRgb, channelsInt) {
-		// Channels used for the training (from general_setting.csv) and conversion to RGB
+		// Channels used for the training (from general_setting.csv): RGB image, one channel, or 2 or 3 channels
+		// merged into one RGB image with the colors chosen by the user
 		classArray = newArray();
 		if (isRgb) {
 			print("Define Weka setting for RGB images");
 			nameChannelArray = newArray("RGB");
 			useForTrainingArray = newArray(1);
+			useForTrainingArray[0] = 1;
 			colorChannelArray = newArray("Grays");
 			convertToRgbStr = "rgb image";
 			return;
@@ -275,7 +318,8 @@ macro "Weka_training" {
 		if (channelsInt == 1) {
 			print("Define Weka setting for single-channel images");
 			useForTrainingArray = newArray(1);
-			convertToRgbStr = "stack image";
+			useForTrainingArray[0] = 1;
+			convertToRgbStr = "single channel";
 			return;
 		}
 
@@ -286,8 +330,10 @@ macro "Weka_training" {
 			defaultArray = newArray(channelsInt);
 			Dialog.create("Channels For The Training");
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-			Dialog.addMessage("Choose the channel(s) used to train Weka:");
+			Dialog.addMessage("Choose the channel(s) used to train Weka (" + maxMergedChannelInt + " at most):");
 			Dialog.addCheckboxGroup(channelsInt, 1, nameChannelArray, defaultArray);
+			Dialog.addMessage("Several channels are merged into one RGB image, each channel with its own color.\n" +
+							  "To segment several channels independently, train one model per channel.");
 			Dialog.show();
 			useCountInt = 0;
 			for (c = 0; c < channelsInt; c++) {
@@ -295,19 +341,185 @@ macro "Weka_training" {
 				if (useForTrainingArray[c]) useCountInt++;
 			}
 			if (useCountInt == 0) showMessage("Zone Analyzer", "Please choose at least one channel to train Weka.");
+			if (useCountInt > maxMergedChannelInt) {
+				showMessage("Zone Analyzer", "Please choose " + maxMergedChannelInt + " channels at most: an RGB image has only 3 color components.");
+				useCountInt = 0;
+			}
 		}
 
-		convertToRgbStr = "stack image";
+		convertToRgbStr = "single channel";
 		if (useCountInt > 1) {
-			Dialog.create("Multichannel Training");
-			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-			Dialog.addMessage("You have selected several channels to train Weka.");
-			Dialog.addMessage("The segmentation is more precise with the stack image, but the training and the segmentation are slower.");
-			Dialog.addChoice("Do you want to use an RGB image (merged channels converted to RGB) or keep the stack of channels?",
-							 newArray("RGB Image", "Stack Image"), "Stack Image");
-			Dialog.show();
-			convertToRgbStr = toLowerCase(Dialog.getChoice());
+			chooseChannelColors();
+			convertToRgbStr = "composite";
 		}
+	}
+
+	function getImageType() {
+		// Type of the images used by Weka: "rgb" (RGB images), "grayscale" (one channel) or "composite" (channels merged)
+		if (nameChannelArray[0] == "RGB") return "rgb";
+		useCountInt = 0;
+		for (c = 0; c < useForTrainingArray.length; c++) {
+			if (parseInt(useForTrainingArray[c]) == 1) useCountInt++;
+		}
+		if (useCountInt == 1) return "grayscale";
+		return "composite";
+	}
+
+	function getUsedChannelNames() {
+		// Names of the channels used, separated by "," ("-" if there is no channel to merge)
+		if (nameChannelArray[0] == "RGB") return "-";
+		usedArray = newArray();
+		for (c = 0; c < useForTrainingArray.length; c++) {
+			if (parseInt(useForTrainingArray[c]) == 1) usedArray[usedArray.length] = nameChannelArray[c];
+		}
+		if (usedArray.length < 2) return "-";
+		usedStr = String.join(usedArray, ",");
+		return usedStr;
+	}
+
+	//------------------------------------------------------------
+	// 3.2 Colors of the merged channels
+
+	function chooseChannelColors() {
+		// Colors (LUT) of the channels merged into one RGB image. The colors must be different enough to be separated
+		// in the RGB image (e.g. not Blue and Cyan). Colors other than red, green and blue can be used (e.g. Magenta and
+		// Green for color-blind users). The choice is saved in za_setting/SOI/weka/speColor_<channels>.csv and proposed
+		// the next time the same channels are merged.
+		usedIndexArray = newArray();
+		usedNameArray = newArray();
+		for (c = 0; c < useForTrainingArray.length; c++) {
+			if (useForTrainingArray[c]) {
+				usedIndexArray[usedIndexArray.length] = c;
+				usedNameArray[usedNameArray.length] = nameChannelArray[c];
+			}
+		}
+		wekaSettingDir = runMacro(utilsDir + "ensureDirectory.ijm", "weka||" + soiSettingDir);
+		colorPath = wekaSettingDir + "speColor_" + String.join(usedNameArray, "-") + ".csv";
+		readSavedColors(colorPath);
+		listSingleColorLuts();
+
+		while (true) {
+			defaultColorArray = newArray(usedIndexArray.length);
+			for (k = 0; k < usedIndexArray.length; k++) {
+				defaultColorArray[k] = lutNameArray[0];
+				if (isInArray(colorChannelArray[usedIndexArray[k]], lutNameArray)) defaultColorArray[k] = colorChannelArray[usedIndexArray[k]];
+			}
+			Dialog.create("Colors Of The Channels");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("The channels are merged into one RGB image: choose a color for each channel.");
+			Dialog.addMessage("The colors must be different enough to be separated (e.g. not Blue and Cyan, nor Red and Magenta).\n" +
+							  "Best choice: colors without common component: Red + Green + Blue, or with 2 channels Magenta + Green,\n" +
+							  "Cyan + Red, Yellow + Blue. Cyan + Magenta + Yellow is accepted, but where channels overlap, the colors saturate.\n" +
+							  "The colors only change the image given to Weka: they do not need to be easy to see.");
+			for (k = 0; k < usedIndexArray.length; k++) {
+				Dialog.addChoice(usedNameArray[k] + ":", lutNameArray, defaultColorArray[k]);
+			}
+			Dialog.show();
+			for (k = 0; k < usedIndexArray.length; k++) {
+				colorChannelArray[usedIndexArray[k]] = Dialog.getChoice();
+			}
+			errorStr = checkChannelColors(usedIndexArray, usedNameArray);
+			if (errorStr == "") break;
+			showMessage("Zone Analyzer", errorStr + "\nPlease choose other colors.");
+		}
+
+		// Save the colors of this combination of channels
+		usedColorArray = newArray(usedIndexArray.length);
+		for (k = 0; k < usedIndexArray.length; k++) {
+			usedColorArray[k] = colorChannelArray[usedIndexArray[k]];
+			print(usedNameArray[k] + ": " + usedColorArray[k]);
+		}
+		close("za_speColor");
+		Table.create("za_speColor");
+		Table.setColumn("channel", usedNameArray);
+		Table.setColumn("color", usedColorArray);
+		Table.update;
+		Table.save(colorPath);
+		close(File.getName(colorPath));
+		close("za_speColor");
+		print("Colors of the channels saved in " + colorPath);
+	}
+
+	function readSavedColors(colorPath) {
+		// Colors saved for this combination of channels (speColor_<channels>.csv), if the file exists
+		if (!File.exists(colorPath)) return;
+		tableTitleStr = File.getName(colorPath);
+		close(tableTitleStr);
+		Table.open(colorPath);
+		if (Table.columnExists("channel", tableTitleStr) && Table.columnExists("color", tableTitleStr)) {
+			for (r = 0; r < Table.size(tableTitleStr); r++) {
+				channelStr = Table.getString("channel", r, tableTitleStr);
+				for (c = 0; c < nameChannelArray.length; c++) {
+					if (nameChannelArray[c] == channelStr) colorChannelArray[c] = Table.getString("color", r, tableTitleStr);
+				}
+			}
+			print("Colors of the channels read in " + colorPath);
+		}
+		close(tableTitleStr);
+	}
+
+	function listSingleColorLuts() {
+		// Lookup tables (LUT) with one color (black to one color, e.g. Red, Cyan, Magenta, Grays), and the RGB values of
+		// their brightest color: lutNameArray, lutRedArray, lutGreenArray, lutBlueArray
+		lutNameArray = newArray();
+		lutRedArray = newArray();
+		lutGreenArray = newArray();
+		lutBlueArray = newArray();
+		allLutArray = getList("LUTs");
+		setBatchMode(true);
+		newImage("za_lut_test", "8-bit black", 1, 1, 1);
+		for (l = 0; l < allLutArray.length; l++) {
+			selectImage("za_lut_test");
+			run(allLutArray[l]);
+			getLut(redArray, greenArray, blueArray);
+			if (redArray[255] + greenArray[255] + blueArray[255] == 0) continue;
+			// One color: each component increases linearly from 0 to the brightest color
+			isSingleColor = 1;
+			for (i = 0; i < 256; i++) {
+				if (abs(redArray[i] - redArray[255] * i / 255) > 3) isSingleColor = 0;
+				if (abs(greenArray[i] - greenArray[255] * i / 255) > 3) isSingleColor = 0;
+				if (abs(blueArray[i] - blueArray[255] * i / 255) > 3) isSingleColor = 0;
+			}
+			if (!isSingleColor) continue;
+			countInt = lutNameArray.length;
+			lutNameArray[countInt] = allLutArray[l];
+			lutRedArray[countInt] = redArray[255];
+			lutGreenArray[countInt] = greenArray[255];
+			lutBlueArray[countInt] = blueArray[255];
+		}
+		close("za_lut_test");
+		setBatchMode(false);
+		print(lutNameArray.length + " colors (LUT with one color) can be used for the merged channels");
+	}
+
+	function checkChannelColors(usedIndexArray, usedNameArray) {
+		// "" if the colors of the merged channels can be separated in the RGB image, otherwise the problem found.
+		// Two colors are too close if the angle between them (RGB vectors) is lower than 55 degrees (e.g. Blue and Cyan:
+		// 45 degrees; Cyan and Magenta: 60 degrees). With 3 channels, the 3 colors must also be independent.
+		vectorArray = newArray();
+		for (k = 0; k < usedIndexArray.length; k++) {
+			l = getIndexInArray(colorChannelArray[usedIndexArray[k]], lutNameArray);
+			normNum = sqrt(pow(lutRedArray[l], 2) + pow(lutGreenArray[l], 2) + pow(lutBlueArray[l], 2));
+			vectorArray[3 * k] = lutRedArray[l] / normNum;
+			vectorArray[3 * k + 1] = lutGreenArray[l] / normNum;
+			vectorArray[3 * k + 2] = lutBlueArray[l] / normNum;
+		}
+		for (k = 0; k < usedIndexArray.length; k++) {
+			for (m = k + 1; m < usedIndexArray.length; m++) {
+				cosNum = vectorArray[3 * k] * vectorArray[3 * m] + vectorArray[3 * k + 1] * vectorArray[3 * m + 1] + vectorArray[3 * k + 2] * vectorArray[3 * m + 2];
+				if (cosNum > cos(55 * PI / 180)) {
+					return "The colors of " + usedNameArray[k] + " (" + colorChannelArray[usedIndexArray[k]] + ") and " + usedNameArray[m] + " (" +
+						   colorChannelArray[usedIndexArray[m]] + ") are too close:\nthey would be mixed in the RGB image.";
+				}
+			}
+		}
+		if (usedIndexArray.length == 3) {
+			detNum = vectorArray[0] * (vectorArray[4] * vectorArray[8] - vectorArray[5] * vectorArray[7]) -
+					 vectorArray[1] * (vectorArray[3] * vectorArray[8] - vectorArray[5] * vectorArray[6]) +
+					 vectorArray[2] * (vectorArray[3] * vectorArray[7] - vectorArray[4] * vectorArray[6]);
+			if (abs(detNum) < 0.25) return "The 3 colors cannot be separated in the RGB image (one color is a mix of the two others).";
+		}
+		return "";
 	}
 
 	function loadTrainingSetting() {
@@ -346,7 +558,7 @@ macro "Weka_training" {
 	}
 
 	//------------------------------------------------------------
-	// 3.2 Trainable Weka Segmentation
+	// 3.3 Trainable Weka Segmentation
 
 	function startWeka() {
 		// Open Trainable Weka Segmentation on the current image and wait for its window. Return 1 if found.
@@ -433,7 +645,7 @@ macro "Weka_training" {
 	}
 
 	//------------------------------------------------------------
-	// 3.3 Tools
+	// 3.4 Tools
 
 	function loadGeneralSetting() {
 		// Names and colors of the channels (general_setting.csv)
@@ -467,6 +679,14 @@ macro "Weka_training" {
 			if ("" + inputArray[i] == valueStr) return 1;
 		}
 		return 0;
+	}
+
+	function getIndexInArray(valueStr, inputArray) {
+		// Index of valueStr in inputArray, or -1
+		for (i = 0; i < inputArray.length; i++) {
+			if ("" + inputArray[i] == valueStr) return i;
+		}
+		return -1;
 	}
 
 	function isStopRequested(retStr) {

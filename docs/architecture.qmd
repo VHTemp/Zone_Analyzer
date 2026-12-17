@@ -17,7 +17,7 @@ flowchart LR
     P --> Q["Quantification/"]
     P --> COL["Colocalization/"]
     SET --> GS["general_setting.csv<br/>name, color and position of the channels"]
-    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model<br/>+ StarDist/ (StarDist settings)"]
+    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model<br/>+ StarDist/ (StarDist settings)<br/>+ RGB/ (Interactive segmentation (RGB))"]
     SET --> SETZOI["ZOI/<br/>one folder per segmenter:<br/>settings used to define the ZOI"]
     SET --> SETCOL["Colocalization/<br/>settings of each colocalization analysis"]
     SOI --> SOIIMG["one folder per image:<br/>[SOI name].zip or [SOI name]_abs.txt"]
@@ -43,11 +43,10 @@ flowchart TB
     subgraph MENU["plugins/Zone_Analyzer/ (menu)"]
         ZS["ZOI_segmentation"]
         subgraph SOIS["SOI_segmentation/"]
-            GR["Interactive_segmentation_(grayscale)"]
-            RGB["Interactive_segmentation_(RGB)"]
+            IS["Interactive_Segmentation"]
             WT["Weka_training"]
             WS["Weka_segmentation"]
-            SDS["StarDist_segmentation"]
+            SD["StarDist_Segmentation"]
         end
         subgraph ANA["Analysis/"]
             ZA["ZOI_analysis"]
@@ -59,6 +58,12 @@ flowchart TB
         end
     end
     subgraph LIB["macros/za_library/"]
+        subgraph SOIL["SOI_Segmentation/ (chosen by the type of images)"]
+            GR["Interactive_Segmentation_(Grayscale)"]
+            RGB["Interactive_Segmentation_(RGB)"]
+            SDG["StarDist_Segmentation_(Grayscale)"]
+            SDR["StarDist_Segmentation_(RGB)"]
+        end
         subgraph HELP["ZOI_Segmenter_helper/"]
             BZ["Border-Zone-From-Wound"]
             RI["Remote-Injury"]
@@ -68,10 +73,11 @@ flowchart TB
         subgraph CORE["core/"]
             ENV["setupEnvironment<br/>initializeProject"]
             SEG["runInteractiveSegmentation<br/>brightness, sbb, threshold,<br/>analyze particles, stardist"]
+            RSEG["runInteractiveRGBSegmentation<br/>color correction, brightness, sbb,<br/>RGB threshold, analyze particles, stardist"]
             COR["correctZoi"]
             TIS["getSingleTissueRoi"]
-            WEK["prepareWekaImage<br/>readWekaSetting<br/>listWekaModels"]
-            SDC["runInteractiveStarDist<br/>listStarDistModels"]
+            WEK["prepareWekaImage<br/>runInteractiveWekaPreprocessing<br/>readWekaSetting<br/>listWekaModels"]
+            SDC["runInteractiveStarDist<br/>manageStarDistModels<br/>listStarDistModels"]
             OTH["selectChannels<br/>findUnprocessedImages"]
         end
         UT["utils/<br/>small basic macros"]
@@ -85,14 +91,20 @@ flowchart TB
     WTI --> TIS
     WSE --> TIS
     HELP --> COR
+    IS --> GR
+    IS --> RGB
+    SD --> SDG
+    SD --> SDR
     GR --> SEG
+    RGB --> RSEG
     WS --> SEG
     WT --> WEK
     WS --> WEK
-    SDS --> SEG
-    SDS --> SDC
+    SDG --> SEG
     SEG --> SDC
-    SDS --> OTH
+    SDG --> OTH
+    SDR --> RSEG
+    RSEG --> SDC
     CORE --> UT
     ANA --> UT
     VAL --> UT

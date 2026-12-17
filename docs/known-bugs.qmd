@@ -27,9 +27,26 @@ if (modelNameStr == "") ...
 
 - `if ("a" == f())` works, and so does `x = f();`.
 - With a function that returns a number, none of these forms is a problem.
-- Met twice: `getActionLabel` in correctZoi, `getSavedSetting` in StarDist_segmentation.
+- Met twice: `getActionLabel` in correctZoi, `getSavedSetting` in StarDist segmentation.
 
-### 1.2 The `File.*` functions return text, not a number
+### 1.2 A built-in function that returns text, given as argument of a user function
+
+Error: `Numeric return value expected in line ...`
+
+```javascript
+markerNameStr = cleanName(Table.getString("marker", r, tableNameStr));   // fails (inside a function)
+```
+
+Fix: store the text in a variable first.
+
+```javascript
+valueStr = Table.getString("marker", r, tableNameStr);
+markerNameStr = cleanName(valueStr);
+```
+
+Met in Interactive segmentation (RGB) (`readSavedMarkers`).
+
+### 1.3 The `File.*` functions return text, not a number
 
 `File.exists(path)` returns `"1"` or `"0"` (text). It works in an `if`. But a user function that does
 `return File.exists(path);` returns text: if it is used in a condition (`if (!isModelAvailable(m))`),
@@ -43,7 +60,7 @@ return 0;
 
 Met in `runInteractiveStarDist` (`isModelAvailable`).
 
-### 1.3 A text comparison assigned to a variable is read as text
+### 1.4 A text comparison assigned to a variable is read as text
 
 `x = strVar == "a";` is parsed as a text assignment. Write instead:
 
@@ -84,6 +101,15 @@ if (strVar == "a") x = 1;
   yellow in the viewer). The window can only be opened again out of batch mode.
 - **"Threshold" window left open**: it progressively colors the active images in red.
   Close it after each threshold step.
+- **`setMinAndMax` on an RGB image first restores the last snapshot of the image** (`ColorProcessor.reset`): the changes
+  made in place since the snapshot are lost (in batch mode, the color correction was undone by the brightness step).
+  Apply it on a copy (`Duplicate...`, no snapshot) and copy the result back (`imageCalculator("Copy", ...)`).
+  Fixed in `runInteractiveBrightness`.
+- **`close("*_StarDist")` closes every image whose title ends with `_StarDist`**, including the image of a marker
+  named `Nuclei_StarDist`. Close the images of the steps by their full title (`close(imgTitle + "_sbb")`).
+  Met in the first version of StarDist segmentation (RGB).
+- **`close("Threshold Color")` does not close the window of the Color Threshold**: select it, then close it
+  (`selectWindow("Threshold Color"); run("Close");`). Done in `runInteractiveRGBThreshold` and `utils/closeAllWindows`.
 - **`Merge Channels` with one channel** does nothing (ZOI_segmentation showed the first channel).
 - **After an error**, the windows are left open so that the Debug window can be read. Only "Stop Macro" closes
   everything; Log, Debug and Exception are never closed. Every macro declares `var macroNameStr` so that the
@@ -94,7 +120,7 @@ if (strVar == "a") x = 1;
 - **Do not name a function like an ImageJ function**: a function `addMessage` clashes with `Dialog.addMessage`.
 - **Unique Fiji command names**: Fiji identifies a script of the menu by its name only, whatever the submenu.
   Two scripts with the same name in two submenus cause a "Duplicate command" (point of attention, not tested:
-  this is why there is no `StarDist_segmentation` on the ZOI side).
+  this is why there is no StarDist segmentation script on the ZOI side).
 - **Spaces in image names** cause errors: `initializeProject` renames the images (and their SOI, ZOI and
   colocalization folders).
 
@@ -104,6 +130,11 @@ if (strVar == "a") x = 1;
   precision matters (`d2s` always uses a decimal point).
 - **`Table.save`** saves numbers with 3 decimals only: `0.479071` becomes `0.479`.
   Save precise values as text with `d2s` (StarDist thresholds).
+- **`Table.getString` on a number read from a `.csv` file returns 3 decimals only** (`"0.692"` for `0.692478`): read
+  numbers with `Table.get` (it returns NaN for a text). Fixed in `getNumSetting` of `runInteractiveStarDist`.
+- **`Table.open` reads these texts as numbers**: when a table with one row per channel is opened again to add or
+  replace a row, the values of the other rows are numbers again, and `Table.save` writes them with 3 decimals.
+  Write the precise values of all the rows again as text before saving (`saveSetting` of the StarDist macros).
 - **Windows paths in JSON**: the arguments of StarDist are read as JSON, where `\` is a special character.
   Replace it with `/`: `replace(path, "\\\\", "/")`.
 - **`getDirectory("macros")`** returns a path with `\` on Windows, to which `/` are added: both coexist

@@ -1,19 +1,22 @@
 /**
  * @name        listStarDistModels
  * @location    Fiji/macros/za_library/core/
- * @description List the StarDist models that can be used:
- *                - the 3 models included in the StarDist plugin: Versatile (fluorescent nuclei),
- *                  Versatile (H&E nuclei), DSB 2018 (from StarDist 2D paper)
- *                - the models added by the user in the folder of the StarDist models (shared by all the projects,
- *                  by default Fiji.app/za_models/StarDist/): one file <name>.zip per model (model exported for Fiji),
- *                  with an optional file <name>_thresholds.json (thresholds optimized during the training)
+ * @description List the StarDist models that can be used for a type of image:
+ *                - grayscale images: the 2 models of the StarDist plugin trained on fluorescence images,
+ *                  Versatile (fluorescent nuclei) and DSB 2018 (from StarDist 2D paper), and the models of the folder
+ *                  za_models/StarDist/grayscale/
+ *                - RGB images: the model of the StarDist plugin trained on histology images, Versatile (H&E nuclei),
+ *                  and the models of the folder za_models/StarDist/rgb/
+ *              A model added by the user is one file <name>.zip (model exported for Fiji), with an optional file
+ *              <name>_thresholds.json (thresholds optimized during the training).
  *
- * @usage       modelListStr = runMacro(coreDir + "listStarDistModels.ijm", modelDir);
+ * @usage       modelListStr = runMacro(coreDir + "listStarDistModels.ijm", modelDir + "||" + imageTypeStr);
  *              modelArray = split(modelListStr, "(\\|\\|)");
  *
- * @param modelDir  folder of the StarDist models added by the user
+ * @param modelDir      folder of the StarDist models added by the user for this type of image (see manageStarDistModels)
+ * @param imageTypeStr  "grayscale" or "rgb"
  *
- * @return      names of the models separated by "||": the 3 models of the plugin first, then the models of the
+ * @return      names of the models separated by "||": the models of the plugin first, then the models of the
  *              folder (file name without ".zip", alphabetical order)
  *
  * @output      nothing
@@ -32,14 +35,18 @@ macro "listStarDistModels" {
 	setOption("ExpandableArrays", true);
 	print("call: listStarDistModels");
 
-	modelDir = getArgument();
+	argArray = split(getArgument(), "(\\|\\|)");
+	if (argArray.length < 2) exit("listStarDistModels: 2 arguments expected (modelDir||imageTypeStr)");
+	modelDir = argArray[0];
 	if (modelDir != "" && !endsWith(modelDir, "/") && !endsWith(modelDir, "\\")) modelDir = modelDir + "/";
+	imageTypeStr = toLowerCase(argArray[1]);
 
 	//===========================================================//
 	// 2. Main code
 
 	// Models of the StarDist plugin (names used by the plugin: do not change them)
-	modelArray = newArray("Versatile (fluorescent nuclei)", "Versatile (H&E nuclei)", "DSB 2018 (from StarDist 2D paper)");
+	if (imageTypeStr == "rgb") modelArray = newArray("Versatile (H&E nuclei)");
+	else modelArray = newArray("Versatile (fluorescent nuclei)", "DSB 2018 (from StarDist 2D paper)");
 	countInt = modelArray.length;
 
 	// Models added by the user

@@ -17,7 +17,7 @@ Source code: <https://github.com/VHTemp/Zone_Analyzer>
 - [Fiji](https://fiji.sc) with ImageJ 1.54p or later (`Help > Update ImageJ...`).
 - MorphoLibJ (update site **IJPB-plugins**), used by the Whole-tissue segmenter.
 - Trainable Weka Segmentation (included in Fiji), used by the Weka scripts.
-- StarDist (update sites **CSBDeep**, **StarDist** and **TensorFlow**), used by StarDist segmentation.
+- StarDist (update sites **CSBDeep**, **StarDist** and **TensorFlow**), used by StarDist segmentation (grayscale and RGB).
 
 The plugins are checked when a script of Zone Analyzer starts.
 
@@ -28,7 +28,8 @@ The plugins are checked when a script of Zone Analyzer starts.
 3. Restart Fiji. The scripts are in `Plugins > Zone Analyzer`.
 
 When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (some files were renamed).
-The StarDist models added by the user are in `Fiji.app/za_models/StarDist/` (by default): this folder is kept.
+The StarDist models added by the user are in `Fiji.app/za_models/StarDist/grayscale/` and `Fiji.app/za_models/StarDist/rgb/`
+(by default): this folder is kept.
 
 ## Images
 

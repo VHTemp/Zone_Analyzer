@@ -13,24 +13,24 @@ Author: Dr. Vincent Hisler, Jazwinska lab, University of Fribourg.
 1. Install [Fiji](https://fiji.sc) and update it (ImageJ 1.54p or later: `Help > Update ImageJ...`).
 2. Activate the update site **IJPB-plugins** (MorphoLibJ, used by the Whole-tissue segmenter):
    `Help > Update... > Manage Update Sites`, then restart Fiji.
-   For StarDist segmentation, also activate the update sites **CSBDeep**, **StarDist** and **TensorFlow**.
+   For StarDist segmentation (grayscale and RGB), also activate the update sites **CSBDeep**, **StarDist** and **TensorFlow**.
 3. Copy the folder `za_library/` into `Fiji.app/macros/`.
 4. Copy the folder `Zone_Analyzer/` into `Fiji.app/plugins/`.
 5. Restart Fiji. The scripts are in `Plugins > Zone Analyzer`.
 
 When updating, delete the old `za_library/` and `Zone_Analyzer/` folders first (some files were renamed).
-The StarDist models added by the user are in `Fiji.app/za_models/StarDist/` (by default): this folder is kept.
+The StarDist models added by the user are in `Fiji.app/za_models/StarDist/grayscale/` and `Fiji.app/za_models/StarDist/rgb/`
+(by default): this folder is kept.
 
 ## Menu
 
 | Menu | Script | Use |
 |---|---|---|
 | Zone Analyzer | ZOI segmentation | Define the ZOI with a segmenter, or check and correct them |
-| SOI segmentation | Interactive segmentation (grayscale) | SOI of grayscale (multichannel) images |
-| SOI segmentation | Interactive segmentation (RGB) | SOI of RGB images (color threshold) |
+| SOI segmentation | Interactive segmentation | SOI from a threshold: grayscale images (one or several channels) or RGB images (one or several markers, color correction, color threshold); the type of images is detected |
 | SOI segmentation | Weka training | Train a Trainable Weka Segmentation model |
 | SOI segmentation | Weka segmentation | SOI from a trained Weka model |
-| SOI segmentation | StarDist segmentation | SOI from a StarDist model (nuclei, cells) |
+| SOI segmentation | StarDist segmentation | SOI from a StarDist model (nuclei, cells): grayscale images (one model per channel) or RGB images (one model per marker, color correction); the type of images is detected |
 | Analysis | ZOI analysis | Area of each zone |
 | Analysis | SOI analysis | Area of each SOI in each zone |
 | Analysis | Colocalization analysis | Colocalization of the SOI in each zone |
@@ -89,18 +89,19 @@ The scripts of the menu (`Fiji.app/plugins/Zone_Analyzer/`) use the macros of th
 - `utils/`: small basic macros (location of the windows, folders, tables...), and `synchronizeWindows.js`,
   the only JavaScript (used by Segmentation Viewer to keep the size of the windows and synchronize them),
 - `core/`: bigger macros used by the scripts of the menu (interactive segmentation, correction of the ZOI...),
-- `ZOI_Segmenter_helper/`: segmenters that help the user to define the ZOI.
+- `ZOI_Segmenter_helper/`: segmenters that help the user to define the ZOI,
+- `SOI_Segmentation/`: the grayscale and RGB versions of Interactive segmentation and StarDist segmentation; the script
+  of the menu runs the version that matches the type of the images of the project (`general_setting.csv`).
 
 ```mermaid
 flowchart TB
     subgraph MENU["plugins/Zone_Analyzer/ (menu)"]
         ZS["ZOI_segmentation"]
         subgraph SOIS["SOI_segmentation/"]
-            GR["Interactive_segmentation_(grayscale)"]
-            RGB["Interactive_segmentation_(RGB)"]
+            IS["Interactive_Segmentation"]
             WT["Weka_training"]
             WS["Weka_segmentation"]
-            SDS["StarDist_segmentation"]
+            SD["StarDist_Segmentation"]
         end
         subgraph ANA["Analysis/"]
             ZA["ZOI_analysis"]
@@ -112,6 +113,12 @@ flowchart TB
         end
     end
     subgraph LIB["macros/za_library/"]
+        subgraph SOIL["SOI_Segmentation/ (chosen by the type of images)"]
+            GR["Interactive_Segmentation_(Grayscale)"]
+            RGB["Interactive_Segmentation_(RGB)"]
+            SDG["StarDist_Segmentation_(Grayscale)"]
+            SDR["StarDist_Segmentation_(RGB)"]
+        end
         subgraph HELP["ZOI_Segmenter_helper/"]
             BZ["Border-Zone-From-Wound"]
             RI["Remote-Injury"]
@@ -121,10 +128,11 @@ flowchart TB
         subgraph CORE["core/"]
             ENV["setupEnvironment<br/>initializeProject"]
             SEG["runInteractiveSegmentation<br/>brightness, sbb, threshold,<br/>analyze particles, stardist"]
+            RSEG["runInteractiveRGBSegmentation<br/>color correction, brightness, sbb,<br/>RGB threshold, analyze particles, stardist"]
             COR["correctZoi"]
             TIS["getSingleTissueRoi"]
-            WEK["prepareWekaImage<br/>readWekaSetting<br/>listWekaModels"]
-            SDC["runInteractiveStarDist<br/>listStarDistModels"]
+            WEK["prepareWekaImage<br/>runInteractiveWekaPreprocessing<br/>readWekaSetting<br/>listWekaModels"]
+            SDC["runInteractiveStarDist<br/>manageStarDistModels<br/>listStarDistModels"]
             OTH["selectChannels<br/>findUnprocessedImages"]
         end
         UT["utils/<br/>small basic macros"]
@@ -138,14 +146,20 @@ flowchart TB
     WTI --> TIS
     WSE --> TIS
     HELP --> COR
+    IS --> GR
+    IS --> RGB
+    SD --> SDG
+    SD --> SDR
     GR --> SEG
+    RGB --> RSEG
     WS --> SEG
     WT --> WEK
     WS --> WEK
-    SDS --> SEG
-    SDS --> SDC
+    SDG --> SEG
     SEG --> SDC
-    SDS --> OTH
+    SDG --> OTH
+    SDR --> RSEG
+    RSEG --> SDC
     CORE --> UT
     ANA --> UT
     VAL --> UT

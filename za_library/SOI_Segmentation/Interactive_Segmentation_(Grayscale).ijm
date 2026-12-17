@@ -1,21 +1,25 @@
 /**
  * @name        Interactive_segmentation_(grayscale)
- * @location    Fiji/plugins/Zone_Analyzer/SOI_segmentation/
- * @description Script of the Zone Analyzer menu used to define the Signals Of Interest (SOI) of grayscale images
+ * @location    Fiji/macros/za_library/SOI_Segmentation/
+ * @description Script used to define the Signals Of Interest (SOI) of grayscale images
  *              (one or several channels). Each chosen channel is segmented with runInteractiveSegmentation
  *              (brightness, subtract background and blur, threshold, analyze particles):
  *                - setup mode: the settings of each channel are defined/checked on images opened one after the
  *                  other (random image or chosen image); the SOI are not saved
  *                - segmentation: the saved settings are applied to all images and the SOI are saved
  *
- * @usage       Plugins > Zone Analyzer > SOI segmentation > Interactive segmentation (grayscale)
+ * @usage       Called by Plugins > Zone Analyzer > SOI segmentation > Interactive segmentation when the images of the project are
+ *              grayscale images (general_setting.csv). The script of the menu does step 1 and initializes the project:
+ *              runMacro(getDirectory("macros") + "za_library/SOI_Segmentation/Interactive_Segmentation_(Grayscale).ijm", imgDir + "||" + isRefImgUsed + "||" + isSetupMode);
  *                1. Choose the folder containing the images, whether a specific image is used to set up the
  *                   settings, and whether you start with the setup mode.
  *                2. Choose the channels to segment.
  *                3. Setup mode: define the settings of each channel, image after image.
  *                4. Segmentation of all images.
  *
- * @param       none (the parameters are asked in dialogs)
+ * @param imgDir        folder containing the images
+ * @param isRefImgUsed  1: a specific image is chosen by the user to set up the settings; 0: random image
+ * @param isSetupMode   1: start with the setup mode; 0: segmentation with the saved settings
  *
  * @return      nothing
  *
@@ -48,36 +52,23 @@ macro "Interactive_segmentation_(grayscale)" {
 	coreDir = getDirectory("macros") + "za_library/core/";
 	utilsDir = getDirectory("macros") + "za_library/utils/";
 
-	retStr = runMacro(coreDir + "setupEnvironment.ijm", "Interactive segmentation (grayscale)");
 	print("call: Interactive_segmentation_(grayscale)");
-	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
 	run("Set Measurements...", "area redirect=None decimal=3");
 
 	//===========================================================//
 	// 2. Main code
 
 	//------------------------------------------------------------
-	// 2.1 Input folder and options
-	Dialog.create("Choose Directory");
-	Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
-	Dialog.addDirectory("Folder containing the images:", "");
-	Dialog.addCheckbox("Open a specific image to set up the threshold", false);
-	Dialog.addMessage("If not checked, a random image of the folder is used to set up the threshold.");
-	Dialog.addMessage("");
-	Dialog.addCheckbox("Start with the setup mode", true);
-	Dialog.addMessage("The setup mode is used to fine-tune the segmentation settings on different images, without saving the SOI.");
-	Dialog.addMessage("After the first image, other images of the same folder are opened to check/modify the settings.");
-	Dialog.show();
-
-	imgDir = Dialog.getString();
-	isRefImgUsed = Dialog.getCheckbox();
-	isSetupMode = Dialog.getCheckbox();
-	if (imgDir == "") stopMacro("Please select the folder containing the images.");
+	// 2.1 Input folder and options: chosen in the script of the menu, which also initialized the project
+	argArray = split(getArgument(), "(\\|\\|)");
+	if (argArray.length != 3) exit("Interactive_segmentation_(grayscale) is run by Plugins > Zone Analyzer > SOI segmentation > Interactive segmentation");
+	imgDir = argArray[0];
+	isRefImgUsed = 0;
+	if (parseInt(argArray[1]) == 1) isRefImgUsed = 1;
+	isSetupMode = 0;
+	if (parseInt(argArray[2]) == 1) isSetupMode = 1;
 	if (!endsWith(imgDir, "/") && !endsWith(imgDir, "\\")) imgDir = imgDir + "/";
 	print("Directory containing the images: " + imgDir);
-
-	retStr = runMacro(coreDir + "initializeProject.ijm", imgDir + "||Interactive_segmentation_(grayscale)||imagej");
-	if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
 
 	parentDir = File.getParent(imgDir) + "/";
 	settingDir = parentDir + "za_setting/";
@@ -86,7 +77,7 @@ macro "Interactive_segmentation_(grayscale)" {
 	imgArray = split(runMacro(utilsDir + "getImageList.ijm", imgDir), "(\\|\\|)");
 	print("Number of images detected: " + imgArray.length);
 	loadGeneralSetting();
-	if (nameChannelArray[0] == "RGB") stopMacro("The images of this project are RGB images.\nPlease use 'Interactive segmentation (RGB)'.");
+	if (nameChannelArray[0] == "RGB") stopMacro("The images of this project are RGB images (general_setting.csv): this script is for grayscale images.");
 
 	//------------------------------------------------------------
 	// 2.2 Channels to segment
