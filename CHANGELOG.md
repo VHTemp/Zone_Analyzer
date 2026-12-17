@@ -11,12 +11,15 @@ Notable changes to Zone Analyzer, by version.
 - StarDist segmentation (grayscale and RGB): step Analyze Particles after StarDist. The objects of StarDist are filtered
   (size, circularity, exclude on edges) without being merged in a mask: touching objects stay separated. Settings in
   `thresholdSetting.csv` / `rgbThresholdSetting.csv` (the size filter of the StarDist dialog is removed).
-- Analysis log (`utils/writeAnalysisLog`): each segmentation (ZOI, Interactive, Weka, StarDist), session of correction
-  of the ZOI and analysis (ZOI, SOI, colocalization) adds one entry to `ANALYSIS_LOG.md` (Markdown) in the project
-  folder, to write the Materials and Methods (the top of the file gives the channels of the project): date, versions of Zone Analyzer, ImageJ and the plugins, image folder and
-  number of images, type of images, parameters, settings used (tables of `za_setting/`, readable names), and result (completed, stopped by the user
-  with Stop Macro, aborted or stopped by Zone Analyzer, number of images processed, duration, pixel size of the images (several
-  values are reported with their images), images skipped, ZOI corrected or deleted). The entry is opened once the dialogs are validated and completed when the run ends or stops.
+- Analysis report (`utils/writeAnalysisReport`): each segmentation (ZOI, Interactive, Weka, StarDist), session of
+  correction of the ZOI and analysis (ZOI, SOI, colocalization) adds one entry to `analysis_report.md` (Markdown) in the
+  project folder, to write the Materials and Methods. The top of the file gives a short introduction and the channels
+  of the project. Each entry: date, versions of Zone Analyzer, ImageJ and the plugins, image folder, type and number of
+  images, parameters, settings used (tables of `za_setting/` with readable names), and result (completed, stopped by
+  the user with Stop Macro, aborted or stopped by Zone Analyzer, number of images processed, duration from the launch
+  of the script, pixel size of the images (sizes within 1 % are grouped; several sizes are reported with their
+  images), images skipped, ZOI corrected or deleted). The entry is opened once the dialogs are validated and completed
+  when the run ends or stops.
 - Segmentation Viewer (`Validation/Segmentation_Viewer`): check the ZOI, the SOI and the colocalizations, image by image.
 - Colocalization analysis saves the SOI of the reference channel that colocalize
   (`Colocalization/<image>/<combination>_in_<reference>.zip`) and its settings (`za_setting/Colocalization/`).
@@ -33,7 +36,7 @@ Notable changes to Zone Analyzer, by version.
 - `core/runInteractiveColorBalance`: color correction (white balance) of an RGB image, using the background detected
   automatically (Gaussian blur, automatic threshold, background shrunk away from the tissue) as a gray reference.
 - StarDist segmentation (`SOI_Segmentation/StarDist_segmentation`): SOI defined with StarDist 2D (nuclei, cells), one model per channel. Each channel goes through 3 steps of `runInteractiveSegmentation`: brightness, subtract background and blur (optional preprocessing), then StarDist (`core/runInteractiveStarDist`); an RGB image goes directly to StarDist (H&E model). In the StarDist step, the thresholds are either optimized for the model or custom, the image is always normalized, and the result of new settings is shown above the result of the previous settings. Models: the 3 models of the StarDist plugin and the models added by the user to a folder shared by all the projects (by default `Fiji.app/za_models/StarDist/`, can be changed; models exported for Fiji, with their optimized thresholds `thresholds.json`), listed by `core/listStarDistModels`. Settings in `za_setting/SOI/StarDist/` (`starDistSetting.csv` and `thresholdSetting.csv`); SOI named `<channel>_StarDist` by default. Requires the update sites CSBDeep, StarDist and TensorFlow.
-- HOW_TO_CITE.txt: StarDist reference (Schmidt et al. 2018) when StarDist segmentation is used.
+- how_to_cite.txt: StarDist reference (Schmidt et al. 2018) when StarDist segmentation is used.
 - StarDist segmentation (RGB) (`za_library/SOI_Segmentation/StarDist_Segmentation_(RGB)`): StarDist on RGB images, with several
   markers (one model and one set of settings per marker, default name `Nuclei_StarDist`) and the same dialogs as
   Interactive segmentation (RGB). Each marker is segmented with `core/runInteractiveRGBSegmentation` in 4 steps: color
@@ -60,6 +63,7 @@ Notable changes to Zone Analyzer, by version.
   option of the threshold step of the grayscale images.
 
 ### Changed
+- The citation file of the project is named `how_to_cite.txt` (lower case).
 - ZOI segmentation: first dialog as in Interactive segmentation (folder, "Open a specific image to set up", "Start
   with the setup mode"), then a dialog listing the ZOI already defined in `ZOI/` (number of images per segmenter) and
   the action. The specific image is segmented first (then the other images of the folder), or is the first image

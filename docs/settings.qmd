@@ -155,9 +155,9 @@ StarDist segmentation (grayscale)) and `rgb/` (models trained on RGB images, use
 | `<type>/<model>.zip` | model trained in Python and exported for Fiji (`model.export_TF()`); `<type>` = `grayscale` or `rgb` |
 | `<type>/<model>_thresholds.json` | (optional) probability and overlap thresholds optimized during the training (`thresholds.json`) |
 
-## Analysis log (`ANALYSIS_LOG.md`)
+## Analysis report (`analysis_report.md`)
 
-Written in the project folder by `utils/writeAnalysisLog`, to help write the Materials and Methods and to reproduce
+Written in the project folder by `utils/writeAnalysisReport`, to help write the Materials and Methods and to reproduce
 an analysis. One entry per run (never per image) of ZOI segmentation (one entry per segmenter), of a session of
 "Check And Correct Zones Of Interest", of Interactive segmentation, Weka segmentation, StarDist segmentation, and of
 the three analyses. The setup sessions alone (no SOI saved) are not written.
@@ -172,7 +172,7 @@ MDHero, Zettlr or BentoPDF for a nicer layout or a PDF), then the channels of th
 | Header | start, versions of Zone Analyzer, ImageJ (Java, system) and of the plugins used (names of their `.jar` files), image folder, type of images (RGB, or grayscale with the channels), number of images to process |
 | Parameters | choices of the dialogs: channels / markers / classes, images selected, steps, model, mode, ZOI, output tables... |
 | Settings | settings files of `za_setting/` used by the run, as Markdown tables (one column per channel / marker / class, readable names of the settings, yes / no instead of 1 / 0), values exactly as saved; the dates of the settings are not written. Settings defined during the run (Weka in setup mode, segmenters of the ZOI) are written at the end of the run |
-| Result | status (completed, stopped by the user, aborted, stopped by Zone Analyzer with its message, session ended), images processed / to process, end and duration, pixel size of the images processed (several values: the images of the less frequent values are listed; it shows the magnification used), and other results: images skipped, images whose ZOI were corrected or deleted |
+| Result | status (completed, stopped by the user, aborted, stopped by Zone Analyzer with its message, session ended), images processed / to process, end and duration (from the launch of the script in the menu), pixel size of the images processed (sizes within 1 % are the same size and are given as a range, e.g. 0.5047-0.5048 microns; several sizes: the images of the less frequent sizes are listed; it shows the magnification used), and other results: images skipped, images whose ZOI were corrected or deleted |
 
 An entry without "Result" section was stopped outside Zone Analyzer (Abort Macro, Esc key, Fiji closed or crashed):
 use **Stop Macro** in the dialogs of Zone Analyzer to stop it.

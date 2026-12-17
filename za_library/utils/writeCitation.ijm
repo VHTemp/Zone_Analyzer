@@ -1,7 +1,7 @@
 /**
  * @name        writeCitation
  * @location    Fiji/macros/za_library/utils/
- * @description Write (or update) the file HOW_TO_CITE.txt in the project folder (parent folder of the images).
+ * @description Write (or update) the file how_to_cite.txt in the project folder (parent folder of the images).
  *              The file thanks the user, gives the version of Zone Analyzer and lists the articles that must be
  *              cited, according to the tools that were used in the project (ImageJ/Fiji, MorphoLibJ, Weka, StarDist).
  *              The tools already recorded in the file are kept: the list only grows.
@@ -14,7 +14,7 @@
  *
  * @return      nothing
  *
- * @output      parentDir/HOW_TO_CITE.txt
+ * @output      parentDir/how_to_cite.txt
  */
 
 // Plan
@@ -39,7 +39,7 @@ macro "writeCitation" {
 	scriptNameStr = "Zone Analyzer";
 	if (argArray.length > 2) scriptNameStr = argArray[2];
 
-	citationPath = parentDir + "HOW_TO_CITE.txt";
+	citationPath = parentDir + "how_to_cite.txt";
 	versionPath = getDirectory("macros") + "za_library/version.txt";
 	githubStr = "https://github.com/VHTemp/Zone_Analyzer";
 

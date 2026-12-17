@@ -32,7 +32,7 @@
  *              za_setting/SOI/weka/speColor_<channels>.csv : colors of the merged channels
  *              za_setting/SOI/<name>_WekaModel/<name>_WekaModel.arff : training data
  *              za_setting/SOI/<name>_WekaModel/<name>_WekaModel.model : classifier
- *              HOW_TO_CITE.txt
+ *              how_to_cite.txt
  */
 
 // Plan

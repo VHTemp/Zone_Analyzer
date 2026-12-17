@@ -29,8 +29,8 @@
  * @output      SOI/<imgTitle>/<marker>.zip : SOI of each marker (or <marker>_abs.txt if no signal)
  *              za_setting/SOI/RGB/rgbThresholdSetting.csv : segmentation settings of each marker
  *              za_setting/SOI/RGB/usedMarkers.csv : markers chosen for the segmentation
- *              HOW_TO_CITE.txt
- *              ANALYSIS_LOG.md : entry of the segmentation (versions, parameters, settings, result)
+ *              how_to_cite.txt
+ *              analysis_report.md : entry of the segmentation (versions, parameters, settings, result)
  */
 
 // Plan
@@ -44,19 +44,22 @@
 //    3.1 Markers
 //    3.2 Segmentation
 //    3.3 Tools
-//    3.4 Analysis log
+//    3.4 Analysis report
 
 var macroNameStr = "Interactive_segmentation_(RGB)"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir;
 var imgDir, parentDir, settingDir, soiSettingDir, soiDir, rgbSettingDir;
 var imgArray, nameChannelArray, markerArray, isOverwritten;
 var rgbTableStr = "rgbThresholdSetting.csv";
-var logParentDir = "";   // analysis log: project folder ("" when no entry is open)
-var logDoneInt, logTotalInt, logStartTimeNum; // analysis log: images processed, images to process, start (ms)
-var logCountLabelStr = "Images segmented"; // analysis log: label of the number of images processed
-var logResultStr = "";   // analysis log: other results ("||name||value||...")
-var logPixelSizeArray, logPixelCountArray, logPixelImagesArray; // analysis log: pixel sizes, number and names of their images
-var logPixelSizeStr = "";  // analysis log: pixel size of the current image (readLogPixelSize)
+var reportParentDir = "";   // analysis report: project folder ("" when no entry is open)
+var reportDoneInt, reportTotalInt, reportStartTimeNum; // analysis report: images processed, images to process, start (ms)
+var reportCountLabelStr = "Images segmented"; // analysis report: label of the number of images processed
+var reportResultStr = "";   // analysis report: other results ("||name||value||...")
+var reportPixelUnitArray, reportPixelRefWArray, reportPixelRefHArray; // analysis report: groups of pixel sizes (unit, reference size)
+var reportPixelMinWArray, reportPixelMaxWArray, reportPixelMinHArray, reportPixelMaxHArray; // analysis report: range of each group
+var reportPixelSquareArray, reportPixelCountArray, reportPixelImagesArray; // analysis report: square pixels, number and names of images
+var reportPixelUnitStr = "";  // analysis report: unit of the current image ("" = not read, see readReportPixelSize)
+var reportPixelWidthNum, reportPixelHeightNum; // analysis report: pixel size of the current image
 
 macro "Interactive_segmentation_(RGB)" {
 	//===========================================================//
@@ -157,16 +160,16 @@ macro "Interactive_segmentation_(RGB)" {
 	// 2.4 Segmentation of the images
 	toBeAnalyzedArray = getImagesToSegment();
 
-	// Analysis log: parameters and settings applied to all images
+	// Analysis report: parameters and settings applied to all images
 	imagesStr = "images not segmented yet";
 	if (isOverwritten) imagesStr = "all images again (SOI replaced)";
-	logMarkersStr = String.join(markerArray, ", ");
-	paramStr = "Markers segmented||" + logMarkersStr + "||Images selected||" + imagesStr +
+	reportMarkersStr = String.join(markerArray, ", ");
+	paramStr = "Markers segmented||" + reportMarkersStr + "||Images selected||" + imagesStr +
 			   "||Steps||color correction, brightness, subtract background and blur, RGB threshold, analyze particles" +
 			   "||SOI saved in||`SOI/<image>/<marker>.zip`";
-	startAnalysisLog(imgDir, "SOI segmentation - Interactive segmentation", "imagej", toBeAnalyzedArray.length, paramStr);
-	logMarkersStr = String.join(markerArray, ",");
-	addLogSetting("Segmentation settings", rgbSettingDir + rgbTableStr, "marker", logMarkersStr);
+	startAnalysisReport(imgDir, "SOI segmentation - Interactive segmentation", "imagej", toBeAnalyzedArray.length, paramStr);
+	reportMarkersStr = String.join(markerArray, ",");
+	addReportSetting("Segmentation settings", rgbSettingDir + rgbTableStr, "marker", reportMarkersStr);
 
 	print("~~~~~~~~~~~~~~~~~~~~~");
 	print("Start segmentation: " + toBeAnalyzedArray.length + " image(s)");
@@ -186,17 +189,17 @@ macro "Interactive_segmentation_(RGB)" {
 		imgTitle = getTitle();
 		File.makeDirectory(soiDir + imgTitle + "/");
 		selectImage(imgTitle);
-		readLogPixelSize(); // analysis log
+		readReportPixelSize(); // analysis report
 		retStr = performSegmentation(imgTitle, "batch");
 		if (isStopRequested(retStr)) stopFromCalledMacro(retStr);
-		logDoneInt = i + 1;
-		addLogPixelSize(imgTitle);
+		reportDoneInt = i + 1;
+		addReportPixelSize(imgTitle);
 		print((i + 1) + " out of " + toBeAnalyzedArray.length + " segmented");
 		showProgress(i + 1, toBeAnalyzedArray.length);
 	}
 	setBatchMode(false);
 	print("All images were processed");
-	endAnalysisLog("completed");
+	endAnalysisReport("completed");
 	runMacro(utilsDir + "closeAllWindows.ijm");
 	showMessage("Zone Analyzer", "Congratulations! All images were segmented.");
 
@@ -512,7 +515,7 @@ macro "Interactive_segmentation_(RGB)" {
 		// "stop macro": stopped by the user -> close everything. "[aborted]": error or cancelled dialog -> windows left open.
 		if (retStr == "[aborted]") {
 			setBatchMode("exit and display");
-			endAnalysisLog("aborted");
+			endAnalysisReport("aborted");
 			print("Segmentation stopped: a called macro ended with an error, or a dialog was cancelled.");
 			print("The windows are left open (see the Debug window in case of error).");
 			exit;
@@ -523,8 +526,8 @@ macro "Interactive_segmentation_(RGB)" {
 	function stopMacro(messageStr) {
 		// Close everything and stop the macro (the Log and Debug windows are kept)
 		setBatchMode("exit and display");
-		if (messageStr == "") endAnalysisLog("stopped");
-		else endAnalysisLog("error:" + messageStr);
+		if (messageStr == "") endAnalysisReport("stopped");
+		else endAnalysisReport("error:" + messageStr);
 		print("Interactive_segmentation_(RGB) stopped. " + messageStr);
 		runMacro(utilsDir + "closeAllWindows.ijm");
 		if (messageStr != "") exit(messageStr);
@@ -532,86 +535,143 @@ macro "Interactive_segmentation_(RGB)" {
 	}
 
 	//------------------------------------------------------------
-	// 3.4 Analysis log (ANALYSIS_LOG.md in the project folder, see utils/writeAnalysisLog)
+	// 3.4 Analysis report (analysis_report.md in the project folder, see utils/writeAnalysisReport)
 
-	function startAnalysisLog(logImgDir, titleStr, toolKeysStr, totalInt, paramStr) {
-		// Write the start of the entry of this run in the analysis log: versions, images, parameters ("name||value||...")
-		logParentDir = File.getParent(logImgDir) + "/";
-		logTotalInt = totalInt;
-		logDoneInt = 0;
-		logStartTimeNum = getTime();
-		logPixelSizeArray = newArray();
-		logPixelCountArray = newArray();
-		logPixelImagesArray = newArray();
-		logPixelSizeStr = "";
-		runMacro(utilsDir + "writeAnalysisLog.ijm", "start||" + logParentDir + "||" + titleStr + "||" + toolKeysStr + "||" + logImgDir + "||" +
+	function startAnalysisReport(reportImgDir, titleStr, toolKeysStr, totalInt, paramStr) {
+		// Write the start of the entry of this run in the analysis report: versions, images, parameters ("name||value||...")
+		reportParentDir = File.getParent(reportImgDir) + "/";
+		reportTotalInt = totalInt;
+		reportDoneInt = 0;
+		// Start of the run: when the script was launched from the menu (setupEnvironment), or the end of the previous entry
+		reportStartTimeNum = getTime();
+		startTimeStr = call("java.lang.System.getProperty", "za.runStartTime", "");
+		startTimeNum = parseFloat(startTimeStr);
+		if (!isNaN(startTimeNum) && startTimeNum <= reportStartTimeNum) reportStartTimeNum = startTimeNum;
+		reportPixelUnitArray = newArray();
+		reportPixelRefWArray = newArray();
+		reportPixelRefHArray = newArray();
+		reportPixelMinWArray = newArray();
+		reportPixelMaxWArray = newArray();
+		reportPixelMinHArray = newArray();
+		reportPixelMaxHArray = newArray();
+		reportPixelSquareArray = newArray();
+		reportPixelCountArray = newArray();
+		reportPixelImagesArray = newArray();
+		reportPixelUnitStr = "";
+		runMacro(utilsDir + "writeAnalysisReport.ijm", "start||" + reportParentDir + "||" + titleStr + "||" + toolKeysStr + "||" + reportImgDir + "||" +
 				 totalInt + "||" + paramStr);
-		print("Analysis log: " + logParentDir + "ANALYSIS_LOG.md (use 'Stop Macro' in the dialogs to stop: the log is then completed)");
+		print("Analysis report: " + reportParentDir + "analysis_report.md (use 'Stop Macro' in the dialogs to stop: the log is then completed)");
 	}
 
-	function addLogSetting(titleStr, tablePath, keyColumnStr, keepValuesStr) {
+	function addReportSetting(titleStr, tablePath, keyColumnStr, keepValuesStr) {
 		// Write a settings file (.csv) in the entry of this run (keyColumnStr / keepValuesStr: "-" for none / all rows)
-		if (logParentDir == "") return;
-		runMacro(utilsDir + "writeAnalysisLog.ijm", "setting||" + logParentDir + "||" + titleStr + "||" + tablePath + "||" + keyColumnStr + "||" +
+		if (reportParentDir == "") return;
+		runMacro(utilsDir + "writeAnalysisReport.ijm", "setting||" + reportParentDir + "||" + titleStr + "||" + tablePath + "||" + keyColumnStr + "||" +
 				 keepValuesStr);
 	}
 
-	function readLogPixelSize() {
-		// Analysis log: read the pixel size of the current image (recorded by addLogPixelSize once the image is processed)
+	function readReportPixelSize() {
+		// Analysis report: read the pixel size of the current image (recorded by addReportPixelSize once the image is processed)
 		getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
 		micronStr = fromCharCode(181) + "m";
-		if (unitStr == micronStr) unitStr = "micron";
-		if (unitStr == "" || unitStr == "pixel" || unitStr == "pixels") {
-			logPixelSizeStr = "not calibrated (sizes in pixels)";
-			return;
-		}
-		widthStr = getLogNumberText(pixelWidthNum);
-		logPixelSizeStr = widthStr + " " + unitStr;
-		if (pixelHeightNum != pixelWidthNum) {
-			heightStr = getLogNumberText(pixelHeightNum);
-			logPixelSizeStr = widthStr + " x " + heightStr + " " + unitStr;
-		}
+		if (unitStr == micronStr || unitStr == "microns") unitStr = "micron";
+		if (unitStr == "inches") unitStr = "inch";
+		if (unitStr == "" || unitStr == "pixel" || unitStr == "pixels") unitStr = "not calibrated";
+		reportPixelUnitStr = unitStr;
+		reportPixelWidthNum = pixelWidthNum;
+		reportPixelHeightNum = pixelHeightNum;
 	}
 
-	function addLogPixelSize(imgTitle) {
-		// Analysis log: count the image with the pixel size read by readLogPixelSize
-		if (logParentDir == "" || logPixelSizeStr == "") return;
+	function addReportPixelSize(imgTitle) {
+		// Analysis report: count the image in the group of its pixel size (read by readReportPixelSize). Pixel sizes that
+		// differ by 1 % at most from the first image of a group are the same pixel size (e.g. 0.5047 and 0.5048 microns).
+		if (reportParentDir == "" || reportPixelUnitStr == "") return;
 		indexInt = -1;
-		for (k = 0; k < logPixelSizeArray.length; k++) {
-			if (logPixelSizeArray[k] == logPixelSizeStr) indexInt = k;
+		for (k = 0; k < reportPixelUnitArray.length; k++) {
+			if (indexInt >= 0) continue;
+			if (reportPixelUnitArray[k] != reportPixelUnitStr) continue;
+			if (reportPixelUnitStr == "not calibrated") indexInt = k;
+			else if (isSamePixelSize(reportPixelWidthNum, reportPixelRefWArray[k]) && isSamePixelSize(reportPixelHeightNum, reportPixelRefHArray[k])) indexInt = k;
 		}
 		if (indexInt < 0) {
-			indexInt = logPixelSizeArray.length;
-			logPixelSizeArray[indexInt] = logPixelSizeStr;
-			logPixelCountArray[indexInt] = 0;
-			logPixelImagesArray[indexInt] = "";
+			indexInt = reportPixelUnitArray.length;
+			reportPixelUnitArray[indexInt] = reportPixelUnitStr;
+			reportPixelRefWArray[indexInt] = reportPixelWidthNum;
+			reportPixelRefHArray[indexInt] = reportPixelHeightNum;
+			reportPixelMinWArray[indexInt] = reportPixelWidthNum;
+			reportPixelMaxWArray[indexInt] = reportPixelWidthNum;
+			reportPixelMinHArray[indexInt] = reportPixelHeightNum;
+			reportPixelMaxHArray[indexInt] = reportPixelHeightNum;
+			reportPixelSquareArray[indexInt] = 1;
+			reportPixelCountArray[indexInt] = 0;
+			reportPixelImagesArray[indexInt] = "";
 		}
-		logPixelCountArray[indexInt] = logPixelCountArray[indexInt] + 1;
-		if (logPixelImagesArray[indexInt] != "") logPixelImagesArray[indexInt] = logPixelImagesArray[indexInt] + ", ";
-		logPixelImagesArray[indexInt] = logPixelImagesArray[indexInt] + imgTitle;
-		logPixelSizeStr = "";
+		reportPixelMinWArray[indexInt] = minOf(reportPixelMinWArray[indexInt], reportPixelWidthNum);
+		reportPixelMaxWArray[indexInt] = maxOf(reportPixelMaxWArray[indexInt], reportPixelWidthNum);
+		reportPixelMinHArray[indexInt] = minOf(reportPixelMinHArray[indexInt], reportPixelHeightNum);
+		reportPixelMaxHArray[indexInt] = maxOf(reportPixelMaxHArray[indexInt], reportPixelHeightNum);
+		if (!isSamePixelSize(reportPixelHeightNum, reportPixelWidthNum)) reportPixelSquareArray[indexInt] = 0;
+		reportPixelCountArray[indexInt] = reportPixelCountArray[indexInt] + 1;
+		if (reportPixelImagesArray[indexInt] != "") reportPixelImagesArray[indexInt] = reportPixelImagesArray[indexInt] + ", ";
+		reportPixelImagesArray[indexInt] = reportPixelImagesArray[indexInt] + imgTitle;
+		reportPixelUnitStr = "";
 	}
 
-	function getLogPixelSizeText() {
-		// Analysis log: pixel size of the images processed. Several values: the images of the other values are listed.
-		if (logPixelSizeArray.length == 0) return "";
-		if (logPixelSizeArray.length == 1) {
-			textStr = logPixelSizeArray[0] + " (" + logPixelCountArray[0] + " image(s))";
-			return textStr;
-		}
+	function isSamePixelSize(valueNum, refNum) {
+		// 1 if valueNum differs by 1 % at most from refNum
+		if (abs(valueNum - refNum) <= 0.01 * abs(refNum)) return 1;
+		return 0;
+	}
+
+	function getReportPixelSizeText() {
+		// Analysis report: pixel size of the images processed (range of each group of sizes). Several groups: the images
+		// of the other groups than the most frequent one are listed.
+		if (reportPixelUnitArray.length == 0) return "";
 		mainInt = 0;
-		for (k = 0; k < logPixelSizeArray.length; k++) {
-			if (logPixelCountArray[k] > logPixelCountArray[mainInt]) mainInt = k;
+		for (k = 0; k < reportPixelUnitArray.length; k++) {
+			if (reportPixelCountArray[k] > reportPixelCountArray[mainInt]) mainInt = k;
 		}
-		textStr = "several values! " + logPixelSizeArray[mainInt] + " (" + logPixelCountArray[mainInt] + " image(s))";
-		for (k = 0; k < logPixelSizeArray.length; k++) {
+		groupStr = getPixelGroupText(mainInt);
+		textStr = groupStr + " (" + reportPixelCountArray[mainInt] + " image(s))";
+		if (reportPixelUnitArray.length == 1) return textStr;
+		textStr = "several values! " + textStr;
+		for (k = 0; k < reportPixelUnitArray.length; k++) {
 			if (k == mainInt) continue;
-			textStr = textStr + "; " + logPixelSizeArray[k] + " (" + logPixelCountArray[k] + " image(s): " + logPixelImagesArray[k] + ")";
+			groupStr = getPixelGroupText(k);
+			textStr = textStr + "; " + groupStr + " (" + reportPixelCountArray[k] + " image(s): " + reportPixelImagesArray[k] + ")";
 		}
 		return textStr;
 	}
 
-	function getLogNumberText(valueNum) {
+	function getPixelGroupText(k) {
+		// Pixel size of a group: one value, or the range of the values (min-max); "width x height" if the pixels are not square
+		if (reportPixelUnitArray[k] == "not calibrated") return "not calibrated (sizes in pixels)";
+		unitStr = reportPixelUnitArray[k];
+		if (unitStr == "micron") unitStr = "microns";
+		if (unitStr == "inch") unitStr = "inches";
+		if (reportPixelSquareArray[k] == 1) {
+			minNum = minOf(reportPixelMinWArray[k], reportPixelMinHArray[k]);
+			maxNum = maxOf(reportPixelMaxWArray[k], reportPixelMaxHArray[k]);
+			rangeStr = getRangeText(minNum, maxNum);
+			textStr = rangeStr + " " + unitStr;
+			return textStr;
+		}
+		widthStr = getRangeText(reportPixelMinWArray[k], reportPixelMaxWArray[k]);
+		heightStr = getRangeText(reportPixelMinHArray[k], reportPixelMaxHArray[k]);
+		textStr = widthStr + " x " + heightStr + " " + unitStr;
+		return textStr;
+	}
+
+	function getRangeText(minNum, maxNum) {
+		// "min-max", or one value if both are written the same way
+		minStr = getReportNumberText(minNum);
+		maxStr = getReportNumberText(maxNum);
+		if (minStr == maxStr) return minStr;
+		textStr = minStr + "-" + maxStr;
+		return textStr;
+	}
+
+	function getReportNumberText(valueNum) {
 		// Number with 4 significant digits, without the final zeros (0.3250 -> 0.325, 0.00032500 -> 0.000325, 1.0000 -> 1):
 		// small pixel sizes (mm, inch) keep their digits
 		decimalInt = 4;
@@ -623,15 +683,15 @@ macro "Interactive_segmentation_(RGB)" {
 		return valueStr;
 	}
 
-	function endAnalysisLog(statusStr) {
-		// Write the result of this run in the analysis log (only once): completed, stopped, aborted, ended or error:<message>
-		if (logParentDir == "") return;
-		durationSecInt = round((getTime() - logStartTimeNum) / 1000);
-		pixelSizeStr = getLogPixelSizeText();
+	function endAnalysisReport(statusStr) {
+		// Write the result of this run in the analysis report (only once): completed, stopped, aborted, ended or error:<message>
+		if (reportParentDir == "") return;
+		durationSecInt = round((getTime() - reportStartTimeNum) / 1000);
+		pixelSizeStr = getReportPixelSizeText();
 		pixelResultStr = "";
 		if (pixelSizeStr != "") pixelResultStr = "||Pixel size||" + pixelSizeStr;
-		runMacro(utilsDir + "writeAnalysisLog.ijm", "end||" + logParentDir + "||" + statusStr + "||" + logCountLabelStr + "||" + logDoneInt + "||" +
-				 logTotalInt + "||" + durationSecInt + pixelResultStr + logResultStr);
-		logParentDir = "";
+		runMacro(utilsDir + "writeAnalysisReport.ijm", "end||" + reportParentDir + "||" + statusStr + "||" + reportCountLabelStr + "||" + reportDoneInt + "||" +
+				 reportTotalInt + "||" + durationSecInt + pixelResultStr + reportResultStr);
+		reportParentDir = "";
 	}
 }

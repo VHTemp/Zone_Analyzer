@@ -63,8 +63,8 @@ in the same parent folder.
 ```mermaid
 flowchart LR
     P["Project folder"] --> IMG["img/ (any name)<br/>one .tif per image"]
-    P --> CITE["HOW_TO_CITE.txt"]
-    P --> LOG["ANALYSIS_LOG.md"]
+    P --> CITE["how_to_cite.txt"]
+    P --> LOG["analysis_report.md"]
     P --> SET["za_setting/"]
     P --> SOI["SOI/"]
     P --> ZOI["ZOI/"]
@@ -172,7 +172,7 @@ The documentation (Quarto website, R engine) is in `docs/`. See `docs/README.md`
 
 ## How to cite
 
-Each script of the menu writes the file `HOW_TO_CITE.txt` in the project folder. It lists the references to cite
+Each script of the menu writes the file `how_to_cite.txt` in the project folder. It lists the references to cite
 according to the tools used in the project:
 
 - ImageJ / Fiji: Schneider et al. 2012, *Nature Methods* 9:671-675; Schindelin et al. 2012, *Nature Methods* 9:676-682.
@@ -181,16 +181,15 @@ according to the tools used in the project:
 - StarDist (StarDist segmentation): Schmidt et al. 2018, *MICCAI 2018*, LNCS 11071:265-273.
 - Zone Analyzer: publication in preparation.
 
-## Analysis log
+## Analysis report
 
 Each segmentation (ZOI segmentation, Interactive segmentation, Weka segmentation, StarDist segmentation), each
-session of correction of the ZOI and each analysis adds an entry to the file `ANALYSIS_LOG.md` (Markdown) in the
+session of correction of the ZOI and each analysis adds an entry to the file `analysis_report.md` (Markdown) in the
 project folder. The top of the file gives the channels of the project (defined at the first use of Zone Analyzer).
-One entry per run, with the date, the versions of Zone Analyzer, ImageJ and the plugins used, the
-image folder and the number of images, the parameters, the settings used (tables of `za_setting/`), and the result
-(completed or stopped, number of images processed, duration, pixel size of the images, images skipped, ZOI
-corrected...). It helps to write the
-Materials and Methods and to reproduce an analysis.
+One entry per run, with the date, the versions of Zone Analyzer, ImageJ and the plugins used, the image folder and
+the number of images, the parameters, the settings used (tables of `za_setting/`), and the result (completed or
+stopped, number of images processed, duration from the launch of the script, pixel size of the images, images skipped,
+ZOI corrected...). It helps to write the Materials and Methods and to reproduce an analysis.
 
 To stop Zone Analyzer, use **Stop Macro** in its dialogs: the result of the run is then written. A run stopped by
 ImageJ (Abort Macro, Esc key) or by Fiji (closed, crash) cannot write anything: its entry has no "Result" section.
@@ -211,9 +210,9 @@ ImageJ (Abort Macro, Esc key) or by Fiji (closed, crash) cannot write anything: 
   block, the code in the function `runMainCode()`, a single `return` at the top level (see `docs/known-bugs.qmd`).
   Steps that need displayed images (StarDist, Weka) are not run in batch mode.
 - Choices of the dialogs are written in Title Case and converted to lower case before being used.
-- Analysis log (`utils/writeAnalysisLog`): the scripts that save SOI, ZOI or tables open the entry of the run once the
-  dialogs are validated (`startAnalysisLog`), count the images processed (`logDoneInt`), and close it at the end
-  (`endAnalysisLog("completed")`), in `stopMacro` (`"stopped"` or `"error:<message>"`) and in `stopFromCalledMacro`
+- Analysis report (`utils/writeAnalysisReport`): the scripts that save SOI, ZOI or tables open the entry of the run once the
+  dialogs are validated (`startAnalysisReport`), count the images processed (`reportDoneInt`), and close it at the end
+  (`endAnalysisReport("completed")`), in `stopMacro` (`"stopped"` or `"error:<message>"`) and in `stopFromCalledMacro`
   (`"aborted"`). An entry is written once per run, never per image.
 - Limits of the ImageJ macro language to keep in mind:
   - no condition as argument of a function: `f(a == b)` fails;

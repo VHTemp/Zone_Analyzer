@@ -1,7 +1,7 @@
 /**
- * @name        writeAnalysisLog
+ * @name        writeAnalysisReport
  * @location    Fiji/macros/za_library/utils/
- * @description Write the analysis log of a project: ANALYSIS_LOG.md (Markdown) in the project folder (parent folder of
+ * @description Write the analysis report of a project: analysis_report.md (Markdown) in the project folder (parent folder of
  *              the images). Each segmentation, analysis or correction of the ZOI adds one entry (one entry per run, not
  *              per image) with the date, the versions of Zone Analyzer, ImageJ and the plugins used, the folder and the
  *              number of images, the parameters and the settings used, and the result of the run. The log helps to
@@ -14,12 +14,12 @@
  *              An entry without "Result" section was stopped outside Zone Analyzer (Abort Macro, Esc, Fiji closed or
  *              crashed): no code can run in this case. "Stop Macro" in the dialogs of Zone Analyzer writes the result.
  *
- * @usage       runMacro(utilsDir + "writeAnalysisLog.ijm", "start||" + parentDir + "||" + titleStr + "||" + toolKeysStr + "||" +
+ * @usage       runMacro(utilsDir + "writeAnalysisReport.ijm", "start||" + parentDir + "||" + titleStr + "||" + toolKeysStr + "||" +
  *                       imgDir + "||" + totalInt + "||" + paramStr);
- *              runMacro(utilsDir + "writeAnalysisLog.ijm", "setting||" + parentDir + "||" + titleStr + "||" + tablePath + "||" +
+ *              runMacro(utilsDir + "writeAnalysisReport.ijm", "setting||" + parentDir + "||" + titleStr + "||" + tablePath + "||" +
  *                       keyColumnStr + "||" + keepValuesStr);
- *              runMacro(utilsDir + "writeAnalysisLog.ijm", "file||" + parentDir + "||" + labelStr + "||" + filePath);
- *              runMacro(utilsDir + "writeAnalysisLog.ijm", "end||" + parentDir + "||" + statusStr + "||" + countLabelStr + "||" +
+ *              runMacro(utilsDir + "writeAnalysisReport.ijm", "file||" + parentDir + "||" + labelStr + "||" + filePath);
+ *              runMacro(utilsDir + "writeAnalysisReport.ijm", "end||" + parentDir + "||" + statusStr + "||" + countLabelStr + "||" +
  *                       doneInt + "||" + totalInt + "||" + durationSecInt + "||" + resultStr);
  *
  * @param action         start, setting, file or end
@@ -40,7 +40,7 @@
  *
  * @return      nothing
  *
- * @output      parentDir/ANALYSIS_LOG.md
+ * @output      parentDir/analysis_report.md
  */
 
 // Plan
@@ -51,27 +51,27 @@
 //    3.2 Settings files (.csv) as Markdown tables
 //    3.3 Versions and tools
 
-var macroNameStr = "writeAnalysisLog"; // name of the macro: shows in the Debug window where the code stopped
+var macroNameStr = "writeAnalysisReport"; // name of the macro: shows in the Debug window where the code stopped
 
-macro "writeAnalysisLog" {
+macro "writeAnalysisReport" {
 	//===========================================================//
 	// 1. Initialization
 	requires("1.54p");
 	setOption("ExpandableArrays", true);
-	print("call: writeAnalysisLog");
+	print("call: writeAnalysisReport");
 
 	argArray = split(getArgument(), "(\\|\\|)");
-	if (argArray.length < 3) exit("writeAnalysisLog: at least 3 arguments expected (action||parentDir||...)");
+	if (argArray.length < 3) exit("writeAnalysisReport: at least 3 arguments expected (action||parentDir||...)");
 	actionStr = toLowerCase(argArray[0]);
 	parentDir = argArray[1];
 	if (!endsWith(parentDir, "/") && !endsWith(parentDir, "\\")) parentDir = parentDir + "/";
-	logPath = parentDir + "ANALYSIS_LOG.md";
+	reportPath = parentDir + "analysis_report.md";
 
 	//===========================================================//
 	// 2. Main code
-	if (!File.exists(logPath)) {
-		headerTextStr = getLogHeaderText(parentDir);
-		File.saveString(headerTextStr, logPath);
+	if (!File.exists(reportPath)) {
+		headerTextStr = getReportHeaderText(parentDir);
+		File.saveString(headerTextStr, reportPath);
 	}
 
 	textStr = "";
@@ -79,12 +79,12 @@ macro "writeAnalysisLog" {
 	else if (actionStr == "setting") textStr = getSettingText(argArray, parentDir);
 	else if (actionStr == "file") textStr = getFileText(argArray);
 	else if (actionStr == "end") textStr = getEndText(argArray);
-	else exit("writeAnalysisLog: unknown action " + actionStr + " (start, setting, file or end)");
+	else exit("writeAnalysisReport: unknown action " + actionStr + " (start, setting, file or end)");
 
 	// File.append adds the end of line
 	if (endsWith(textStr, "\n")) textStr = substring(textStr, 0, lengthOf(textStr) - 1);
-	File.append(textStr, logPath);
-	print("Analysis log updated (" + actionStr + "): " + logPath);
+	File.append(textStr, reportPath);
+	print("Analysis report updated (" + actionStr + "): " + reportPath);
 
 	//===========================================================//
 	// 3. Functions
@@ -92,11 +92,11 @@ macro "writeAnalysisLog" {
 	//------------------------------------------------------------
 	// 3.1 Entry: start, settings, file, end
 
-	function getLogHeaderText(parentDir) {
-		// Text at the top of a new ANALYSIS_LOG.md: title, introduction (how to read the file; no hyperlink: the text must
+	function getReportHeaderText(parentDir) {
+		// Text at the top of a new analysis_report.md: title, introduction (how to read the file; no hyperlink: the text must
 		// stay readable in a simple text editor) and channels of the project (general_setting.csv, defined at the first
 		// use of Zone Analyzer)
-		textStr = "# Zone Analyzer - Analysis log\n" +
+		textStr = "# Zone Analyzer - Analysis report\n" +
 				  "\n" +
 				  "This report is created and updated automatically each time Zone Analyzer is used in this project.\n" +
 				  "It helps you keep track of all your analyses (images, settings and results), for example to write the\n" +
@@ -146,13 +146,15 @@ macro "writeAnalysisLog" {
 
 	function getStartText(argArray, parentDir) {
 		// Title of the entry, versions, folder and number of images, then the parameters (name||value pairs)
-		if (argArray.length < 6) exit("writeAnalysisLog start: 6 arguments expected (start||parentDir||title||tools||imgDir||totalInt||params)");
+		if (argArray.length < 6) exit("writeAnalysisReport start: 6 arguments expected (start||parentDir||title||tools||imgDir||totalInt||params)");
 		titleStr = argArray[2];
 		toolKeysStr = toLowerCase(argArray[3]);
 		imgDir = replace(argArray[4], "\\\\", "/");
 		totalStr = argArray[5];
 
-		dateStr = getDateTimeStr();
+		// Start of the run: when the script was launched from the menu (setupEnvironment), or the end of the previous entry
+		dateStr = call("java.lang.System.getProperty", "za.runStartDate", "");
+		if (lengthOf(dateStr) != 19) dateStr = getDateTimeStr();
 		versionStr = getZoneAnalyzerVersion();
 		systemStr = "Java " + getInfo("java.version") + ", " + getInfo("os.name") + " " + getInfo("os.version");
 		pluginStr = getPluginVersions(toolKeysStr);
@@ -180,7 +182,7 @@ macro "writeAnalysisLog" {
 
 	function getSettingText(argArray, parentDir) {
 		// A settings file (.csv) written as a Markdown table, with its path relative to the project folder
-		if (argArray.length < 4) exit("writeAnalysisLog setting: 4 arguments expected (setting||parentDir||title||tablePath||keyColumn||keepValues)");
+		if (argArray.length < 4) exit("writeAnalysisReport setting: 4 arguments expected (setting||parentDir||title||tablePath||keyColumn||keepValues)");
 		titleStr = argArray[2];
 		tablePath = argArray[3];
 		keyColumnStr = "-";
@@ -205,7 +207,7 @@ macro "writeAnalysisLog" {
 
 	function getFileText(argArray) {
 		// Name, size and date of a file used by the run (e.g. the classifier of a Weka model)
-		if (argArray.length < 4) exit("writeAnalysisLog file: 4 arguments expected (file||parentDir||label||filePath)");
+		if (argArray.length < 4) exit("writeAnalysisReport file: 4 arguments expected (file||parentDir||label||filePath)");
 		labelStr = argArray[2];
 		filePath = argArray[3];
 		if (!File.exists(filePath)) {
@@ -219,7 +221,7 @@ macro "writeAnalysisLog" {
 
 	function getEndText(argArray) {
 		// Result of the run: status, number of images processed, end, duration, other results (name||value pairs)
-		if (argArray.length < 7) exit("writeAnalysisLog end: 7 arguments expected (end||parentDir||status||countLabel||done||total||duration||results)");
+		if (argArray.length < 7) exit("writeAnalysisReport end: 7 arguments expected (end||parentDir||status||countLabel||done||total||duration||results)");
 		statusStr = getStatusText(argArray[2]);
 		countLabelStr = argArray[3];
 		doneStr = argArray[4];
@@ -227,10 +229,15 @@ macro "writeAnalysisLog" {
 		durationSecInt = parseInt(argArray[6]);
 		durationStr = getDurationText(durationSecInt);
 
+		// The next entry of the same run (e.g. another segmenter of ZOI segmentation) starts now
+		endDateStr = getDateTimeStr();
+		call("java.lang.System.setProperty", "za.runStartTime", d2s(getTime(), 0));
+		call("java.lang.System.setProperty", "za.runStartDate", endDateStr);
+
 		textStr = "\n### Result\n\n" +
 				  "- **Status:** " + statusStr + "\n" +
 				  "- **" + countLabelStr + ":** " + doneStr + " / " + totalStr + "\n" +
-				  "- **Ended:** " + getDateTimeStr() + " (duration: " + durationStr + ")\n";
+				  "- **Ended:** " + endDateStr + " (duration: " + durationStr + ")\n";
 		for (a = 7; a + 1 < argArray.length; a = a + 2) {
 			textStr = textStr + "- **" + argArray[a] + ":** " + argArray[a + 1] + "\n";
 		}

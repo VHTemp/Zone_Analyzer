@@ -7,20 +7,20 @@
  *                  The files linked to these images (ZOI .zip, SOI folders, probability maps, colocalization folders)
  *                  are renamed too.
  *                - create za_setting/general_setting.csv (name, color and position of each channel) if it does not exist
- *                - write / update HOW_TO_CITE.txt in the project folder
+ *                - write / update how_to_cite.txt in the project folder
  *
  * @usage       retStr = runMacro(coreDir + "initializeProject.ijm", imgDir + "||" + scriptNameStr + "||" + toolKeysStr);
  *              if (retStr == "stop macro" || retStr == "[aborted]") exit;
  *
  * @param imgDir         folder containing the images
- * @param scriptNameStr  name of the script of the menu (written in HOW_TO_CITE.txt)
+ * @param scriptNameStr  name of the script of the menu (written in how_to_cite.txt)
  * @param toolKeysStr    (optional) tools used by the script, separated by ",": imagej, morpholibj, weka, stardist
  *
  * @return      "ok", or "stop macro" if the user stops or if the project cannot be initialized
  *
  * @output      folders za_setting/, za_setting/SOI/, za_setting/ZOI/, SOI/, ZOI/, Quantification/
  *              za_setting/general_setting.csv
- *              HOW_TO_CITE.txt
+ *              how_to_cite.txt
  */
 
 // Plan

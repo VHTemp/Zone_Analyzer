@@ -3,6 +3,8 @@
  * @location    Fiji/macros/za_library/core/
  * @description First macro called by every script of the Zone Analyzer menu. It initializes the working environment:
  *                - close all images and windows, clear the Log
+ *                - record the start of the run (Java properties za.runStartTime and za.runStartDate), used by the
+ *                  analysis report (utils/writeAnalysisReport) for the start and the duration of the run
  *                - move the Log and the ROI Manager to their standard locations
  *                - print a welcome message in the Log
  *                - check that the plugins required by the script are installed
@@ -47,6 +49,14 @@ macro "setupEnvironment" {
 	print("\\Clear");
 	print("call: setupEnvironment");
 
+	// Start of the run (time in ms and date), read by the analysis report (utils/writeAnalysisReport) for the start and
+	// the duration of the run
+	getDateAndTime(yearInt, monthInt, dayOfWeekInt, dayOfMonthInt, hourInt, minuteInt, secondInt, msecInt);
+	startDateStr = "" + yearInt + "-" + IJ.pad(monthInt + 1, 2) + "-" + IJ.pad(dayOfMonthInt, 2) + " " +
+				   IJ.pad(hourInt, 2) + ":" + IJ.pad(minuteInt, 2) + ":" + IJ.pad(secondInt, 2);
+	call("java.lang.System.setProperty", "za.runStartTime", d2s(getTime(), 0));
+	call("java.lang.System.setProperty", "za.runStartDate", startDateStr);
+
 	// Location of the windows
 	runMacro(utilsDir + "setLogLocation.ijm");
 	runMacro(utilsDir + "setROIManagerLocation.ijm");
@@ -65,7 +75,7 @@ macro "setupEnvironment" {
 	print("####  https://github.com/VHTemp/Zone_Analyzer");
 	print("################################################################");
 	print("Thank you for using Zone Analyzer!");
-	print("Please cite Zone Analyzer and the tools it uses: see HOW_TO_CITE.txt in your project folder.");
+	print("Please cite Zone Analyzer and the tools it uses: see how_to_cite.txt in your project folder.");
 	print("ImageJ version: " + IJ.getFullVersion);
 	print("");
 

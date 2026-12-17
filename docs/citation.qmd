@@ -2,7 +2,7 @@
 title: "How to cite"
 ---
 
-Each script of the menu writes the file `HOW_TO_CITE.txt` in the project folder (parent folder of the images).
+Each script of the menu writes the file `how_to_cite.txt` in the project folder (parent folder of the images).
 It thanks the user, gives the version of Zone Analyzer and lists the references to cite, according to the tools
 used in the project.
 
