@@ -22,6 +22,7 @@
  *              za_setting/ZOI/<segmenter>/lastCheckedImgIndex.txt : last image checked (Check And Correct)
  *              za_setting/ZOI/<segmenter>/thresholdSetting.csv : segmentation settings (some segmenters)
  *              HOW_TO_CITE.txt
+ *              ANALYSIS_LOG.md : one entry per segmenter used, and per session of correction (images corrected)
  */
 
 // Plan
@@ -35,12 +36,24 @@
 //    3.2 Define new Zones Of Interest
 //    3.3 Check and correct Zones Of Interest
 //    3.4 Tools
+//    3.5 Analysis log
 
 var macroNameStr = "ZOI_segmentation"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir, segmenterDir;
 var imgDir, parentDir, settingDir, zoiRootDir, specificImgPath;
 var imgArray, nameChannelArray, isSingleImg;
 var lastCheckedImgInt;
+var logParentDir = "";   // analysis log: project folder ("" when no entry is open)
+var logDoneInt, logTotalInt, logStartTimeNum; // analysis log: images processed, images to process, start (ms)
+var logCountLabelStr = "Images segmented"; // analysis log: label of the number of images processed
+var logResultStr = "";   // analysis log: other results ("||name||value||...")
+var logPixelSizeArray, logPixelCountArray, logPixelImagesArray; // analysis log: pixel sizes, number and names of their images
+var logPixelSizeStr = "";  // analysis log: pixel size of the current image (readLogPixelSize)
+var logSegmenterStr = "";     // analysis log: segmenter of the entry
+var isLogCorrection = 0;      // analysis log: 1 for a session of correction (Check And Correct), 0 to define new ZOI
+var logCheckedStr = "|";      // analysis log: images checked during the correction ("|<image>|<image>|")
+var logCorrectedStr = "";     // analysis log: images whose ZOI were corrected, separated by ", "
+var logDeletedStr = "";       // analysis log: images whose ZOI were deleted (to be defined again), separated by ", "
 
 macro "ZOI_segmentation" {
 	//===========================================================//
@@ -214,6 +227,20 @@ macro "ZOI_segmentation" {
 				if (toLowerCase(Dialog.getChoice()) != "continue") stopMacro("Macro stopped by the user");
 			}
 
+			// Analysis log: one entry per segmenter
+			if (toBeAnalyzedArray.length > 0) {
+				isLogCorrection = 0;
+				logCountLabelStr = "Images segmented";
+				logSegmenterStr = segmenterStr;
+				logDeletedStr = "";
+				imagesStr = "images without ZOI of this segmenter";
+				if (isSingleImg) imagesStr = toBeAnalyzedArray[0] + " (one image)";
+				usedChannelsLogStr = String.join(usedChannelArray, ", ");
+				paramStr = "Segmenter||" + segmenterStr + "||Channels used to see the zones||" + usedChannelsLogStr + "||Images selected||" + imagesStr +
+						   "||ZOI saved in||`ZOI/" + segmenterStr + "/<image>.zip`";
+				startAnalysisLog(imgDir, "ZOI segmentation - " + segmenterStr, "imagej,morpholibj", toBeAnalyzedArray.length, paramStr);
+			}
+
 			// Segmentation of each image
 			for (i = 0; i < toBeAnalyzedArray.length; i++) {
 				print("");
@@ -221,8 +248,12 @@ macro "ZOI_segmentation" {
 				print(imgCountDownInt + " images left to segment (out of " + imgArray.length + ")");
 				actionStr = segmentImage(toBeAnalyzedArray[i], segmenterStr, zoiDir, usedChannelArray);
 				if (isStopRequested(actionStr)) stopFromCalledMacro(actionStr);
+				if (actionStr == "delete") logDeletedStr = addToList(logDeletedStr, toBeAnalyzedArray[i]);
+				logDoneInt = i + 1;
+				addLogPixelSize(toBeAnalyzedArray[i]);
 				imgCountDownInt--;
 			}
+			endAnalysisLog("completed");
 
 			// What to do next?
 			if (!isSingleImg) {
@@ -272,6 +303,7 @@ macro "ZOI_segmentation" {
 			return "next";
 		}
 		selectImage(imgTitle);
+		if (!isLogCorrection) readLogPixelSize(); // analysis log
 		displayAsComposite();
 		runMacro(utilsDir + "setImgLocation.ijm", imgTitle);
 
@@ -391,6 +423,22 @@ macro "ZOI_segmentation" {
 			}
 		}
 
+		// Analysis log: one entry per session of correction
+		zoiCountInt = 0;
+		for (i = 0; i < imgArray.length; i++) {
+			if (File.exists(zoiDir + imgArray[i] + ".zip")) zoiCountInt++;
+		}
+		isLogCorrection = 1;
+		logCountLabelStr = "Images checked";
+		logSegmenterStr = segmenterStr;
+		logCheckedStr = "|";
+		logCorrectedStr = "";
+		logDeletedStr = "";
+		startStr = "first image";
+		if (lastCheckedImgInt > 0) startStr = "image " + (lastCheckedImgInt + 1) + " (" + imgArray[lastCheckedImgInt] + "), previous session continued";
+		paramStr = "ZOI checked||`ZOI/" + segmenterStr + "/`||Start||" + startStr;
+		startAnalysisLog(imgDir, "ZOI correction - " + segmenterStr, "imagej", zoiCountInt, paramStr);
+
 		print("");
 		print("Start verification / correction");
 		actionStr = "next";
@@ -412,8 +460,11 @@ macro "ZOI_segmentation" {
 				roiManager("Show None");
 
 				previousActionStr = actionStr;
+				zoiBeforeStr = getZoiSignature();
+				roiManager("Show None");
 				actionStr = runMacro(coreDir + "correctZoi.ijm", "next,redraw,combine,remove,delete,previous,stop||" + imgTitle + "||" + zoiDir);
 				if (actionStr == "[aborted]") stopFromCalledMacro(actionStr); // error: windows left open
+				recordCorrection(imgTitle, zoiDir, actionStr, zoiBeforeStr);
 				if (!isSingleImg) File.saveString("" + lastCheckedImgInt, indexPath);
 				run("Close All");
 				roiManager("reset");
@@ -508,6 +559,7 @@ macro "ZOI_segmentation" {
 		// After an error, the windows are left open so that the Debug window and the images can be inspected.
 		if (retStr == "[aborted]") {
 			setBatchMode("exit and display");
+			endAnalysisLog("aborted");
 			print("ZOI_segmentation stopped: a called macro ended with an error, or a dialog was cancelled.");
 			print("The windows are left open (see the Debug window in case of error).");
 			exit;
@@ -518,9 +570,192 @@ macro "ZOI_segmentation" {
 	function stopMacro(messageStr) {
 		// Close everything and stop the macro (the Log and Debug windows are kept)
 		setBatchMode("exit and display");
+		stopStatusStr = "stopped";
+		if (isLogCorrection) stopStatusStr = "ended";
+		if (messageStr == "" || messageStr == "Macro stopped by the user") endAnalysisLog(stopStatusStr);
+		else endAnalysisLog("error:" + messageStr);
 		print("ZOI_segmentation stopped. " + messageStr);
 		runMacro(utilsDir + "closeAllWindows.ijm");
 		if (messageStr != "") exit(messageStr);
 		exit;
+	}
+
+	//------------------------------------------------------------
+	// 3.5 Analysis log (ANALYSIS_LOG.md in the project folder, see utils/writeAnalysisLog)
+
+	function startAnalysisLog(logImgDir, titleStr, toolKeysStr, totalInt, paramStr) {
+		// Write the start of the entry of this run in the analysis log: versions, images, parameters ("name||value||...")
+		logParentDir = File.getParent(logImgDir) + "/";
+		logTotalInt = totalInt;
+		logDoneInt = 0;
+		logStartTimeNum = getTime();
+		logPixelSizeArray = newArray();
+		logPixelCountArray = newArray();
+		logPixelImagesArray = newArray();
+		logPixelSizeStr = "";
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "start||" + logParentDir + "||" + titleStr + "||" + toolKeysStr + "||" + logImgDir + "||" +
+				 totalInt + "||" + paramStr);
+		print("Analysis log: " + logParentDir + "ANALYSIS_LOG.md (use 'Stop Macro' in the dialogs to stop: the log is then completed)");
+	}
+
+	function addLogSetting(titleStr, tablePath, keyColumnStr, keepValuesStr) {
+		// Write a settings file (.csv) in the entry of this run (keyColumnStr / keepValuesStr: "-" for none / all rows)
+		if (logParentDir == "") return;
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "setting||" + logParentDir + "||" + titleStr + "||" + tablePath + "||" + keyColumnStr + "||" +
+				 keepValuesStr);
+	}
+
+	function recordCorrection(imgTitle, zoiDir, actionStr, zoiBeforeStr) {
+		// Analysis log: image checked, and corrected (its zones changed) or deleted
+		if (indexOf(logCheckedStr, "|" + imgTitle + "|") < 0) {
+			logCheckedStr = logCheckedStr + imgTitle + "|";
+			logDoneInt++;
+		}
+		if (actionStr == "delete") {
+			logDeletedStr = addToList(logDeletedStr, imgTitle);
+			return;
+		}
+		if (!File.exists(zoiDir + imgTitle + ".zip")) return;
+		roiManager("reset");
+		roiManager("open", zoiDir + imgTitle + ".zip");
+		zoiAfterStr = getZoiSignature();
+		if (zoiAfterStr != zoiBeforeStr) logCorrectedStr = addToList(logCorrectedStr, imgTitle);
+	}
+
+	function getZoiSignature() {
+		// Text describing the zones of the ROI Manager (names and outlines): it changes when a zone is corrected
+		signatureStr = "" + roiManager("count");
+		for (r = 0; r < roiManager("count"); r++) {
+			roiManager("select", r);
+			getSelectionCoordinates(xArray, yArray);
+			sumNum = 0;
+			for (k = 0; k < xArray.length; k++) {
+				sumNum = sumNum + xArray[k] * (k + 1) + yArray[k] * (k + 2);
+			}
+			signatureStr = signatureStr + "|" + RoiManager.getName(r) + ":" + xArray.length + ":" + d2s(sumNum, 2);
+		}
+		roiManager("deselect");
+		run("Select None");
+		return signatureStr;
+	}
+
+	function addToList(listStr, valueStr) {
+		// Add a value to a list of values separated by ", " (once)
+		if (listStr == "") return valueStr;
+		if (indexOf(", " + listStr + ", ", ", " + valueStr + ", ") >= 0) return listStr;
+		return listStr + ", " + valueStr;
+	}
+
+	function writeZoiSettingsToLog() {
+		// Settings of the segmenter at the end of the run (they are defined on the first image, in setup mode)
+		zoiSettingDir = settingDir + "ZOI/" + logSegmenterStr + "/";
+		fileArray = getFileList(zoiSettingDir);
+		for (f = 0; f < fileArray.length; f++) {
+			if (!endsWith(toLowerCase(fileArray[f]), ".csv")) continue;
+			if (fileArray[f] == "usedChannels.csv") continue;
+			keyColumnStr = "-";
+			if (fileArray[f] == "thresholdSetting.csv") keyColumnStr = "channel";
+			addLogSetting("Settings of " + logSegmenterStr + " (" + fileArray[f] + ")", zoiSettingDir + fileArray[f], keyColumnStr, "-");
+		}
+		// Remote-Injury (and Border-Zone-From-Wound) run Whole-tissue for the images without Whole-tissue ZOI
+		if (logSegmenterStr == "Remote-Injury" || logSegmenterStr == "Border-Zone-From-Wound") {
+			addLogSetting("Settings of Whole-tissue (used for the images whose Whole-tissue ZOI had to be defined)",
+						  settingDir + "ZOI/Whole-tissue/thresholdSetting.csv", "channel", "-");
+		}
+		// Border zones: settings kept in the table BZTable during the session of Fiji
+		if (logSegmenterStr == "Border-Zone-From-Wound" && isOpen("BZTable")) {
+			bzCountStr = "" + Table.get("bzNbr", 0, "BZTable");
+			bzDirectionStr = Table.getString("bzDir", 0, "BZTable");
+			bzSizeStr = "" + Table.get("bzSize", 0, "BZTable");
+			logResultStr = logResultStr + "||Border zones||" + bzCountStr + " zone(s) of " + bzSizeStr + " (unit of the images), direction: " + bzDirectionStr;
+		}
+	}
+
+	function readLogPixelSize() {
+		// Analysis log: read the pixel size of the current image (recorded by addLogPixelSize once the image is processed)
+		getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
+		micronStr = fromCharCode(181) + "m";
+		if (unitStr == micronStr) unitStr = "micron";
+		if (unitStr == "" || unitStr == "pixel" || unitStr == "pixels") {
+			logPixelSizeStr = "not calibrated (sizes in pixels)";
+			return;
+		}
+		widthStr = getLogNumberText(pixelWidthNum);
+		logPixelSizeStr = widthStr + " " + unitStr;
+		if (pixelHeightNum != pixelWidthNum) {
+			heightStr = getLogNumberText(pixelHeightNum);
+			logPixelSizeStr = widthStr + " x " + heightStr + " " + unitStr;
+		}
+	}
+
+	function addLogPixelSize(imgTitle) {
+		// Analysis log: count the image with the pixel size read by readLogPixelSize
+		if (logParentDir == "" || logPixelSizeStr == "") return;
+		indexInt = -1;
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (logPixelSizeArray[k] == logPixelSizeStr) indexInt = k;
+		}
+		if (indexInt < 0) {
+			indexInt = logPixelSizeArray.length;
+			logPixelSizeArray[indexInt] = logPixelSizeStr;
+			logPixelCountArray[indexInt] = 0;
+			logPixelImagesArray[indexInt] = "";
+		}
+		logPixelCountArray[indexInt] = logPixelCountArray[indexInt] + 1;
+		if (logPixelImagesArray[indexInt] != "") logPixelImagesArray[indexInt] = logPixelImagesArray[indexInt] + ", ";
+		logPixelImagesArray[indexInt] = logPixelImagesArray[indexInt] + imgTitle;
+		logPixelSizeStr = "";
+	}
+
+	function getLogPixelSizeText() {
+		// Analysis log: pixel size of the images processed. Several values: the images of the other values are listed.
+		if (logPixelSizeArray.length == 0) return "";
+		if (logPixelSizeArray.length == 1) {
+			textStr = logPixelSizeArray[0] + " (" + logPixelCountArray[0] + " image(s))";
+			return textStr;
+		}
+		mainInt = 0;
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (logPixelCountArray[k] > logPixelCountArray[mainInt]) mainInt = k;
+		}
+		textStr = "several values! " + logPixelSizeArray[mainInt] + " (" + logPixelCountArray[mainInt] + " image(s))";
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (k == mainInt) continue;
+			textStr = textStr + "; " + logPixelSizeArray[k] + " (" + logPixelCountArray[k] + " image(s): " + logPixelImagesArray[k] + ")";
+		}
+		return textStr;
+	}
+
+	function getLogNumberText(valueNum) {
+		// Number with 4 significant digits, without the final zeros (0.3250 -> 0.325, 0.00032500 -> 0.000325, 1.0000 -> 1):
+		// small pixel sizes (mm, inch) keep their digits
+		decimalInt = 4;
+		if (valueNum > 0 && valueNum < 1) decimalInt = 3 - floor(log(valueNum) / log(10));
+		if (decimalInt > 9) decimalInt = 9;
+		valueStr = d2s(valueNum, decimalInt);
+		valueStr = replace(valueStr, "0+$", "");
+		valueStr = replace(valueStr, "\\.$", "");
+		return valueStr;
+	}
+
+	function endAnalysisLog(statusStr) {
+		// Write the result of this run in the analysis log (only once): completed, stopped, aborted, ended or error:<message>
+		if (logParentDir == "") return;
+		logResultStr = "";
+		if (isLogCorrection) {
+			correctedStr = logCorrectedStr;
+			if (correctedStr == "") correctedStr = "none";
+			logResultStr = "||Images corrected||" + correctedStr;
+		} else {
+			writeZoiSettingsToLog();
+		}
+		if (logDeletedStr != "") logResultStr = logResultStr + "||ZOI deleted (to be defined again)||" + logDeletedStr;
+		durationSecInt = round((getTime() - logStartTimeNum) / 1000);
+		pixelSizeStr = getLogPixelSizeText();
+		pixelResultStr = "";
+		if (pixelSizeStr != "") pixelResultStr = "||Pixel size||" + pixelSizeStr;
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "end||" + logParentDir + "||" + statusStr + "||" + logCountLabelStr + "||" + logDoneInt + "||" +
+				 logTotalInt + "||" + durationSecInt + pixelResultStr + logResultStr);
+		logParentDir = "";
 	}
 }

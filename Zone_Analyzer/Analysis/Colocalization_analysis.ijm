@@ -34,6 +34,7 @@
  *              za_setting/Colocalization/Colocalization_<channels>_in_<reference>_setting.csv : settings used,
  *              one row per channel (reference channel, channel, overlap factor, date)
  *              HOW_TO_CITE.txt
+ *              ANALYSIS_LOG.md : entry of the analysis (versions, parameters, overlap factors, result)
  */
 
 // Plan
@@ -50,6 +51,7 @@
 //    3.2 Overlap factor of each channel
 //    3.3 Colocalization
 //    3.4 Tools
+//    3.5 Analysis log
 
 var macroNameStr = "Colocalization_analysis"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir;
@@ -57,6 +59,12 @@ var imgDir, parentDir, settingDir, soiDir, zoiDir, quantifDir, colocDir, setting
 var imgArray, nameChannelArray, colorChannelArray;
 var useChannelArray, refChannel, nonRefChannelArray, overlapFactorArray; // overlapFactorArray[c]: nonRefChannelArray[c]
 var channelCombiArray, trueChannelCombiArray, tableNameStr;
+var logParentDir = "";   // analysis log: project folder ("" when no entry is open)
+var logDoneInt, logTotalInt, logStartTimeNum; // analysis log: images processed, images to process, start (ms)
+var logCountLabelStr = "Images analyzed"; // analysis log: label of the number of images processed
+var logResultStr = "";   // analysis log: other results ("||name||value||...")
+var logPixelSizeArray, logPixelCountArray, logPixelImagesArray; // analysis log: pixel sizes, number and names of their images
+var logPixelSizeStr = "";  // analysis log: pixel size of the current image (readLogPixelSize)
 
 macro "Colocalization_analysis" {
 	//===========================================================//
@@ -93,6 +101,21 @@ macro "Colocalization_analysis" {
 	setOverlapFactors();
 	saveColocSetting();
 
+	// Analysis log: parameters and settings of the analysis
+	nonRefLogStr = String.join(nonRefChannelArray, ", ");
+	combiLogStr = String.join(channelCombiArray, ", ");
+	zoiLogStr = File.getName(zoiDir);
+	paramStr = "Channel of reference||" + refChannel + "||Other channels||" + nonRefLogStr + "||Channels and combinations||" + combiLogStr +
+			   "||ZOI||" + zoiLogStr + " (`ZOI/" + zoiLogStr + "/`)" +
+			   "||Rule||a SOI of the reference channel colocalizes with a channel when at least the overlap factor of the channel " +
+			   "(% of its area) is covered by the SOI of this channel; zone = zone containing its centroid" +
+			   "||Tables||`Quantification/colocalization/" + tableNameStr + "` and `Resum_" + tableNameStr + "`" +
+			   "||SOI that colocalize||`Colocalization/<image>/<combination>_in_" + refChannel + ".zip`";
+	startAnalysisLog(imgDir, "Analysis - Colocalization analysis", "imagej", imgArray.length, paramStr);
+	settingTableStr = getSettingTableName();
+	addLogSetting("Overlapping factors", settingColocDir + settingTableStr, "channel", "-");
+	skippedStr = "";
+
 	//------------------------------------------------------------
 	// 2.5 Colocalization analysis of each image
 	setBatchMode(true);
@@ -108,15 +131,18 @@ macro "Colocalization_analysis" {
 		zoiPath = zoiDir + imgTitle + ".zip";
 		if (!File.isDirectory(imgSoiDir)) {
 			print("SOI not found for this image");
+			skippedStr = addSkippedImage(skippedStr, imgTitle, "no SOI");
 			continue;
 		}
 		if (!File.exists(zoiPath)) {
 			print("ZOI not found for this image");
+			skippedStr = addSkippedImage(skippedStr, imgTitle, "no ZOI");
 			continue;
 		}
 		refZipPath = getSoiZipPath(imgSoiDir, refChannel);
 		if (refZipPath == "") {
 			print("No SOI of the reference channel " + refChannel + " for this image");
+			skippedStr = addSkippedImage(skippedStr, imgTitle, "no SOI of " + refChannel);
 			continue;
 		}
 
@@ -126,6 +152,7 @@ macro "Colocalization_analysis" {
 		open(imgDir + imgTitle);
 		selectImage(imgTitle);
 		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
+		readLogPixelSize(); // analysis log
 		close(imgTitle);
 		newImage("blackImg", "8-bit black", widthInt, heightInt, 1);
 
@@ -241,8 +268,11 @@ macro "Colocalization_analysis" {
 		close("zoiImg");
 		close("blackImg");
 		roiManager("reset");
+		logDoneInt++;
+		addLogPixelSize(imgTitle);
 	}
 	setBatchMode(false);
+	if (skippedStr != "") logResultStr = "||Images skipped||" + skippedStr;
 
 	//------------------------------------------------------------
 	// 2.6 Save the tables (the settings were saved in 2.4)
@@ -254,6 +284,7 @@ macro "Colocalization_analysis" {
 	print("Colocalization tables saved in " + quantifDir);
 	print("Name of the tables: " + tableNameStr + " and Resum_" + tableNameStr);
 
+	endAnalysisLog("completed");
 	runMacro(utilsDir + "closeAllWindows.ijm");
 	showMessage("Zone Analyzer", "Colocalization analysis done!\nThe tables are in:\n" + quantifDir +
 				"\n \nThe SOI that colocalize are in:\n" + colocDir);
@@ -1079,6 +1110,7 @@ macro "Colocalization_analysis" {
 		// "stop macro": stopped by the user -> close everything. "[aborted]": error or cancelled dialog -> windows left open.
 		if (retStr == "[aborted]") {
 			setBatchMode("exit and display");
+			endAnalysisLog("aborted");
 			print("Colocalization analysis stopped: a called macro ended with an error, or a dialog was cancelled.");
 			print("The windows are left open (see the Debug window in case of error).");
 			exit;
@@ -1089,9 +1121,122 @@ macro "Colocalization_analysis" {
 	function stopMacro(messageStr) {
 		// Close everything and stop the macro (the Log and Debug windows are kept)
 		setBatchMode("exit and display");
+		if (messageStr == "") endAnalysisLog("stopped");
+		else endAnalysisLog("error:" + messageStr);
 		print("Colocalization_analysis stopped. " + messageStr);
 		runMacro(utilsDir + "closeAllWindows.ijm");
 		if (messageStr != "") exit(messageStr);
 		exit;
+	}
+
+	//------------------------------------------------------------
+	// 3.5 Analysis log (ANALYSIS_LOG.md in the project folder, see utils/writeAnalysisLog)
+
+	function addSkippedImage(skippedStr, imgTitle, reasonStr) {
+		// Analysis log: add an image not analyzed, with the reason, to the list
+		if (skippedStr != "") skippedStr = skippedStr + ", ";
+		skippedStr = skippedStr + imgTitle + " (" + reasonStr + ")";
+		return skippedStr;
+	}
+
+	function startAnalysisLog(logImgDir, titleStr, toolKeysStr, totalInt, paramStr) {
+		// Write the start of the entry of this run in the analysis log: versions, images, parameters ("name||value||...")
+		logParentDir = File.getParent(logImgDir) + "/";
+		logTotalInt = totalInt;
+		logDoneInt = 0;
+		logStartTimeNum = getTime();
+		logPixelSizeArray = newArray();
+		logPixelCountArray = newArray();
+		logPixelImagesArray = newArray();
+		logPixelSizeStr = "";
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "start||" + logParentDir + "||" + titleStr + "||" + toolKeysStr + "||" + logImgDir + "||" +
+				 totalInt + "||" + paramStr);
+		print("Analysis log: " + logParentDir + "ANALYSIS_LOG.md (use 'Stop Macro' in the dialogs to stop: the log is then completed)");
+	}
+
+	function addLogSetting(titleStr, tablePath, keyColumnStr, keepValuesStr) {
+		// Write a settings file (.csv) in the entry of this run (keyColumnStr / keepValuesStr: "-" for none / all rows)
+		if (logParentDir == "") return;
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "setting||" + logParentDir + "||" + titleStr + "||" + tablePath + "||" + keyColumnStr + "||" +
+				 keepValuesStr);
+	}
+
+	function readLogPixelSize() {
+		// Analysis log: read the pixel size of the current image (recorded by addLogPixelSize once the image is processed)
+		getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
+		micronStr = fromCharCode(181) + "m";
+		if (unitStr == micronStr) unitStr = "micron";
+		if (unitStr == "" || unitStr == "pixel" || unitStr == "pixels") {
+			logPixelSizeStr = "not calibrated (sizes in pixels)";
+			return;
+		}
+		widthStr = getLogNumberText(pixelWidthNum);
+		logPixelSizeStr = widthStr + " " + unitStr;
+		if (pixelHeightNum != pixelWidthNum) {
+			heightStr = getLogNumberText(pixelHeightNum);
+			logPixelSizeStr = widthStr + " x " + heightStr + " " + unitStr;
+		}
+	}
+
+	function addLogPixelSize(imgTitle) {
+		// Analysis log: count the image with the pixel size read by readLogPixelSize
+		if (logParentDir == "" || logPixelSizeStr == "") return;
+		indexInt = -1;
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (logPixelSizeArray[k] == logPixelSizeStr) indexInt = k;
+		}
+		if (indexInt < 0) {
+			indexInt = logPixelSizeArray.length;
+			logPixelSizeArray[indexInt] = logPixelSizeStr;
+			logPixelCountArray[indexInt] = 0;
+			logPixelImagesArray[indexInt] = "";
+		}
+		logPixelCountArray[indexInt] = logPixelCountArray[indexInt] + 1;
+		if (logPixelImagesArray[indexInt] != "") logPixelImagesArray[indexInt] = logPixelImagesArray[indexInt] + ", ";
+		logPixelImagesArray[indexInt] = logPixelImagesArray[indexInt] + imgTitle;
+		logPixelSizeStr = "";
+	}
+
+	function getLogPixelSizeText() {
+		// Analysis log: pixel size of the images processed. Several values: the images of the other values are listed.
+		if (logPixelSizeArray.length == 0) return "";
+		if (logPixelSizeArray.length == 1) {
+			textStr = logPixelSizeArray[0] + " (" + logPixelCountArray[0] + " image(s))";
+			return textStr;
+		}
+		mainInt = 0;
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (logPixelCountArray[k] > logPixelCountArray[mainInt]) mainInt = k;
+		}
+		textStr = "several values! " + logPixelSizeArray[mainInt] + " (" + logPixelCountArray[mainInt] + " image(s))";
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (k == mainInt) continue;
+			textStr = textStr + "; " + logPixelSizeArray[k] + " (" + logPixelCountArray[k] + " image(s): " + logPixelImagesArray[k] + ")";
+		}
+		return textStr;
+	}
+
+	function getLogNumberText(valueNum) {
+		// Number with 4 significant digits, without the final zeros (0.3250 -> 0.325, 0.00032500 -> 0.000325, 1.0000 -> 1):
+		// small pixel sizes (mm, inch) keep their digits
+		decimalInt = 4;
+		if (valueNum > 0 && valueNum < 1) decimalInt = 3 - floor(log(valueNum) / log(10));
+		if (decimalInt > 9) decimalInt = 9;
+		valueStr = d2s(valueNum, decimalInt);
+		valueStr = replace(valueStr, "0+$", "");
+		valueStr = replace(valueStr, "\\.$", "");
+		return valueStr;
+	}
+
+	function endAnalysisLog(statusStr) {
+		// Write the result of this run in the analysis log (only once): completed, stopped, aborted, ended or error:<message>
+		if (logParentDir == "") return;
+		durationSecInt = round((getTime() - logStartTimeNum) / 1000);
+		pixelSizeStr = getLogPixelSizeText();
+		pixelResultStr = "";
+		if (pixelSizeStr != "") pixelResultStr = "||Pixel size||" + pixelSizeStr;
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "end||" + logParentDir + "||" + statusStr + "||" + logCountLabelStr + "||" + logDoneInt + "||" +
+				 logTotalInt + "||" + durationSecInt + pixelResultStr + logResultStr);
+		logParentDir = "";
 	}
 }

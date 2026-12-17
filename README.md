@@ -64,6 +64,7 @@ in the same parent folder.
 flowchart LR
     P["Project folder"] --> IMG["img/ (any name)<br/>one .tif per image"]
     P --> CITE["HOW_TO_CITE.txt"]
+    P --> LOG["ANALYSIS_LOG.md"]
     P --> SET["za_setting/"]
     P --> SOI["SOI/"]
     P --> ZOI["ZOI/"]
@@ -180,6 +181,20 @@ according to the tools used in the project:
 - StarDist (StarDist segmentation): Schmidt et al. 2018, *MICCAI 2018*, LNCS 11071:265-273.
 - Zone Analyzer: publication in preparation.
 
+## Analysis log
+
+Each segmentation (ZOI segmentation, Interactive segmentation, Weka segmentation, StarDist segmentation), each
+session of correction of the ZOI and each analysis adds an entry to the file `ANALYSIS_LOG.md` (Markdown) in the
+project folder. The top of the file gives the channels of the project (defined at the first use of Zone Analyzer).
+One entry per run, with the date, the versions of Zone Analyzer, ImageJ and the plugins used, the
+image folder and the number of images, the parameters, the settings used (tables of `za_setting/`), and the result
+(completed or stopped, number of images processed, duration, pixel size of the images, images skipped, ZOI
+corrected...). It helps to write the
+Materials and Methods and to reproduce an analysis.
+
+To stop Zone Analyzer, use **Stop Macro** in its dialogs: the result of the run is then written. A run stopped by
+ImageJ (Abort Macro, Esc key) or by Fiji (closed, crash) cannot write anything: its entry has no "Result" section.
+
 ## Conventions (for developers)
 
 - Every macro starts with a header (`@name`, `@location`, `@description`, `@usage`, `@param`, `@return`, `@output`)
@@ -192,6 +207,10 @@ according to the tools used in the project:
 - A called macro never uses `exit` to stop the plugin: it returns `"stop macro"`; every caller checks
   `"stop macro"` / `"[aborted]"` after `runMacro()`.
 - Choices of the dialogs are written in Title Case and converted to lower case before being used.
+- Analysis log (`utils/writeAnalysisLog`): the scripts that save SOI, ZOI or tables open the entry of the run once the
+  dialogs are validated (`startAnalysisLog`), count the images processed (`logDoneInt`), and close it at the end
+  (`endAnalysisLog("completed")`), in `stopMacro` (`"stopped"` or `"error:<message>"`) and in `stopFromCalledMacro`
+  (`"aborted"`). An entry is written once per run, never per image.
 - Limits of the ImageJ macro language to keep in mind:
   - no condition as argument of a function: `f(a == b)` fails;
   - no comparison assigned to an array element: `arr[i] = a >= b;` fails (`x = a >= b;` works);

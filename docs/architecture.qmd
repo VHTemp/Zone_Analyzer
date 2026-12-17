@@ -11,6 +11,7 @@ in the same parent folder.
 flowchart LR
     P["Project folder"] --> IMG["img/ (any name)<br/>one .tif per image"]
     P --> CITE["HOW_TO_CITE.txt"]
+    P --> LOG["ANALYSIS_LOG.md"]
     P --> SET["za_setting/"]
     P --> SOI["SOI/"]
     P --> ZOI["ZOI/"]

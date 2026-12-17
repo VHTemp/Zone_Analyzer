@@ -25,6 +25,7 @@
  * @output      SOI/<imgTitle>/<class>.zip : SOI of each class (or <class>_abs.txt if no signal)
  *              za_setting/SOI/<name>_WekaModel/thresholdSetting.csv : segmentation settings of each class
  *              HOW_TO_CITE.txt
+ *              ANALYSIS_LOG.md : entry of the segmentation (versions, model, parameters, settings, result)
  */
 
 // Plan
@@ -40,6 +41,7 @@
 //    3.2 Trainable Weka Segmentation
 //    3.3 SOI
 //    3.4 Tools
+//    3.5 Analysis log
 
 var macroNameStr = "Weka_segmentation"; // name of the macro: shows in the Debug window where the code stopped
 var coreDir, utilsDir;
@@ -47,6 +49,14 @@ var imgDir, parentDir, settingDir, soiSettingDir, soiDir, probaMapsDir, tempInpu
 var modelDir, modelNameStr, modelPath;
 var nameChannelArray, useForTrainingArray, colorChannelArray, convertToRgbStr, classArray, segClassArray;
 var twsTitleStr, modeStr, imageTypeStr, usedNameStr, isPreprocessingUsed;
+var logParentDir = "";   // analysis log: project folder ("" when no entry is open)
+var logDoneInt, logTotalInt, logStartTimeNum; // analysis log: images processed, images to process, start (ms)
+var logCountLabelStr = "Images segmented"; // analysis log: label of the number of images processed
+var logResultStr = "";   // analysis log: other results ("||name||value||...")
+var logPixelSizeArray, logPixelCountArray, logPixelImagesArray; // analysis log: pixel sizes, number and names of their images
+var logPixelSizeStr = "";  // analysis log: pixel size of the current image (readLogPixelSize)
+var isLogSetupUsed = 0;  // analysis log: setup mode used (the settings of the classes are written at the end of the run)
+var logClassesStr = "";  // analysis log: classes segmented, separated by ","
 
 macro "Weka_segmentation" {
 	//===========================================================//
@@ -108,6 +118,9 @@ macro "Weka_segmentation" {
 	}
 	modeStr = askUserMode();
 
+	// Analysis log: model, parameters and settings
+	writeStartOfLog(toBeAnalyzedArray.length);
+
 	//------------------------------------------------------------
 	// 2.4 Load the model once (on the first image)
 	firstTitleStr = prepareImage(toBeAnalyzedArray[0]);
@@ -157,9 +170,12 @@ macro "Weka_segmentation" {
 			close(classArray[k]);
 		}
 		deleteProbabilityMaps(imgTitle);
+		logDoneInt = i + 1;
+		addLogPixelSize(imgTitle);
 		if (modeStr == "setup") askUserContinueMode();
 	}
 
+	endAnalysisLog("completed");
 	File.delete(tempInputDir);
 	runMacro(utilsDir + "closeAllWindows.ijm");
 	print("Weka segmentation done");
@@ -335,6 +351,7 @@ macro "Weka_segmentation" {
 		// The probability maps are saved in SOI/ProbaMaps/<imgTitle>/. Return the path of the file, or "".
 		preparedTitleStr = prepareImage(imgTitle);
 		selectImage(preparedTitleStr);
+		readLogPixelSize(); // analysis log
 		saveAs("Tiff", tempInputDir + imgTitle);
 		inputNameStr = getTitle();
 		close(inputNameStr);
@@ -431,6 +448,7 @@ macro "Weka_segmentation" {
 		// "stop macro": stopped by the user -> close everything. "[aborted]": error or cancelled dialog -> windows left open.
 		if (retStr == "[aborted]") {
 			setBatchMode("exit and display");
+			endAnalysisLog("aborted");
 			print("Weka segmentation stopped: a called macro ended with an error, or a dialog was cancelled.");
 			print("The windows are left open (see the Debug window in case of error).");
 			exit;
@@ -441,9 +459,142 @@ macro "Weka_segmentation" {
 	function stopMacro(messageStr) {
 		// Close everything and stop the macro (the Log and Debug windows are kept)
 		setBatchMode("exit and display");
+		if (messageStr == "") endAnalysisLog("stopped");
+		else endAnalysisLog("error:" + messageStr);
 		print("Weka_segmentation stopped. " + messageStr);
 		runMacro(utilsDir + "closeAllWindows.ijm");
 		if (messageStr != "") exit(messageStr);
 		exit;
+	}
+
+	//------------------------------------------------------------
+	// 3.5 Analysis log (ANALYSIS_LOG.md in the project folder, see utils/writeAnalysisLog)
+
+	function startAnalysisLog(logImgDir, titleStr, toolKeysStr, totalInt, paramStr) {
+		// Write the start of the entry of this run in the analysis log: versions, images, parameters ("name||value||...")
+		logParentDir = File.getParent(logImgDir) + "/";
+		logTotalInt = totalInt;
+		logDoneInt = 0;
+		logStartTimeNum = getTime();
+		logPixelSizeArray = newArray();
+		logPixelCountArray = newArray();
+		logPixelImagesArray = newArray();
+		logPixelSizeStr = "";
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "start||" + logParentDir + "||" + titleStr + "||" + toolKeysStr + "||" + logImgDir + "||" +
+				 totalInt + "||" + paramStr);
+		print("Analysis log: " + logParentDir + "ANALYSIS_LOG.md (use 'Stop Macro' in the dialogs to stop: the log is then completed)");
+	}
+
+	function addLogSetting(titleStr, tablePath, keyColumnStr, keepValuesStr) {
+		// Write a settings file (.csv) in the entry of this run (keyColumnStr / keepValuesStr: "-" for none / all rows)
+		if (logParentDir == "") return;
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "setting||" + logParentDir + "||" + titleStr + "||" + tablePath + "||" + keyColumnStr + "||" +
+				 keepValuesStr);
+	}
+
+	function writeStartOfLog(totalInt) {
+		// Start of the entry of this run in the analysis log: model, classes, preparation of the images and settings
+		modeLogStr = "batch (saved settings)";
+		if (modeStr == "setup") {
+			isLogSetupUsed = 1;
+			modeLogStr = "setup (settings of the classes checked on each image; written at the end of the run)";
+		}
+		preparationStr = "no (model of a previous version)";
+		if (isPreprocessingUsed) preparationStr = "yes (preprocessingSetting.csv of the model)";
+		logClassesStr = String.join(segClassArray, ",");
+		classesStr = String.join(segClassArray, ", ");
+		paramStr = "Weka model||" + modelNameStr + "||Classes segmented||" + classesStr + "||Images given to Weka||" + imageTypeStr +
+				   " (" + convertToRgbStr + ")||Channels of the model||" + String.join(nameChannelArray, ", ") +
+				   "||Channels used (1) or not (0)||" + String.join(useForTrainingArray, ", ") +
+				   "||Preparation of the images||" + preparationStr + "||Mode||" + modeLogStr +
+				   "||Steps of each class||probability map (Weka), threshold, analyze particles||SOI saved in||`SOI/<image>/<class>.zip`";
+		startAnalysisLog(imgDir, "SOI segmentation - Weka segmentation", "imagej,weka", totalInt, paramStr);
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "file||" + logParentDir + "||Classifier||" + modelPath);
+		addLogSetting("Training settings of the model", modelDir + "trainingSetting.csv", "-", "-");
+		if (isPreprocessingUsed) addLogSetting("Preparation of the images (saved with the model)", modelDir + "preprocessingSetting.csv", "-", "-");
+		if (!isLogSetupUsed) addLogSetting("Segmentation settings of the classes", modelDir + "thresholdSetting.csv", "channel", logClassesStr);
+	}
+
+	function readLogPixelSize() {
+		// Analysis log: read the pixel size of the current image (recorded by addLogPixelSize once the image is processed)
+		getPixelSize(unitStr, pixelWidthNum, pixelHeightNum);
+		micronStr = fromCharCode(181) + "m";
+		if (unitStr == micronStr) unitStr = "micron";
+		if (unitStr == "" || unitStr == "pixel" || unitStr == "pixels") {
+			logPixelSizeStr = "not calibrated (sizes in pixels)";
+			return;
+		}
+		widthStr = getLogNumberText(pixelWidthNum);
+		logPixelSizeStr = widthStr + " " + unitStr;
+		if (pixelHeightNum != pixelWidthNum) {
+			heightStr = getLogNumberText(pixelHeightNum);
+			logPixelSizeStr = widthStr + " x " + heightStr + " " + unitStr;
+		}
+	}
+
+	function addLogPixelSize(imgTitle) {
+		// Analysis log: count the image with the pixel size read by readLogPixelSize
+		if (logParentDir == "" || logPixelSizeStr == "") return;
+		indexInt = -1;
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (logPixelSizeArray[k] == logPixelSizeStr) indexInt = k;
+		}
+		if (indexInt < 0) {
+			indexInt = logPixelSizeArray.length;
+			logPixelSizeArray[indexInt] = logPixelSizeStr;
+			logPixelCountArray[indexInt] = 0;
+			logPixelImagesArray[indexInt] = "";
+		}
+		logPixelCountArray[indexInt] = logPixelCountArray[indexInt] + 1;
+		if (logPixelImagesArray[indexInt] != "") logPixelImagesArray[indexInt] = logPixelImagesArray[indexInt] + ", ";
+		logPixelImagesArray[indexInt] = logPixelImagesArray[indexInt] + imgTitle;
+		logPixelSizeStr = "";
+	}
+
+	function getLogPixelSizeText() {
+		// Analysis log: pixel size of the images processed. Several values: the images of the other values are listed.
+		if (logPixelSizeArray.length == 0) return "";
+		if (logPixelSizeArray.length == 1) {
+			textStr = logPixelSizeArray[0] + " (" + logPixelCountArray[0] + " image(s))";
+			return textStr;
+		}
+		mainInt = 0;
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (logPixelCountArray[k] > logPixelCountArray[mainInt]) mainInt = k;
+		}
+		textStr = "several values! " + logPixelSizeArray[mainInt] + " (" + logPixelCountArray[mainInt] + " image(s))";
+		for (k = 0; k < logPixelSizeArray.length; k++) {
+			if (k == mainInt) continue;
+			textStr = textStr + "; " + logPixelSizeArray[k] + " (" + logPixelCountArray[k] + " image(s): " + logPixelImagesArray[k] + ")";
+		}
+		return textStr;
+	}
+
+	function getLogNumberText(valueNum) {
+		// Number with 4 significant digits, without the final zeros (0.3250 -> 0.325, 0.00032500 -> 0.000325, 1.0000 -> 1):
+		// small pixel sizes (mm, inch) keep their digits
+		decimalInt = 4;
+		if (valueNum > 0 && valueNum < 1) decimalInt = 3 - floor(log(valueNum) / log(10));
+		if (decimalInt > 9) decimalInt = 9;
+		valueStr = d2s(valueNum, decimalInt);
+		valueStr = replace(valueStr, "0+$", "");
+		valueStr = replace(valueStr, "\\.$", "");
+		return valueStr;
+	}
+
+	function endAnalysisLog(statusStr) {
+		// Write the result of this run in the analysis log (only once): completed, stopped, aborted, ended or error:<message>
+		if (logParentDir == "") return;
+		if (isLogSetupUsed) {
+			addLogSetting("Segmentation settings of the classes at the end of the run (setup mode)", modelDir + "thresholdSetting.csv", "channel",
+						  logClassesStr);
+		}
+		durationSecInt = round((getTime() - logStartTimeNum) / 1000);
+		pixelSizeStr = getLogPixelSizeText();
+		pixelResultStr = "";
+		if (pixelSizeStr != "") pixelResultStr = "||Pixel size||" + pixelSizeStr;
+		runMacro(utilsDir + "writeAnalysisLog.ijm", "end||" + logParentDir + "||" + statusStr + "||" + logCountLabelStr + "||" + logDoneInt + "||" +
+				 logTotalInt + "||" + durationSecInt + pixelResultStr + logResultStr);
+		logParentDir = "";
 	}
 }

@@ -5,6 +5,12 @@ Notable changes to Zone Analyzer, by version.
 ## [Unreleased]
 
 ### Added
+- Analysis log (`utils/writeAnalysisLog`): each segmentation (ZOI, Interactive, Weka, StarDist), session of correction
+  of the ZOI and analysis (ZOI, SOI, colocalization) adds one entry to `ANALYSIS_LOG.md` (Markdown) in the project
+  folder, to write the Materials and Methods (the top of the file gives the channels of the project): date, versions of Zone Analyzer, ImageJ and the plugins, image folder and
+  number of images, type of images, parameters, settings used (tables of `za_setting/`, readable names), and result (completed, stopped by the user
+  with Stop Macro, aborted or stopped by Zone Analyzer, number of images processed, duration, pixel size of the images (several
+  values are reported with their images), images skipped, ZOI corrected or deleted). The entry is opened once the dialogs are validated and completed when the run ends or stops.
 - Segmentation Viewer (`Validation/Segmentation_Viewer`): check the ZOI, the SOI and the colocalizations, image by image.
 - Colocalization analysis saves the SOI of the reference channel that colocalize
   (`Colocalization/<image>/<combination>_in_<reference>.zip`) and its settings (`za_setting/Colocalization/`).
