@@ -20,6 +20,8 @@ Notable changes to Zone Analyzer, by version.
   RGB threshold, analyze particles.
 - `core/runInteractiveColorBalance`: color correction (white balance) of an RGB image, using the background detected
   automatically (Gaussian blur, automatic threshold, background shrunk away from the tissue) as a gray reference.
+- StarDist segmentation (`SOI_Segmentation/StarDist_segmentation`): SOI defined with StarDist 2D (nuclei, cells), one model per channel. Each channel goes through 3 steps of `runInteractiveSegmentation`: brightness, subtract background and blur (optional preprocessing), then StarDist (`core/runInteractiveStarDist`); an RGB image goes directly to StarDist (H&E model). In the StarDist step, the thresholds are either optimized for the model or custom, the image is always normalized, and the result of new settings is shown above the result of the previous settings. Models: the 3 models of the StarDist plugin and the models added by the user to a folder shared by all the projects (by default `Fiji.app/za_models/StarDist/`, can be changed; models exported for Fiji, with their optimized thresholds `thresholds.json`), listed by `core/listStarDistModels`. Settings in `za_setting/SOI/StarDist/` (`starDistSetting.csv` and `thresholdSetting.csv`); SOI named `<channel>_StarDist` by default. Requires the update sites CSBDeep, StarDist and TensorFlow.
+- HOW_TO_CITE.txt: StarDist reference (Schmidt et al. 2018) when StarDist segmentation is used.
 - StarDist segmentation (RGB) (`za_library/SOI_Segmentation/StarDist_Segmentation_(RGB)`): StarDist on RGB images, with several
   markers (one model and one set of settings per marker, default name `Nuclei_StarDist`) and the same dialogs as
   Interactive segmentation (RGB). Each marker is segmented with `core/runInteractiveRGBSegmentation` in 4 steps: color
@@ -46,6 +48,9 @@ Notable changes to Zone Analyzer, by version.
   option of the threshold step of the grayscale images.
 
 ### Changed
+- `runInteractiveSegmentation`: new step `stardist`; after the last step, a final dialog proposes to move on (e.g. "Open Next Image/Channel"), to go back to one of the steps, or to stop (Interactive segmentation (grayscale), Weka segmentation and the ZOI segmenters too).
+- Segmentation Viewer and Colocalization analysis: a SOI named <channel>_StarDist` is linked to its channel (color of the channel, channel shown when the overlap factors are chosen).
+- `utils/checkPlugins`: installation help for StarDist (update sites CSBDeep, StarDist and TensorFlow).
 - Menu SOI segmentation: one entry per method. Interactive segmentation and StarDist segmentation detect the type of the
   images of the project (`general_setting.csv`) and run the grayscale or the RGB version, moved to
   `za_library/SOI_Segmentation/` (`Interactive_Segmentation_(Grayscale)`, `Interactive_Segmentation_(RGB)`,
