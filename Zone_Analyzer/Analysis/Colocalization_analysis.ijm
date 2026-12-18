@@ -28,7 +28,8 @@
  * @output      Quantification/colocalization/Colocalization_<channels>_in_<reference>.csv : one row per SOI of the
  *              reference channel (image, id, zone, 1/0 for each channel and each combination)
  *              Quantification/colocalization/Resum_Colocalization_<channels>_in_<reference>.csv : number of
- *              colocalization events per image, combination and zone
+ *              colocalization events per image, combination and zone (count), number of SOI of the reference channel
+ *              in the zone (count_<reference>) and percentage of them that colocalize (Percentage)
  *              Colocalization/<image>/<combination>_in_<reference>.zip : SOI of the reference channel that colocalize
  *              with the channel or combination of channels (or <combination>_in_<reference>_abs.txt if none),
  *              used by Segmentation_Viewer
@@ -250,14 +251,17 @@ macro "Colocalization_analysis" {
 		// ROIs of the SOI of the reference channel that colocalize (checked with Segmentation_Viewer)
 		saveColocRois(imgTitle, refZipPath, firstRowInt, refCountInt);
 
-		// Summary: number of colocalization events per combination and zone
+		// Summary: number of colocalization events per combination and zone, and number of SOI of the reference
+		// channel in the zone (count_<reference>; the percentage is computed when the table is saved, see 2.6)
 		for (k = 0; k < channelCombiArray.length; k++) {
 			combiStr = channelCombiArray[k];
 			for (z = 0; z < zoneNameArray.length; z++) {
 				countInt = 0;
+				refZoneCountInt = 0;
 				for (r = 0; r < refCountInt; r++) {
 					if (Table.getString("zone", firstRowInt + r, tableNameStr) == zoneNameArray[z]) {
 						countInt = countInt + Table.get(combiStr, firstRowInt + r, tableNameStr);
+						refZoneCountInt++;
 					}
 				}
 				resumTableStr = "Resum_" + tableNameStr;
@@ -265,6 +269,7 @@ macro "Colocalization_analysis" {
 				Table.set("combination", resumRowInt, combiStr, resumTableStr);
 				Table.set("zone", resumRowInt, zoneNameArray[z], resumTableStr);
 				Table.set("count", resumRowInt, countInt, resumTableStr);
+				Table.set("count_" + refChannel, resumRowInt, refZoneCountInt, resumTableStr);
 				resumRowInt++;
 			}
 		}
@@ -283,6 +288,19 @@ macro "Colocalization_analysis" {
 	if (detailRowInt == 0) stopMacro("No image could be analyzed (no image with ZOI and SOI of the reference channel).");
 	Table.update(tableNameStr);
 	Table.save(quantifDir + tableNameStr, tableNameStr);
+
+	// Percentage of the SOI of the reference channel that colocalize, per row of the summary table:
+	// (count / count_<reference>) * 100. NaN when the zone contains no SOI of the reference channel.
+	resumTableStr = "Resum_" + tableNameStr;
+	countArray = Table.getColumn("count", resumTableStr);
+	refZoneCountArray = Table.getColumn("count_" + refChannel, resumTableStr);
+	percentageArray = newArray(countArray.length);
+	for (r = 0; r < countArray.length; r++) {
+		if (refZoneCountArray[r] > 0) percentageArray[r] = (countArray[r] / refZoneCountArray[r]) * 100;
+		else percentageArray[r] = NaN;
+	}
+	Table.setColumn("Percentage", percentageArray, resumTableStr);
+
 	Table.update("Resum_" + tableNameStr);
 	Table.save(quantifDir + "Resum_" + tableNameStr, "Resum_" + tableNameStr);
 	print("Colocalization tables saved in " + quantifDir);
