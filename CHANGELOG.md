@@ -71,6 +71,8 @@ Notable changes to Zone Analyzer, by version.
   option of the threshold step of the grayscale images.
 
 ### Changed
+- "Open a specific image" (ZOI segmentation, Interactive segmentation and StarDist segmentation, grayscale and RGB): the
+  file browser opens in the image folder of the project, as in Segmentation Viewer.
 - The citation file of the project is named `how_to_cite.txt` (lower case).
 - ZOI segmentation: first dialog as in Interactive segmentation (folder, "Open a specific image to set up", "Start
   with the setup mode"), then a dialog listing the ZOI already defined in `ZOI/` (number of images per segmenter) and

@@ -191,6 +191,7 @@ macro "ZOI_segmentation" {
 
 	function askRefImage(purposeStr) {
 		// Specific image chosen by the user (it must be an image of the folder). Return its title.
+		File.setDefaultDir(imgDir); // the file browser opens in the image folder
 		refImgPath = File.openDialog("Select an image of the folder (" + purposeStr + "):");
 		refImgTitle = File.getName(refImgPath);
 		// The image may have been renamed by initializeProject (spaces replaced by "_")

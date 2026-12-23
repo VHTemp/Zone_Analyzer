@@ -120,6 +120,7 @@ macro "Interactive_segmentation_(grayscale)" {
 			print("Open image n" + (imgCountInt + 1));
 			if (isRefImgUsed) {
 				print("Open a specific image");
+				File.setDefaultDir(imgDir); // the file browser opens in the image folder
 				refImgPath = File.openDialog("Select an image:");
 				imgTitle = runMacro(utilsDir + "openImage.ijm", refImgPath);
 			} else {
