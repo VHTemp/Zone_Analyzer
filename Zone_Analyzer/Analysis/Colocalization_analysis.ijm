@@ -14,8 +14,9 @@
  *              overlap = percentage of its area covered by the channel (legend with the histogram of the percentages in
  *              a window below the images). The status bar shows the class of the SOI under the cursor, and a
  *              double-click on a SOI sets the overlap factor to the minimum of its class (see utils/pickOverlapClass).
- *              The windows of the reference channel and of the channel have 3 slices: SOI of the reference channel
- *              (colored), SOI of the channel (orange), image without SOI.
+ *              Each window has 2 slices, the second one is the image without SOI. First slice: merge: SOI of the reference
+ *              channel (color of their class, only from 1 % of overlap); reference channel: its SOI (orange); channel:
+ *              its SOI (orange).
  *              Image shown for a SOI: the channel of the same name in gray; for a SOI that is not a channel (Weka class,
  *              SOI of StarDist), the channel it comes from in gray (za_setting/SOI/soi_channel.csv, asked to the user if
  *              the SOI is not in it); for a SOI that comes from several channels ("none") or a SOI of an RGB image, the
@@ -713,7 +714,7 @@ macro "Colocalization_analysis" {
 
 			// How to choose the overlap factor. Without JavaScript (see utils/pickOverlapClass), the SOI cannot be picked.
 			dialogTitleStr = "Overlap Factor: " + channel + " in " + refChannel;
-			helpStr = "1. Point at a SOI: its color and overlap are shown in the ImageJ status bar.\n" +
+			helpStr = "1. Point at a SOI on the merge: its color and overlap are shown in the ImageJ status bar.\n" +
 					  "2. Double-click on a SOI of the lowest color to keep: this sets the overlap factor.\n" +
 					  "3. Adjust the overlap factor if needed.";
 			if (call("ij.IJ.getProperty", "ZoneAnalyzer.javaScript") != "ok") {
@@ -774,10 +775,9 @@ macro "Colocalization_analysis" {
 		// Show the image to check the overlap of the channel in the reference channel, in 4 windows:
 		//   - 3 images, synchronized (zoom, position, cursor: see utils/synchronizeImages), side by side in the
 		//     image zone of the screen: merge of the reference channel and the channel (in their colors), reference
-		//     channel in gray, channel in gray. The outlines of the SOI of the reference channel are drawn in their
-		//     overlay, with the color of their class of overlap (%Area, see getOverlapClass).
-		//     The reference channel and the channel have 3 slices with the same image (see addSoiSlices):
-		//     1. SOI of the reference channel (colored), 2. SOI of the channel (orange), 3. without SOI
+		//     channel in gray, channel in gray. Each image has 2 slices: 1. with SOI, 2. without SOI (see addSliceWithoutSoi).
+		//     First slice of the merge: SOI of the reference channel from 1 % of overlap, with the color of their class
+		//     (%Area, see getOverlapClass); of the reference channel: its SOI in orange; of the channel: its SOI in orange.
 		//   - legend below the images: colors and histogram of the percentages
 		//   - Results table: percentage of the area of each SOI of the reference channel covered by the channel (%Area);
 		//     ROI Manager: SOI of the reference channel (same order), outline colored according to %Area
@@ -810,8 +810,18 @@ macro "Colocalization_analysis" {
 			overlapArray[r] = getResult("%Area", r);
 		}
 		makeLegend(legendTitleStr, widthInt, channel, overlapArray);
-		addSoiSlices(newArray(refTitleStr, channelTitleStr), channel, channelZipPath, refZipPath);
-		colorRoisByOverlap(newArray(mergeTitleStr, refTitleStr, channelTitleStr), overlapArray);
+
+		// Slices and outlines of the SOI. At the end, the ROI Manager contains the SOI of the reference channel.
+		addSliceWithoutSoi(mergeTitleStr, "SOI of " + refChannel + " from 1 %, color: overlap");
+		addSliceWithoutSoi(refTitleStr, "SOI of " + refChannel);
+		addSliceWithoutSoi(channelTitleStr, "SOI of " + channel);
+		roiManager("reset");
+		roiManager("open", channelZipPath);
+		drawOrangeRois(channelTitleStr);
+		roiManager("reset");
+		roiManager("open", refZipPath);
+		drawOrangeRois(refTitleStr);
+		colorRoisByOverlap(mergeTitleStr, overlapArray);
 
 		// The 4 windows are displayed when the batch mode stops: the 3 images above, the legend below
 		setBatchMode("exit and display");
@@ -819,7 +829,7 @@ macro "Colocalization_analysis" {
 		selectImage(legendTitleStr);
 		setLocation(0.20 * screenWidth, 0.75 * screenHeight, 0.40 * screenWidth, 0.90 * screenHeight);
 		runMacro(utilsDir + "synchronizeImages.ijm", "start||" + mergeTitleStr + "||" + refTitleStr + "||" + channelTitleStr);
-		startOverlapPicker(newArray(mergeTitleStr, refTitleStr, channelTitleStr), channel, overlapArray);
+		startOverlapPicker(mergeTitleStr, channel, overlapArray);
 		selectImage(mergeTitleStr);
 		roiManager("Show None");
 		return mergeTitleStr + "||" + refTitleStr + "||" + channelTitleStr + "||" + legendTitleStr;
@@ -871,7 +881,7 @@ macro "Colocalization_analysis" {
 		// (image za_allChannels) only inside the SOI of zipPath
 		if (c >= 0) {
 			makeChannelRgb(imgTitle, c, "Grays", newTitleStr);
-			run("8-bit"); // gray image: 3 times less memory than RGB (the image is shown on 3 slices)
+			run("8-bit"); // gray image: 3 times less memory than RGB (the image is shown on 2 slices)
 			return;
 		}
 		makeSoiRgb("za_allChannels", zipPath, widthInt, heightInt, newTitleStr);
@@ -1120,15 +1130,22 @@ macro "Colocalization_analysis" {
 		return nameArray[classInt] + " (" + limitStr + ")";
 	}
 
-	function startOverlapPicker(titleArray, channel, overlapArray) {
-		// Status bar: overlap and class of the SOI under the cursor; double-click on a SOI: the overlap factor of the
-		// dialog is set to the minimum of its class (see utils/pickOverlapClass)
-		valueArray = newArray(overlapArray.length);
-		classArray = newArray(overlapArray.length);
+	function startOverlapPicker(mergeTitleStr, channel, overlapArray) {
+		// On the first slice of the merge: overlap and class of the SOI under the cursor in the status bar; double-click on
+		// a SOI: the overlap factor of the dialog is set to the minimum of its class (see utils/pickOverlapClass).
+		// Only the SOI drawn on the merge (from 1 %), in the same order (see colorRoisByOverlap).
+		valueArray = newArray();
+		classArray = newArray();
+		countInt = 0;
 		for (r = 0; r < overlapArray.length; r++) {
-			valueArray[r] = d2s(overlapArray[r], 3);
-			classArray[r] = getOverlapClass(overlapArray[r]);
+			classInt = getOverlapClass(overlapArray[r]);
+			if (classInt > 0) {
+				valueArray[countInt] = d2s(overlapArray[r], 3);
+				classArray[countInt] = classInt;
+				countInt++;
+			}
 		}
+		if (countInt == 0) return; // no SOI on the merge
 		nameArray = newArray(21);
 		minimumArray = newArray(21);
 		for (k = 0; k <= 20; k++) {
@@ -1136,51 +1153,44 @@ macro "Colocalization_analysis" {
 			nameArray[k] = nameStr;
 			minimumArray[k] = (k - 1) * 5;
 		}
-		minimumArray[0] = 0; // less than 1 %: no overlap factor
+		minimumArray[0] = 0; // less than 1 %: not on the merge
 		minimumArray[1] = 1;
 		dialogTitleStr = "Overlap Factor: " + channel + " in " + refChannel;
 		valuesStr = String.join(valueArray, ",");
 		classesStr = String.join(classArray, ",");
 		namesStr = String.join(nameArray, ",");
 		minimumsStr = String.join(minimumArray, ",");
-		titlesStr = String.join(titleArray, "||");
 		runMacro(utilsDir + "pickOverlapClass.ijm", dialogTitleStr + "||" + channel + "||" + valuesStr + "||" + classesStr + "||" +
-				 namesStr + "||" + minimumsStr + "||" + titlesStr);
+				 namesStr + "||" + minimumsStr + "||" + mergeTitleStr);
 	}
 
-	function addSoiSlices(titleArray, channel, channelZipPath, refZipPath) {
-		// The images titleArray become stacks of 3 slices with the same image: 1. SOI of the reference channel (outlines
-		// added by colorRoisByOverlap), 2. outlines of the SOI of the channel, in orange, 3. image without SOI.
-		// At the end, the ROI Manager contains the SOI of the reference channel (as before).
-		roiManager("reset");
-		roiManager("open", channelZipPath);
+	function addSliceWithoutSoi(titleStr, labelStr) {
+		// The image titleStr becomes a stack of 2 slices with the same image: 1. with SOI (labelStr, shown above the image;
+		// outlines added by drawOrangeRois or colorRoisByOverlap), 2. without SOI
+		selectImage(titleStr);
+		run("Select All");
+		run("Copy");
+		run("Add Slice");
+		run("Paste");
+		run("Select None");
+		setMetadata("Label", "without SOI");
+		setSlice(1);
+		setMetadata("Label", labelStr);
+	}
+
+	function drawOrangeRois(titleStr) {
+		// Draw the outlines of the ROIs of the ROI Manager in orange, in the overlay of the first slice of titleStr
 		roiManager("Remove Slice Info");
-		for (k = 0; k < titleArray.length; k++) {
-			selectImage(titleArray[k]);
-			lineWidthInt = getOutlineWidth();
-			run("Select All");
-			run("Copy");
-			for (n = 2; n <= 3; n++) {
-				run("Add Slice");
-				run("Paste");
-			}
-			run("Select None");
-			setSlice(1);
-			setMetadata("Label", "SOI of " + refChannel + " (color: overlap)");
-			setSlice(3);
-			setMetadata("Label", "without SOI");
-			setSlice(2);
-			setMetadata("Label", "SOI of " + channel + " (orange)");
-			for (r = 0; r < roiManager("count"); r++) {
-				roiManager("select", r);
-				Overlay.addSelection("orange", lineWidthInt);
-				Overlay.setPosition(2);
-			}
-			run("Select None");
-			setSlice(1);
+		selectImage(titleStr);
+		lineWidthInt = getOutlineWidth();
+		for (r = 0; r < roiManager("count"); r++) {
+			roiManager("select", r);
+			Overlay.addSelection("orange", lineWidthInt);
+			Overlay.setPosition(1);
 		}
-		roiManager("reset");
-		roiManager("open", refZipPath);
+		roiManager("deselect");
+		run("Select None");
+		Overlay.selectable(false); // a double-click does not select the outline (see utils/pickOverlapClass)
 	}
 
 	function getOutlineWidth() {
@@ -1189,32 +1199,29 @@ macro "Colocalization_analysis" {
 		return maxOf(1, round(maxOf(getWidth(), getHeight()) / 5000));
 	}
 
-	function colorRoisByOverlap(titleArray, overlapArray) {
+	function colorRoisByOverlap(titleStr, overlapArray) {
 		// Color the outline of each ROI of the ROI Manager (SOI of the reference channel) with the color of its class of
 		// overlap (overlapArray, same order as the ROI Manager; see getOverlapClass). The outlines are drawn in the overlay
-		// of the images of titleArray (first slice of the stacks); the ROIs keep their color in the ROI Manager.
+		// of the first slice of the image titleStr (merge), only for the SOI from 1 % of overlap; all the ROIs keep their
+		// color in the ROI Manager.
 		roiManager("Remove Slice Info");
-		selectImage(titleArray[0]);
+		selectImage(titleStr);
 		lineWidthInt = getOutlineWidth();
 		for (r = 0; r < roiManager("count"); r++) {
 			classInt = getOverlapClass(overlapArray[r]);
 			colorStr = getClassColor(classInt);
 			roiManager("select", r);
 			roiManager("Set Color", colorStr);
-			for (k = 0; k < titleArray.length; k++) {
-				selectImage(titleArray[k]);
+			if (classInt > 0) {
 				roiManager("select", r);
 				Overlay.addSelection(colorStr, lineWidthInt);
-				if (nSlices > 1) Overlay.setPosition(1);
+				Overlay.setPosition(1);
 			}
 		}
 		roiManager("deselect");
 		roiManager("Set Line Width", lineWidthInt);
-		for (k = 0; k < titleArray.length; k++) {
-			selectImage(titleArray[k]);
-			run("Select None");
-			Overlay.selectable(false); // a double-click does not select the outline (see utils/pickOverlapClass)
-		}
+		run("Select None");
+		Overlay.selectable(false); // a double-click does not select the outline (see utils/pickOverlapClass)
 	}
 
 	//------------------------------------------------------------

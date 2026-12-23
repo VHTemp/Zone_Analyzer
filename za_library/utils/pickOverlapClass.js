@@ -8,7 +8,7 @@
  *              If several SOI are under the cursor, the smallest one is used.
  *
  * @usage       see utils/pickOverlapClass.ijm, which defines dialogTitleStr, channelStr, valuesStr, classesStr, namesStr,
- *              minimumsStr and titlesStr
+ *              minimumsStr and imgTitleStr
  *
  * @return      "ok"
  */
@@ -28,11 +28,11 @@
 	var classArray = classesStr.split(',');
 	var nameArray = namesStr.split(',');
 	var minimumArray = minimumsStr.split(',');
-	var titleArray = titlesStr.split('||');
 
-	// SOI of the reference channel: first elements of the overlay of the first image (the tool Synchronize Windows can add
-	// its cursor at the end), with their bounds
-	var roiArray = WindowManager.getImage(titleArray[0]).getOverlay().toArray();
+	// SOI: first elements of the overlay of the image (the tool Synchronize Windows can add its cursor at the end), with
+	// their bounds
+	var imp = WindowManager.getImage(imgTitleStr);
+	var roiArray = imp.getOverlay().toArray();
 	var boundsArray = [];
 	for (var i = 0; i < valueArray.length; i++) boundsArray.push(roiArray[i].getBounds());
 
@@ -53,7 +53,7 @@
 	}
 
 	function getSoi(e) {
-		// Index of the SOI under the cursor, or -1 (or if the SOI are not shown: other slices of the stack)
+		// Index of the SOI under the cursor, or -1 (or if the SOI are not shown: second slice)
 		var ic = e.getSource();
 		if (ic.getImage().getCurrentSlice() != 1) return -1;
 		return findSoi(ic.offScreenX(e.getX()), ic.offScreenY(e.getY()));
@@ -87,9 +87,7 @@
 			var i = getSoi(e);
 			if (i < 0) return;
 			var classInt = parseInt(classArray[i]);
-			if (classInt == 0) {
-				IJ.showStatus(getSoiText(i) + ': not an overlap, factor not changed');
-			} else if (setOverlapFactor(minimumArray[classInt])) {
+			if (setOverlapFactor(minimumArray[classInt])) {
 				IJ.showStatus('Overlap factor set to ' + minimumArray[classInt] + ' %, color: ' + nameArray[classInt]);
 			}
 		}
@@ -103,11 +101,7 @@
 		ij.toFront();
 	}
 
-	for (var t = 0; t < titleArray.length; t++) {
-		var imp = WindowManager.getImage(titleArray[t]);
-		if (imp == null || imp.getCanvas() == null) continue;
-		imp.getCanvas().addMouseListener(listener);
-		imp.getCanvas().addMouseMotionListener(listener);
-	}
+	imp.getCanvas().addMouseListener(listener);
+	imp.getCanvas().addMouseMotionListener(listener);
 	return 'ok';
 })();

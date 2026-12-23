@@ -119,19 +119,20 @@ The tables are described in [Settings and results](settings.qmd).
 In Colocalization analysis, the overlap factor (percentage of the area of a SOI of the reference channel that must be
 covered by the SOI of a channel to consider that they colocalize) is chosen for each channel, on an image:
 
-- the outline of each SOI of the reference channel has the color of its class of overlap (percentage of its area
-  covered by the channel): less than 1 %, 1 to 5 %, 5 to 10 %... 95 to 100 % (the minimum is in the class). White for
-  less than 1 %, then the Ice lookup table, one color every 5 % (legend below the images);
-- point at a SOI: its overlap and its color are shown in the status bar of ImageJ; double-click on a SOI: the overlap
-  factor is set to the minimum of its class, so all the SOI of this color and of the higher classes colocalize. The
-  overlap factor can then be adjusted in the dialog;
+- on the merge, the outline of each SOI of the reference channel has the color of its class of overlap (percentage of
+  its area covered by the channel): 1 to 5 %, 5 to 10 %... 95 to 100 % (the minimum is in the class; Ice lookup table,
+  legend below the images). The SOI below 1 % are not drawn, but they are counted in the legend (white bar "<1%");
+- point at a SOI on the merge: its overlap and its color are shown in the status bar of
+  ImageJ; double-click on a SOI: the overlap factor is set to the minimum of its class, so all the SOI of this color
+  and of the higher classes colocalize. The overlap factor can then be adjusted in the dialog;
 - above the legend, a bar plot shows the number of SOI of the reference channel in each class (linear scale, no y axis;
   the bar "<1%" is cut when it is higher than the other bars), and a white line shows the percentage above which there
   are half of the colocalization events (median of the SOI above 0 %);
 - 3 windows side by side, synchronized (zoom, position, cursor): merge of the reference channel and the channel (in
-  their colors), image of the reference channel, image of the channel. The last two have 3 slices: SOI of the
-  reference channel (colored), SOI of the channel (orange), image without SOI. The percentage of each SOI is in the
-  Results table (order of the ROI Manager);
+  their colors), image of the reference channel, image of the channel. Each window has 2 slices: with SOI, then the
+  image without SOI. First slice of the merge: SOI of the reference channel from 1 % (colored); of the reference channel: its
+  SOI (orange); of the channel: its SOI (orange). The percentage of each SOI is in the Results table (order of the ROI
+  Manager);
 - image of a SOI: the channel of the same name, in gray; for a SOI that is not a channel (Weka class, SOI of StarDist),
   the channel it comes from, in gray (`za_setting/SOI/soi_channel.csv`; the user chooses the channel of the SOI that
   are not in it); for a SOI that comes from several channels (`none`) or a SOI of an RGB image, the image in color,

@@ -33,9 +33,9 @@ Notable changes to Zone Analyzer, by version.
   reference channel has the color of its class of overlap (21 classes: every 5 %, Ice lookup table, legend below the
   images with a bar plot of the percentages and a line at the median of the colocalization events). The status bar
   shows the overlap of the SOI under the cursor, and a double-click on a SOI sets the overlap factor to the minimum of
-  its class (`utils/pickOverlapClass`). The windows of the reference channel and of the channel have 3 slices: SOI of
-  the reference channel, SOI of the channel (orange), image without SOI. The overlap factors are saved and can be used
-  again when the same analysis is run again.
+  its class (`utils/pickOverlapClass`). Each window has 2 slices: with SOI (merge: SOI of the reference channel from 1 %
+  of overlap, colored; reference channel and channel: their own SOI, in orange), then without SOI. The overlap factors
+  are saved and can be used again when the same analysis is run again.
 - `utils/resetImgView`: removes the zoom of the user and puts the image back at the standard location (whole image, centered).
 - `core/runInteractiveRGBSegmentation`: segmentation of a marker on an RGB image, with the same logic as
   `runInteractiveSegmentation` (steps, Next/Previous step, setup and batch modes, one row of settings per marker in
