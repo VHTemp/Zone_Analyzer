@@ -8,8 +8,8 @@
  *              in gray (an RGB image is shown alone). The display range of the channels is not changed.
  *              One copy of this stack is shown for each element checked (a segmenter, a SOI or a colocalization),
  *              with the ROIs drawn on every slice. The copies are named by the element and tiled in the left part
- *              of the screen (65 % of the width, 90 % of the height), with a fixed size: in columns of 3 windows at
- *              most, or in rows of 3 windows at most if the image is higher than wide. They are synchronized:
+ *              of the screen (65 % of the width, 90 % of the height). The size of the windows depends only on their
+ *              number (see tileWindows), and the whole image is seen in each window. They are synchronized:
  *              zoom and position (also with the mouse wheel), cursor and slice (Analyze > Tools > Synchronize Windows).
  *              (see utils/synchronizeWindows.js: the macro language cannot do it)
  *                - ZOI: colors of the zones (see setZoneColors), with the names of the zones
@@ -53,6 +53,7 @@ var zoiNameArray, soiNameArray, colocNameArray;  // what can be checked
 var checkTypeArray, checkNameArray;               // what is checked: "ZOI", "SOI" or "Colocalization" + name
 var messageStr;                                   // elements that could not be drawn for the current image
 var isSyncOn, isSyncAvailable;                    // synchronization of the windows (Synchronize Windows tool)
+var tileWidthInt, tileHeightInt;                  // size of the windows (see tileWindows)
 
 macro "Segmentation_Viewer" {
 	//===========================================================//
@@ -578,11 +579,12 @@ macro "Segmentation_Viewer" {
 
 	function tileWindows() {
 		// Windows of the elements in the image zone of the screen (left: 65 % of the width, top: 90 % of the height),
-		// each fitted in a cell of a grid:
-		//   - image wider than high: at most 3 windows per column, filled column by column
-		//     1 window: the whole zone; 2-3: one column; 4: 2 columns x 2 rows; 5-6: 2 x 3; 7-9: 3 x 3...
-		//   - image higher than wide: at most 3 windows per row, filled row by row
-		//     1 window: the whole zone; 2-3: one row; 4: 2 rows x 2 columns; 5-6: 2 rows x 3 columns; 7-9: 3 x 3...
+		// in a grid filled column by column, 3 windows per column at most. The size of the windows depends only on
+		// their number, whatever the size of the image (width and height in % of the screen):
+		//   1 window: 65 x 90; 2: 65 x 45; 3: 65 x 30; 4-6: 32.5 x 30; 7-9: 21.7 x 30; 10-12: 16.25 x 30...
+		//   (columns = ceil(windows / 3), rows = min(windows, 3))
+		// Here the image is zoomed to fit in its window, and the window takes the size of the image; synchronizeWindows
+		// then gives each window the size of its cell (tileWidthInt x tileHeightInt), the whole image seen in it.
 		stopWindowTimer(); // otherwise the timer of synchronizeWindows puts the windows back at their old place
 		titleArray = newArray();
 		countInt = 0;
@@ -592,51 +594,34 @@ macro "Segmentation_Viewer" {
 			countInt++;
 		}
 		if (countInt == 0) return;
-		selectImage(titleArray[0]);
-		isPortrait = (getHeight() > getWidth());
-		if (isPortrait) {
-			rowInt = Math.ceil(countInt / 3);
-			colInt = Math.ceil(countInt / rowInt);
-		} else {
-			colInt = Math.ceil(countInt / 3);
-			rowInt = Math.ceil(countInt / colInt);
-		}
-		cellWidthInt = floor(screenWidth * 0.65 / colInt);
-		cellHeightInt = floor(screenHeight * 0.90 / rowInt);
+		colInt = Math.ceil(countInt / 3);
+		rowInt = minOf(countInt, 3);
+		tileWidthInt = floor(screenWidth * 0.65 / colInt);
+		tileHeightInt = floor(screenHeight * 0.90 / rowInt);
 		// Twice: a window that has just been shown can still be resized by ImageJ just after the first pass
 		for (passInt = 0; passInt < 2; passInt++) {
 			if (passInt == 1) wait(150);
-			stepXInt = cellWidthInt;
-			stepYInt = cellHeightInt;
 			for (w = 0; w < countInt; w++) {
-				if (isPortrait) {
-					colIndex = w % colInt;
-					rowIndex = floor(w / colInt);
-				} else {
-					colIndex = floor(w / rowInt);
-					rowIndex = w % rowInt;
-				}
+				colIndex = floor(w / rowInt);
+				rowIndex = w % rowInt;
 				selectImage(titleArray[w]);
-				// size of a cell: the image is zoomed to fit in it, then the window takes the size of the image
-				setLocation(colIndex * stepXInt, rowIndex * stepYInt, cellWidthInt, cellHeightInt);
-				if (w == 0) {
-					// the next windows are put side by side, without space between them
-					getLocationAndSize(xInt, yInt, stepXInt, stepYInt);
-				}
+				setLocation(colIndex * tileWidthInt, rowIndex * tileHeightInt, tileWidthInt, tileHeightInt);
 			}
 		}
 	}
 
 	function synchronizeWindows(keepInt) {
 		// Windows shown (see utils/synchronizeWindows.js, the macro language cannot do it):
-		//   - their size and location are kept (a zoom no longer enlarges a window),
+		//   - each window takes the size of its cell (tileWidthInt x tileHeightInt, see tileWindows), the whole image
+		//     seen in it; then its size and location are kept (a zoom no longer enlarges a window),
 		//   - isSyncOn = 1: same zoom and position in all the windows, cursor and slice synchronized with the tool
 		//     Analyze > Tools > Synchronize Windows,
 		//   - keepInt = 0 (end of the macro): everything is stopped.
 		// If JavaScript is not available, nothing is done (see isJavaScriptAvailable).
 		if (!isSyncAvailable) return;
 		isToolOpen = isOpen("Synchronize Windows");
-		jsStr = "var keepInt = " + keepInt + "; var syncInt = " + isSyncOn + "; var titlesStr = '';\n"; // all the windows shown
+		jsStr = "var keepInt = " + keepInt + "; var syncInt = " + isSyncOn + "; var titlesStr = '';"; // all the windows shown
+		jsStr = jsStr + " var cellWidth = " + tileWidthInt + "; var cellHeight = " + tileHeightInt + ";\n";
 		jsStr = jsStr + File.openAsString(utilsDir + "synchronizeWindows.js");
 		eval("script", jsStr);
 		if (!isToolOpen && isOpen("Synchronize Windows")) {

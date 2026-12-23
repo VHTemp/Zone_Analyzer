@@ -118,12 +118,11 @@ Notable changes to Zone Analyzer, by version.
 - Colocalization analysis: the overlap factor is no longer asked with the reference channel. The settings file
   (`za_setting/Colocalization/`) has one row per channel (column `channel` instead of `channels`) and is saved before
   the analysis of the images; the files of version 1.0 are still read.
-- Segmentation Viewer: a colocalization shows only the SOI of the reference channel that colocalize (thin orange lines); the windows are tiled in the left part of the screen with a fixed size, and synchronized (zoom and position, also with the mouse wheel, cursor and slice) with `utils/synchronizeWindows.js`.
 - Segmentation Viewer: a colocalization shows only the SOI of the reference channel that colocalize (thin orange
-  lines); the windows are tiled in the left part of the screen with a fixed size (in rows when the image is
-  higher than wide), and synchronized (zoom and
-  position, also with the mouse wheel, cursor and slice) with `utils/synchronizeWindows.js`; several elements of
-  the same kind can be chosen at once (checkboxes).
+  lines); the windows are tiled in the left part of the screen (65 % of the width, 90 % of the height), in columns of
+  3 windows at most; their size depends only on their number, and the whole image is seen in each window. They are
+  synchronized (zoom and position, also with the mouse wheel, cursor and slice) with `utils/synchronizeWindows.js`;
+  several elements of the same kind can be chosen at once (checkboxes).
 - ZOI segmentation, "Check And Correct The Zones": the action and the zone are chosen with radio buttons (actions on
   2 columns, zones on a single column) instead of drop-down lists; a corrected zone keeps its place in the list.
 - ZOI segmentation: at each step where the user draws or corrects the zones (correctZoi, wound of Remote-Injury,

@@ -16,6 +16,8 @@
  * @param syncInt  1: zoom, position, cursor and slice synchronized. 0: only the size of the windows is kept.
  * @param titlesStr  (optional) titles of the images to synchronize, separated by "||" (all the windows shown if
  *                   it is not defined or empty)
+ * @param cellWidth, cellHeight  (optional, Segmentation_Viewer) size given to each window (its location is kept),
+ *                   the whole image zoomed to be seen in it. Not defined or 0: the windows keep their size.
  *
  * @return      nothing (errors are written in the Log window)
  */
@@ -35,9 +37,12 @@ var oldTimer = IJ.getProperty('ZoneAnalyzer.windowTimer');
 if (oldTimer != null) oldTimer.stop();
 IJ.setProperty('ZoneAnalyzer.windowTimer', null);
 
-// 2. Windows shown (only the images of titlesStr if it is given), with their size and location
+// 2. Windows shown (only the images of titlesStr if it is given), with their size and location.
+//    cellWidth and cellHeight given: a window that does not have this size takes it (its location is kept),
+//    and its image is zoomed to be seen entirely in it
 var titleFilterArray = null;
 if (typeof titlesStr !== 'undefined' && titlesStr != '') titleFilterArray = titlesStr.split('||');
+var isCellSize = keepInt == 1 && typeof cellWidth !== 'undefined' && typeof cellHeight !== 'undefined' && cellWidth > 0 && cellHeight > 0;
 var winArray = [];
 var boundsArray = [];
 var idVector = new Vector();
@@ -48,8 +53,19 @@ if (idArray != null) {
 		var isKept = imp != null && imp.getWindow() != null;
 		if (isKept && titleFilterArray != null) isKept = titleFilterArray.indexOf(String(imp.getTitle())) >= 0;
 		if (isKept) {
-			winArray.push(imp.getWindow());
-			boundsArray.push(new Rectangle(imp.getWindow().getBounds()));
+			var win = imp.getWindow();
+			var cellBounds = null;
+			if (isCellSize) cellBounds = new Rectangle(win.getX(), win.getY(), cellWidth, cellHeight);
+			if (cellBounds != null && !win.getBounds().equals(cellBounds)) {
+				win.setBounds(cellBounds);
+				var ic = win.getCanvas();
+				ic.setSourceRect(new Rectangle(0, 0, imp.getWidth(), imp.getHeight())); // whole image
+				ic.fitToWindow();
+				win.validate();
+				ic.repaint();
+			}
+			winArray.push(win);
+			boundsArray.push(new Rectangle(win.getBounds()));
 			idVector.add(Integer.valueOf(idArray[i]));
 		}
 	}
