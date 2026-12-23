@@ -93,6 +93,10 @@ macro "tileImages" {
 				if (w == 0) {
 					// the next windows are put side by side, without space between them
 					getLocationAndSize(xInt, yInt, stepXInt, stepYInt);
+				} else {
+					// a stack has a slider below the image: its window is higher
+					getLocationAndSize(xInt, yInt, winWidthInt, winHeightInt);
+					stepYInt = maxOf(stepYInt, winHeightInt);
 				}
 			}
 		}

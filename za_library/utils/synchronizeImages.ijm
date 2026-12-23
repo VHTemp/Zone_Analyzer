@@ -41,7 +41,7 @@ macro "synchronizeImages" {
 	for (a = 1; a < argArray.length; a++) {
 		if (!isOpen(argArray[a])) continue;
 		if (titlesStr != "") titlesStr = titlesStr + "||";
-		titlesStr = titlesStr + replace(argArray[a], "'", "\\\\'"); // ' would end the text of the JavaScript
+		titlesStr = titlesStr + replace(argArray[a], "'", "\\'"); // ' would end the text of the JavaScript
 	}
 
 	//===========================================================//
