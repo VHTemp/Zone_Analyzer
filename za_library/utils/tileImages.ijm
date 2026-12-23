@@ -5,7 +5,8 @@
  *              each image fitted in a cell of a grid. The grid (number of rows and columns) is the one that shows the
  *              images the biggest in the zone (e.g. 2 wide images: one above the other; 3 wide images in a wide zone:
  *              side by side). The cells are filled row by row; the windows are put next to each other, without space
- *              between them. The images that are not open are ignored. The last image given is the active image at
+ *              between them. The zoom chosen by the user is removed (the whole images are seen, and the windows have
+ *              the same size). The images that are not open are ignored. The last image given is the active image at
  *              the end.
  *              Call it out of batch mode (the windows of hidden images cannot be moved). If the windows are
  *              synchronized (synchronizeImages), stop the synchronization first: it puts them back at their place.
@@ -88,6 +89,7 @@ macro "tileImages" {
 				colIndex = w % colInt;
 				rowIndex = floor(w / colInt);
 				selectImage(titleArray[w]);
+				if (passInt == 0) removeZoom();
 				// size of a cell: the image is zoomed to fit in it, then the window takes the size of the image
 				setLocation(zoneXInt + colIndex * stepXInt, zoneYInt + rowIndex * stepYInt, cellWidthInt, cellHeightInt);
 				if (w == 0) {
@@ -100,5 +102,14 @@ macro "tileImages" {
 				}
 			}
 		}
+	}
+
+	function removeZoom() {
+		// Remove the zoom of the user from the active image: the whole image is seen (otherwise the window of a zoomed
+		// image has another size). "Original Scale" does nothing if the zoom is already the original one, even if only
+		// a part of the image is seen (window synchronized): the image is zoomed in between.
+		run("Original Scale");
+		run("In [+]");
+		run("Original Scale");
 	}
 }

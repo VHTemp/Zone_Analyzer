@@ -8,8 +8,10 @@
  *                - setup mode: the user chooses the model and the settings (percentiles of the normalization,
  *                  thresholds optimized for the model or custom thresholds...). The dialog of the settings is always
  *                  shown first (filled with the saved settings of the channel, if any): StarDist is not run before.
- *                  The result is shown above the result of the previous settings ("Reset"), until the user leaves the
- *                  step ("Next Step: ..." or "Previous Step: ..."): the settings are then saved (one row per channel)
+ *                  The result is shown next to the image (first try) or to the result of the previous settings
+ *                  ("Reset"): the two windows take the whole image zone and are synchronized (zoom, position, cursor),
+ *                  as in Segmentation Viewer (see utils/tileImages and utils/synchronizeImages). When the user leaves
+ *                  the step ("Next Step: ..." or "Previous Step: ..."), the settings are saved (one row per channel)
  *                  in starDistSetting.csv, and the objects in getDirectory("temp")/manualThresholdSegmentationROI.zip
  *                  (read by the step Analyze Particles). The image is always normalized (needed by the models).
  *                - batch mode: the saved settings are applied.
@@ -494,7 +496,7 @@ macro "runInteractiveStarDist" {
 	// 3.3 StarDist
 
 	function doSetup(isAlreadySet) {
-		// Setup mode: StarDist is run with the settings of the user and the result is shown above the result of the
+		// Setup mode: StarDist is run with the settings of the user and the result is shown next to the result of the
 		// previous settings ("Reset"), until the user leaves the step. Return the action chosen (objects in the
 		// ROI Manager) or "stop macro".
 		print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
@@ -520,7 +522,9 @@ macro "runInteractiveStarDist" {
 		prevCountInt = 0;
 		while (true) {
 			// 1. Settings
+			// (after "Reset", the windows of the last check stay synchronized until the settings are validated)
 			if (!askSetting()) continue;
+			runMacro(utilsDir + "synchronizeImages.ijm", "stop");
 
 			// 2. StarDist
 			showStatus("StarDist is running on " + nameChannel + "...");
@@ -528,7 +532,7 @@ macro "runInteractiveStarDist" {
 			summaryStr = getSettingSummary();
 			print(nameChannel + ": " + countInt + " object(s) detected by StarDist");
 
-			// 3. Result of the new settings (top) and of the previous settings (bottom)
+			// 3. Result of the new settings, next to the result of the previous settings (or to the image for the first try)
 			if (iterInt > 0) {
 				close(prevTitleStr);
 				selectImage(curTitleStr);
@@ -540,16 +544,16 @@ macro "runInteractiveStarDist" {
 			run("Select None");
 			run("Duplicate...", "title=[" + curTitleStr + "]");
 			showRoisAsOverlay(curTitleStr, lineWidthInt);
-			// New result on top, previous result (or the image for the first try) below
-			if (iterInt > 0) runMacro(utilsDir + "setTwoImagesLocation.ijm", curTitleStr + "||" + prevTitleStr);
-			else runMacro(utilsDir + "setTwoImagesLocation.ijm", curTitleStr + "||" + imgTitle);
-			selectImage(curTitleStr);
+			otherTitleStr = imgTitle;
+			if (iterInt > 0) otherTitleStr = prevTitleStr;
+			showSynchronizedImages(curTitleStr, otherTitleStr);
 
 			// 4. Check
 			Dialog.createNonBlocking("Check StarDist: " + nameChannel);
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
 			if (channelLabelStr != "-") Dialog.addMessage(channelLabelStr, 14, textColorStr);
-			Dialog.addMessage("The top window (" + curTitleStr + ") shows the objects detected by StarDist (yellow).");
+			Dialog.addMessage("The window " + curTitleStr + " shows the objects detected by StarDist (yellow).\n" +
+							  "It is synchronized with the window " + otherTitleStr + " (zoom, position, cursor).");
 			if (iterInt > 0) {
 				Dialog.addMessage("PREVIOUS settings (window " + prevTitleStr + "): " + prevCountInt + " object(s)\n" + prevSummaryStr);
 			}
@@ -565,6 +569,8 @@ macro "runInteractiveStarDist" {
 			choiceStr = toLowerCase(actionStr);
 			print("Choice is: " + choiceStr);
 
+			// The windows can be moved again ("Reset": they stay synchronized while the settings are changed)
+			if (choiceStr != "reset") runMacro(utilsDir + "synchronizeImages.ijm", "stop");
 			if (choiceStr == "stop macro") return "stop macro";
 			if (choiceStr != "reset") break; // next or previous step: the current settings are kept
 			prevSummaryStr = summaryStr;
@@ -654,6 +660,31 @@ macro "runInteractiveStarDist" {
 		run("Select None");
 		setBatchMode(false);
 		roiManager("Show None");
+	}
+
+	function showSynchronizedImages(titleAStr, titleBStr) {
+		// Show the two images in the whole image zone, synchronized (zoom, position, cursor), as in Segmentation Viewer.
+		// The other images (previous steps) are put behind the first window. titleAStr is the active image at the end.
+		runMacro(utilsDir + "tileImages.ijm", "0||0||65||90||" + titleAStr + "||" + titleBStr);
+		selectImage(titleAStr);
+		getLocationAndSize(xInt, yInt, winWidthInt, winHeightInt);
+		imgArray = getList("image.titles");
+		// Twice: a window can still be moved by ImageJ just after the first pass (see tileImages)
+		for (passInt = 0; passInt < 2; passInt++) {
+			if (passInt == 1) wait(150);
+			for (i = 0; i < imgArray.length; i++) {
+				if (imgArray[i] == titleAStr || imgArray[i] == titleBStr) continue;
+				selectImage(imgArray[i]);
+				setLocation(xInt, yInt, winWidthInt, winHeightInt);
+			}
+		}
+		// The objects are shown by the overlay of the results only, not by the ROI Manager
+		selectImage(titleBStr);
+		roiManager("Show None");
+		selectImage(titleAStr);
+		roiManager("Show None");
+		runMacro(utilsDir + "synchronizeImages.ijm", "start||" + titleAStr + "||" + titleBStr);
+		selectImage(titleAStr);
 	}
 
 	//------------------------------------------------------------

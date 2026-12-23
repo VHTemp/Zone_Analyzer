@@ -87,6 +87,11 @@ Notable changes to Zone Analyzer, by version.
 - Check of the threshold (grayscale and RGB) and of Analyze Particles: the image to compare and the mask take the whole
   image zone, synchronized; outlines of the new try in orange, of the previous try (or of the previous step for the
   first try of Analyze Particles) in cyan on the mask, without labels.
+- Check of StarDist (grayscale and RGB): the result and the image (first try) or the result of the previous settings
+  ("Reset") take the whole image zone, synchronized (zoom, position, cursor), as in Segmentation Viewer. After "Reset",
+  they stay synchronized until the new settings are validated.
+- `utils/tileImages`: the zoom of the user is removed when the windows are tiled (after "Reset", a window that had been
+  zoomed did not have the same size as the other one: threshold, StarDist and Analyze Particles).
 - StarDist step: the dialog of the settings is always shown first (also when the user comes back to this step): StarDist
   is no longer run before the settings are validated.
 - Interactive segmentation (grayscale and RGB): the segmentation of all the images runs in the batch mode of ImageJ

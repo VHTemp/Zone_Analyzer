@@ -8,8 +8,8 @@
  *              blur, StarDist (runInteractiveStarDist), then Analyze Particles (filter of the objects detected: size,
  *              circularity, edges), with the same logic as StarDist_Segmentation_(Grayscale):
  *                - setup mode: the settings of each marker are defined/checked on images opened one after the other
- *                  (random image or chosen image); at the StarDist step, the result of new settings is shown above the
- *                  result of the previous settings; the SOI are not saved
+ *                  (random image or chosen image); at the StarDist step, the result of new settings is shown next to
+ *                  the result of the previous settings (synchronized windows); the SOI are not saved
  *                - segmentation: the saved settings are applied to the images and the SOI are saved
  *              All the markers of an image are segmented, then the next image is opened.
  *              The models are the model of the StarDist plugin trained on histology images (Versatile (H&E nuclei))

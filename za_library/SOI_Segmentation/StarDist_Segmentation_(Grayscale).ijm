@@ -9,8 +9,8 @@
  *              size, circularity, edges). The channels are displayed in gray; the first line of each dialog names the
  *              channel, in its color:
  *                - setup mode: the model and the settings of each channel are defined/checked on images opened one
- *                  after the other (random image or chosen image); the result of new settings is shown above the
- *                  result of the previous settings; the SOI are not saved
+ *                  after the other (random image or chosen image); the result of new settings is shown next to the
+ *                  result of the previous settings (synchronized windows); the SOI are not saved
  *                - segmentation: the saved settings are applied to the images and the SOI are saved
  *              All the channels of an image are segmented, then the next image is opened.
  *              The models are the 2 models of the StarDist plugin trained on fluorescence images (Versatile

@@ -96,8 +96,9 @@ and the file `thresholds.json` of the same folder (thresholds optimized during t
 In the setup mode, each channel (grayscale) goes through 3 steps (brightness, subtract background and blur, StarDist),
 and each marker (RGB) through 4 steps (color correction, brightness, subtract background and blur, StarDist), with
 "Next Step" / "Previous Step" as in Interactive segmentation; a final dialog proposes to open the next image/channel
-(or marker) or to go back to one of the steps. In the StarDist step, the result of new settings ("Reset") is shown above
-the result of the previous settings. The thresholds are either optimized for the model (fixed values) or custom (entered
+(or marker) or to go back to one of the steps. In the StarDist step, the result is shown next to the image, and the
+result of new settings ("Reset") next to the result of the previous settings, in two synchronized windows (zoom, position,
+cursor) as in Segmentation Viewer. The thresholds are either optimized for the model (fixed values) or custom (entered
 by the user); the image is always normalized. On grayscale images, the SOI are named `<channel>_StarDist` by default;
 each SOI is linked to its channel in `za_setting/SOI/soi_channel.csv` (image shown by Colocalization analysis), and a
 name `<channel>_StarDist` also gives the color of the channel in Segmentation Viewer. On RGB images, the
