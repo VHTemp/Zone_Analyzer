@@ -4,7 +4,7 @@
  * @description "Analyze Particles" step of runInteractiveSegmentation and runInteractiveRGBSegmentation.
  *              Two sources of particles:
  *                - "mask" (after a threshold): Analyze Particles is run on the mask (size, circularity, exclude on
- *                  edges, include holes)
+ *                  edges, include holes). If the holes are not included, the ROIs do not contain them (composite ROIs)
  *                - "rois" (after StarDist): the objects of the previous step are filtered with the same criteria
  *                  (size, circularity, exclude on edges; "include holes" does not apply). They are not drawn in a mask:
  *                  touching objects stay separated. Setup mode: the objects are read in
@@ -241,9 +241,25 @@ macro "runInteractiveAnalyzeParticles" {
 		optionStr = "size=" + minSizeStr + "-" + maxSizeStr + " circularity=" + minCircularityNum + "-" + maxCircularityNum;
 		if (isEdgesExcluded) optionStr = optionStr + " exclude";
 		optionStr = optionStr + " clear";
-		if (isHolesIncluded) optionStr = optionStr + " include";
-		optionStr = optionStr + " add";
-		run("Analyze Particles...", optionStr);
+
+		// Holes included: each ROI is the outer outline of a particle
+		if (isHolesIncluded) {
+			run("Analyze Particles...", optionStr + " include add");
+			return;
+		}
+
+		// Holes not included: the ROIs must not contain the holes ("composite" ROIs), otherwise the holes are filled when
+		// the ROIs are used (e.g. SOI analysis). Two passes, because "composite" adds the outline of the holes to the
+		// perimeter, which changes the circularity:
+		//   1. the particles are selected with the user settings and drawn, with their holes, in a new mask
+		//   2. all the particles of this mask are added to the ROI Manager as composite ROIs
+		particleTitleStr = getTitle();
+		selectedTitleStr = particleTitleStr + "_selectedParticles";
+		run("Analyze Particles...", optionStr + " show=Masks");
+		rename(selectedTitleStr);
+		run("Analyze Particles...", "size=0-Infinity circularity=0.00-1.00 clear add composite");
+		close(selectedTitleStr);
+		selectImage(particleTitleStr);
 	}
 
 	function doFilterRois(imgTitleStr) {

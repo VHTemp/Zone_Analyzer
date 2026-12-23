@@ -126,6 +126,11 @@ Notable changes to Zone Analyzer, by version.
 - Border zones (BZ1, BZ2...): gradient of orange instead of green (green is the usual color of the muscle / myocardium markers).
 
 ### Fixed
+- SOI segmentation (threshold + Analyze Particles, grayscale, RGB and Weka): when "Include holes" was not checked, the
+  ROIs saved still contained the holes (only the outer outline of each particle was saved), so the area of the SOI was
+  overestimated in SOI analysis, and the colocalizations in Colocalization analysis. The holes are now excluded from the
+  ROIs. The particles selected (size, circularity, edges) do not change. **The images already segmented must be
+  segmented again** (the saved settings can be used) before running the analyses again.
 - Batch mode: a `return` inside the `macro` block of a called macro ended the batch mode of the caller and lost its
   hidden images (silent error "'}' expected", see `docs/known-bugs.qmd`).
 - StarDist: the custom thresholds were read with 3 decimals only (`Table.getString` on a number of a `.csv` file).

@@ -163,7 +163,7 @@ macro "runInteractiveThreshold" {
 				// Analyze Particles to show to the user all the particles that are selected (ROI Manager)
 				roiManager("reset");
 				selectImage("Mask");
-				run("Analyze Particles...", "  add");
+				run("Analyze Particles...", "  add composite"); // composite: outlines of the holes shown too
 				newCountInt = roiManager("count");
 				print("Number of ROIs detected (Analyze Particles, all sizes): " + newCountInt);
 
