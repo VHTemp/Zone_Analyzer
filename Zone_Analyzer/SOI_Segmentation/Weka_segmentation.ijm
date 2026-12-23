@@ -15,7 +15,8 @@
  *
  * @usage       Plugins > Zone Analyzer > SOI segmentation > Weka segmentation
  *                1. Choose the folder containing the images.
- *                2. Choose the Weka model and the classes to segment.
+ *                2. Choose the Weka model and the classes to segment (model trained on several channels: choose the
+ *                   channel each new class comes from).
  *                3. Setup mode: define the threshold and the settings of Analyze Particles of each class.
  *
  * @param       none (the parameters are asked in dialogs)
@@ -24,6 +25,8 @@
  *
  * @output      SOI/<imgTitle>/<class>.zip : SOI of each class (or <class>_abs.txt if no signal)
  *              za_setting/SOI/<name>_WekaModel/thresholdSetting.csv : segmentation settings of each class
+ *              za_setting/SOI/soi_channel.csv : channel each class comes from (see utils/soiChannel), read by
+ *              Colocalization analysis. A class whose name is already linked to another channel is refused.
  *              how_to_cite.txt
  *              analysis_report.md : entry of the segmentation (versions, model, parameters, settings, result)
  */
@@ -102,6 +105,7 @@ macro "Weka_segmentation" {
 	chooseModel();
 	loadTrainingSetting();
 	chooseClasses();
+	linkClassesToChannels();
 
 	//------------------------------------------------------------
 	// 2.3 Images to segment and mode
@@ -278,6 +282,97 @@ macro "Weka_segmentation" {
 		}
 		if (countInt == 0) stopMacro("Please choose at least one class.");
 		print("Classes to segment: " + String.join(segClassArray, ", "));
+	}
+
+	function linkClassesToChannels() {
+		// Channel each class to segment comes from, saved in za_setting/SOI/soi_channel.csv (see utils/soiChannel) and
+		// read by Colocalization analysis: the channel of the model (model trained on one channel), or the channel
+		// chosen by the user (model trained on several channels; "none": the class does not come from one channel).
+		// A name of SOI is linked to one channel only: a class already linked to a channel that is not a channel of
+		// this model (other Weka model, StarDist), or named as another channel, is refused and the classes are chosen
+		// again. RGB images: nothing to link.
+		if (imageTypeStr == "rgb") return;
+		usedChannelArray = getUsedChannelArray();
+		usedNamesStr = String.join(usedChannelArray, ", ");
+		noneStr = "None (several channels)";
+		while (true) {
+			// Channel already linked to each class ("": not linked yet)
+			linkedArray = newArray(segClassArray.length);
+			conflictStr = "";
+			for (k = 0; k < segClassArray.length; k++) {
+				linkedChannelStr = runMacro(utilsDir + "soiChannel.ijm", "get||" + settingDir + "||" + segClassArray[k]);
+				if (isInArray(segClassArray[k], nameChannelArray)) linkedChannelStr = segClassArray[k];
+				linkedArray[k] = linkedChannelStr;
+				isAllowed = 0;
+				if (linkedChannelStr == "") isAllowed = 1;
+				if (linkedChannelStr == "none" && usedChannelArray.length > 1) isAllowed = 1;
+				if (isInArray(linkedChannelStr, usedChannelArray)) isAllowed = 1;
+				if (!isAllowed) conflictStr = conflictStr + "\n     " + segClassArray[k] + ": already linked to " + linkedChannelStr;
+			}
+			if (conflictStr == "") break;
+			showMessage("Zone Analyzer", "These classes are already names of SOI linked to another channel\n" +
+						"(za_setting/SOI/soi_channel.csv, or name of a channel):" + conflictStr + "\n \n" +
+						"Channels of this model: " + usedNamesStr + "\n" +
+						"A name of SOI is linked to one channel only. Choose other classes,\n" +
+						"or give another name to the class (Weka training).");
+			chooseClasses();
+		}
+
+		// Model trained on one channel: all the classes come from this channel
+		if (usedChannelArray.length == 1) {
+			for (k = 0; k < segClassArray.length; k++) {
+				linkedArray[k] = usedChannelArray[0];
+			}
+		}
+
+		// Model trained on several channels: the user chooses the channel of the classes not linked yet
+		askCountInt = 0;
+		for (k = 0; k < segClassArray.length; k++) {
+			if (linkedArray[k] == "") askCountInt++;
+		}
+		if (askCountInt > 0) {
+			choiceArray = Array.concat(usedChannelArray, noneStr);
+			Dialog.create("Channel Of The Classes");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("The model was trained on several channels (" + usedNamesStr + ").\n" +
+							  "Choose the channel each class comes from: its image in gray is shown by Colocalization analysis.");
+			for (k = 0; k < segClassArray.length; k++) {
+				if (linkedArray[k] == "") Dialog.addChoice(segClassArray[k] + ":", choiceArray, noneStr);
+			}
+			Dialog.addMessage("None: the class does not come from one channel (the image is shown in color, only inside the SOI).\n" +
+							  "The choice is saved in za_setting/SOI/soi_channel.csv.");
+			Dialog.show();
+			for (k = 0; k < segClassArray.length; k++) {
+				if (linkedArray[k] == "") {
+					linkedArray[k] = Dialog.getChoice();
+					if (linkedArray[k] == noneStr) linkedArray[k] = "none";
+				}
+			}
+		}
+
+		// Saved (except the classes named as a channel)
+		for (k = 0; k < segClassArray.length; k++) {
+			if (isInArray(segClassArray[k], nameChannelArray)) continue;
+			retStr = runMacro(utilsDir + "soiChannel.ijm", "set||" + settingDir + "||" + segClassArray[k] + "||" + linkedArray[k] + "||Weka segmentation (" + modelNameStr + ")");
+			print("Class " + segClassArray[k] + ": channel " + linkedArray[k]);
+		}
+	}
+
+	function getUsedChannelArray() {
+		// Names of the channels used by the model (useForTraining = 1)
+		usedArray = newArray();
+		for (c = 0; c < useForTrainingArray.length; c++) {
+			if (parseInt(useForTrainingArray[c]) == 1) usedArray[usedArray.length] = nameChannelArray[c];
+		}
+		return usedArray;
+	}
+
+	function isInArray(valueStr, inputArray) {
+		// Return 1 if valueStr is an element of inputArray
+		for (i = 0; i < inputArray.length; i++) {
+			if ("" + inputArray[i] == valueStr) return 1;
+		}
+		return 0;
 	}
 
 	function askUserMode() {
@@ -528,6 +623,7 @@ macro "Weka_segmentation" {
 		addReportSetting("Training settings of the model", modelDir + "trainingSetting.csv", "-", "-");
 		if (isPreprocessingUsed) addReportSetting("Preparation of the images (saved with the model)", modelDir + "preprocessingSetting.csv", "-", "-");
 		if (!isReportSetupUsed) addReportSetting("Segmentation settings of the classes", modelDir + "thresholdSetting.csv", "channel", reportClassesStr);
+		if (imageTypeStr != "rgb") addReportSetting("Channel of the classes", settingDir + "SOI/soi_channel.csv", "soiName", reportClassesStr);
 	}
 
 	function readReportPixelSize() {

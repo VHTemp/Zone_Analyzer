@@ -71,7 +71,7 @@ flowchart LR
     P --> Q["Quantification/"]
     P --> COL["Colocalization/"]
     SET --> GS["general_setting.csv<br/>name, color and position of the channels"]
-    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model<br/>+ StarDist/ (StarDist settings)"]
+    SET --> SETSOI["SOI/<br/>settings used to define the SOI<br/>+ one folder per Weka model<br/>+ StarDist/ (StarDist settings)<br/>+ soi_channel.csv (channel of each SOI)"]
     SET --> SETZOI["ZOI/<br/>one folder per segmenter:<br/>settings used to define the ZOI"]
     SET --> SETCOL["Colocalization/<br/>settings of each colocalization analysis"]
     SOI --> SOIIMG["one folder per image:<br/>[SOI name].zip or [SOI name]_abs.txt"]

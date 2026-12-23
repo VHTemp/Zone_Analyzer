@@ -5,6 +5,11 @@ Notable changes to Zone Analyzer, by version.
 ## [Unreleased]
 
 ### Added
+- `za_setting/SOI/soi_channel.csv` (`utils/soiChannel`): channel each SOI comes from, for the SOI that are not channels
+  (Weka class, SOI of StarDist), or `none` (several channels). Written by StarDist segmentation (grayscale), Weka
+  segmentation (model trained on one channel: its channel; several channels: chosen by the user) and Colocalization
+  analysis (asked for a SOI not in the table). A name of SOI is linked to one channel only: StarDist segmentation and
+  Weka segmentation refuse a name already linked to another channel.
 - `utils/tileImages`, `utils/synchronizeImages`, `utils/drawRoisOnOverlay`, `utils/showSegmentationTry`,
   `utils/getChannelTextColor`: windows side by side and synchronized (zoom, position, cursor, as in Segmentation Viewer),
   outlines of the ROIs in an overlay, check of a try of segmentation, color of the name of a channel in the dialogs.
@@ -131,6 +136,16 @@ Notable changes to Zone Analyzer, by version.
   overestimated in SOI analysis, and the colocalizations in Colocalization analysis. The holes are now excluded from the
   ROIs. The particles selected (size, circularity, edges) do not change. **The images already segmented must be
   segmented again** (the saved settings can be used) before running the analyses again.
+- Colocalization analysis, second level: the channels of a combination were found by splitting its name at "-". With
+  names of SOI that contain "-" (e.g. `Tpm-pos_muscle`), some channels of the combination were not checked: a
+  combination could count more SOI than one of its channels (up to all the SOI of the reference channel). The channels
+  of a combination are now kept by their position (bit c of the number of the combination = channel c), the names are
+  only used for the columns and the files. Two combinations with the same name, or a channel named `image`, `id` or
+  `zone`, stop the analysis with a message. `utils/makeCombination` is no longer used.
+- Colocalization analysis, check of the overlap factors: the window of the reference channel showed the same image as
+  the window of the channel of interest when the SOI are not channels (RGB images, Weka classes, SOI of StarDist with
+  another name). Image of a SOI: its channel in gray (channel of the same name, or linked in `soi_channel.csv`); RGB
+  image or SOI from several channels: the image in color, only inside the SOI. The dialog no longer lists the windows.
 - Batch mode: a `return` inside the `macro` block of a called macro ended the batch mode of the caller and lost its
   hidden images (silent error "'}' expected", see `docs/known-bugs.qmd`).
 - StarDist: the custom thresholds were read with 3 decimals only (`Table.getString` on a number of a `.csv` file).

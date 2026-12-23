@@ -25,7 +25,8 @@
  *                1. Choose the folder containing the images, whether a specific image is used to set up StarDist,
  *                   and whether you start with the setup mode (script of the menu).
  *                2. Check the StarDist models: add a model (.zip exported for Fiji) or change the folder of the models.
- *                3. Choose the channels to segment and the name of their SOI (default: <channel>_StarDist).
+ *                3. Choose the channels to segment and the name of their SOI (default: <channel>_StarDist; a name
+ *                   already linked to another channel in za_setting/SOI/soi_channel.csv is refused).
  *                4. Setup mode: for each channel, set up the brightness, the subtraction of the background and the
  *                   blur, then the model and the settings of StarDist; move on, or go back to a step.
  *                5. Segmentation of the images (only the images not segmented yet, or all images again).
@@ -40,6 +41,7 @@
  *              za_setting/SOI/StarDist/starDistSetting.csv : StarDist settings of each channel
  *              za_setting/SOI/StarDist/thresholdSetting.csv : brightness, background and blur settings of each channel
  *              za_setting/SOI/StarDist/usedChannels.csv : channels chosen for the segmentation
+ *              za_setting/SOI/soi_channel.csv : channel of each SOI (see utils/soiChannel)
  *              <folder of the StarDist models>/grayscale/<model>.zip (+ <model>_thresholds.json) : models added by the user
  *              how_to_cite.txt
  *              analysis_report.md : entry of the segmentation (versions, parameters, settings, result)
@@ -256,8 +258,9 @@ macro "StarDist_Segmentation_(Grayscale)" {
 			Dialog.create("Names Of The SOI");
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
 			Dialog.addMessage("Name of the SOI of each channel (saved as SOI/<image>/<name>.zip).");
-			Dialog.addMessage("A name <channel>_StarDist is linked to its channel (color in Segmentation Viewer,\n" +
-							  "image shown in Colocalization analysis).");
+			Dialog.addMessage("Each SOI is linked to its channel (za_setting/SOI/soi_channel.csv: image shown in Colocalization\n" +
+							  "analysis). A name <channel>_StarDist also gives the color of the channel in Segmentation Viewer.\n" +
+							  "A name already linked to another channel (Weka class, other SOI) cannot be used.");
 			for (c = 0; c < usedChannelArray.length; c++) {
 				Dialog.addString(usedChannelArray[c] + ":", defaultArray[c], 25);
 			}
@@ -276,6 +279,10 @@ macro "StarDist_Segmentation_(Grayscale)" {
 			print(usedChannelArray[c] + ": SOI named " + soiNameArray[c]);
 		}
 		saveSoiNames();
+		// Channel of each SOI, read by Colocalization analysis (za_setting/SOI/soi_channel.csv, see utils/soiChannel)
+		for (c = 0; c < usedChannelArray.length; c++) {
+			retStr = runMacro(utilsDir + "soiChannel.ijm", "set||" + settingDir + "||" + soiNameArray[c] + "||" + usedChannelArray[c] + "||StarDist segmentation");
+		}
 	}
 
 	function cleanSoiName(nameStr) {
@@ -294,6 +301,15 @@ macro "StarDist_Segmentation_(Grayscale)" {
 			if (isInArray(soiNameArray[c], nameChannelArray)) {
 				return "'" + soiNameArray[c] + "' is the name of a channel: it is used by Interactive segmentation (grayscale).\n" +
 					   "Please choose another name (e.g. " + soiNameArray[c] + "_StarDist).";
+			}
+			// A name of SOI is linked to one channel only (za_setting/SOI/soi_channel.csv, see utils/soiChannel)
+			linkedChannelStr = runMacro(utilsDir + "soiChannel.ijm", "get||" + settingDir + "||" + soiNameArray[c]);
+			if (linkedChannelStr != "" && linkedChannelStr != usedChannelArray[c]) {
+				linkTextStr = "the channel " + linkedChannelStr;
+				if (linkedChannelStr == "none") linkTextStr = "several channels";
+				return "'" + soiNameArray[c] + "' is already the name of a SOI that comes from " + linkTextStr + "\n" +
+					   "(za_setting/SOI/soi_channel.csv). A name of SOI is linked to one channel only:\n" +
+					   "please choose another name for the SOI of " + usedChannelArray[c] + ".";
 			}
 			for (k = 0; k < c; k++) {
 				if (soiNameArray[k] == soiNameArray[c]) return "Two channels cannot have the same name of SOI: " + soiNameArray[c];

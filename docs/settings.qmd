@@ -34,7 +34,24 @@ Created the first time a project is used (one row per channel).
 | `colorThresholdSetting.csv` | record of the settings of the previous versions of Interactive segmentation (RGB) (version 1.0); its markers are proposed the first time the new version is used |
 | `<name>_WekaModel/` | Weka model, see below |
 | `weka/speColor_<channels>.csv` | colors chosen for channels merged into one RGB image for Weka (`<channels>` = names of the channels separated by `-`); columns `channel`, `color`; proposed again when the same channels are merged |
+| `soi_channel.csv` | channel each SOI comes from, for the SOI that are not channels (Weka class, SOI of StarDist), see below |
 | `StarDist/` | grayscale images: `starDistSetting.csv` (see below), `thresholdSetting.csv` (brightness, background and blur, same columns as above) and `usedChannels.csv` of StarDist segmentation (grayscale); RGB images: `starDistSetting.csv` (one row per marker), `rgbThresholdSetting.csv` (color correction, brightness, background and blur, same columns as in `RGB/`) and `usedMarkers.csv` (markers chosen, column `marker`) of StarDist segmentation (RGB) |
+
+### `SOI/soi_channel.csv`
+
+Channel each SOI comes from, for the SOI whose name is not the name of a channel (`utils/soiChannel`). Colocalization
+analysis shows the image of this channel in gray. Written by StarDist segmentation (grayscale) (channel of each SOI),
+Weka segmentation (channel of the model trained on one channel, or chosen by the user for a model trained on several
+channels) and Colocalization analysis (channel chosen by the user for a SOI not in the table). A name of SOI is linked
+to one channel only: StarDist segmentation and Weka segmentation refuse a name already linked to another channel.
+Not used with RGB images.
+
+| Column | Description |
+|---|---|
+| `soiName` | name of the SOI (`SOI/<image>/<soiName>.zip`) |
+| `nameChannel` | channel the SOI comes from (`general_setting.csv`), or `none` (several channels: the image is shown in color, only inside the SOI) |
+| `source` | script that linked the SOI (StarDist segmentation, Weka segmentation (model), Colocalization analysis (user)) |
+| `date` | date of the link |
 
 ### `Colocalization/`
 
@@ -218,7 +235,7 @@ One row per image, SOI and zone.
 | `id` | name of the SOI (ROI) of the reference channel |
 | `zone` | zone containing the centroid of the SOI (`none` if outside all zones) |
 | `<channel>` | 1 if at least *overlap factor of the channel* % of the SOI is covered by the SOI of this channel, 0 otherwise |
-| `<channel1>-<channel2>...` | 1 if the SOI colocalizes with each channel of the combination |
+| `<channel1>-<channel2>...` | 1 if the SOI colocalizes with each channel of the combination (names of the channels in alphabetical order, separated by "-"; the channels of a combination are not read from its name, so names of SOI with "-" can be used) |
 
 `Resum_Colocalization_<channels>_in_<reference>.csv`: number of colocalization events.
 

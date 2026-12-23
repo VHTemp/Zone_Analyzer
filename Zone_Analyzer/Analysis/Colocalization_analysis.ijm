@@ -12,11 +12,18 @@
  *              reference channel and the channel, reference channel, channel): the outline of each SOI of the reference
  *              channel is colored (Ice lookup table) according to the percentage of its area covered by the channel
  *              (legend with the histogram of the percentages in a window below the images).
- *              Note: the zones must not overlap; channel names should not contain "-" (used in the combinations).
+ *              Image shown for a SOI: the channel of the same name in gray; for a SOI that is not a channel (Weka class,
+ *              SOI of StarDist), the channel it comes from in gray (za_setting/SOI/soi_channel.csv, asked to the user if
+ *              the SOI is not in it); for a SOI that comes from several channels ("none") or a SOI of an RGB image, the
+ *              image in color, only inside the SOI (black elsewhere).
+ *              Name of a combination: names of its channels separated by "-", in alphabetical order (e.g. GFP-RFP).
+ *              The channels of a combination are never read from its name: names of SOI with "-" can be used.
+ *              Note: the zones must not overlap.
  *
  * @usage       Plugins > Zone Analyzer > Analysis > Colocalization analysis
  *                1. Choose the folder containing the images.
- *                2. Choose the ZOI (if several), the channels and the reference channel.
+ *                2. Choose the ZOI (if several), the channels and the reference channel (and the channel each SOI comes
+ *                   from, for the SOI that are not channels and not in za_setting/SOI/soi_channel.csv).
  *                3. For each channel, check on an image the percentage of the area of the SOI of the reference
  *                   channel covered by the channel, and choose the overlap factor of the channel
  *                   (or use the overlap factors saved by a previous run of the same analysis).
@@ -35,6 +42,8 @@
  *              used by Segmentation_Viewer
  *              za_setting/Colocalization/Colocalization_<channels>_in_<reference>_setting.csv : settings used,
  *              one row per channel (reference channel, channel, overlap factor, date)
+ *              za_setting/SOI/soi_channel.csv : channel each SOI comes from, for the SOI chosen by the user
+ *              (see utils/soiChannel)
  *              how_to_cite.txt
  *              analysis_report.md : entry of the analysis (versions, parameters, overlap factors, result)
  */
@@ -43,7 +52,7 @@
 // 1. Initialization
 // 2. Main code
 //    2.1 Working directory
-//    2.2 Colocalization settings (channels, reference channel)
+//    2.2 Colocalization settings (channels, reference channel, channel of the SOI that are not channels)
 //    2.3 Combinations of channels
 //    2.4 Overlap factor of each channel
 //    2.5 Colocalization analysis of each image
@@ -60,7 +69,9 @@ var coreDir, utilsDir;
 var imgDir, parentDir, settingDir, soiDir, zoiDir, quantifDir, colocDir, settingColocDir;
 var imgArray, nameChannelArray, colorChannelArray;
 var useChannelArray, refChannel, nonRefChannelArray, overlapFactorArray; // overlapFactorArray[c]: nonRefChannelArray[c]
+var linkSoiArray, linkChannelArray; // SOI that are not channels and their channel (soi_channel.csv; "none": several channels)
 var channelCombiArray, trueChannelCombiArray, tableNameStr;
+var trueCombiMaskArray; // channels of trueChannelCombiArray[k]: bit c of trueCombiMaskArray[k] = 1 if nonRefChannelArray[c] is in it
 var reportParentDir = "";   // analysis report: project folder ("" when no entry is open)
 var reportDoneInt, reportTotalInt, reportStartTimeNum; // analysis report: images processed, images to process, start (ms)
 var reportCountLabelStr = "Images analyzed"; // analysis report: label of the number of images processed
@@ -93,8 +104,9 @@ macro "Colocalization_analysis" {
 	loadGeneralSetting();
 
 	//------------------------------------------------------------
-	// 2.2 Colocalization settings (channels, reference channel)
+	// 2.2 Colocalization settings (channels, reference channel, channel of the SOI that are not channels)
 	setColocSetting();
+	linkSoiToChannels();
 
 	//------------------------------------------------------------
 	// 2.3 Combinations of the non-reference channels
@@ -119,6 +131,8 @@ macro "Colocalization_analysis" {
 	startAnalysisReport(imgDir, "Analysis - Colocalization analysis", "imagej", imgArray.length, paramStr);
 	settingTableStr = getSettingTableName();
 	addReportSetting("Overlapping factors", settingColocDir + settingTableStr, "channel", "-");
+	linkSoiLogStr = String.join(linkSoiArray, ",");
+	if (linkSoiArray.length > 0) addReportSetting("Channel of the SOI that are not channels", settingDir + "SOI/soi_channel.csv", "soiName", linkSoiLogStr);
 	skippedStr = "";
 
 	//------------------------------------------------------------
@@ -239,7 +253,7 @@ macro "Colocalization_analysis" {
 			for (r = 0; r < refCountInt; r++) {
 				colocInt = 1;
 				for (c = 0; c < nonRefChannelArray.length; c++) {
-					if (isChannelInCombination(nonRefChannelArray[c], combiStr)) {
+					if (isChannelInCombination(c, trueCombiMaskArray[k])) {
 						if (Table.get(nonRefChannelArray[c], firstRowInt + r, tableNameStr) == 0) colocInt = 0;
 					}
 				}
@@ -423,24 +437,111 @@ macro "Colocalization_analysis" {
 		Array.print(nonRefChannelArray);
 	}
 
-	function makeCombination() {
-		// All combinations of the non-reference channels (see utils/makeCombination.ijm).
-		// trueChannelCombiArray contains only the combinations of several channels (second level).
-		combinationStr = runMacro(utilsDir + "makeCombination.ijm", String.join(useChannelArray, ",") + "||" + refChannel);
-		channelCombiArray = split(combinationStr, "(\\|\\|)");
-		trueChannelCombiArray = newArray();
-		countInt = 0;
-		for (k = 0; k < channelCombiArray.length; k++) {
-			isSingleChannel = 0;
-			for (c = 0; c < nonRefChannelArray.length; c++) {
-				if (channelCombiArray[k] == nonRefChannelArray[c]) isSingleChannel = 1;
+	function linkSoiToChannels() {
+		// Channel each chosen SOI comes from, for the SOI that are not channels of the images (Weka class, SOI of
+		// StarDist): read in za_setting/SOI/soi_channel.csv (see utils/soiChannel). Its gray image is shown when the
+		// overlap factors are checked. The user chooses the channel of the SOI that are not in the table (saved in the
+		// table). "none": the SOI does not come from one channel (its image is shown in color, only inside the SOI).
+		// RGB images: nothing to link (the image of each SOI is shown in color, only inside the SOI).
+		linkSoiArray = newArray();
+		linkChannelArray = newArray();
+		if (nameChannelArray.length == 0) return;
+		if (nameChannelArray[0] == "RGB") return;
+		missingArray = newArray();
+		for (k = 0; k < useChannelArray.length; k++) {
+			soiNameStr = useChannelArray[k];
+			if (isChannelName(soiNameStr)) continue;
+			linkedChannelStr = runMacro(utilsDir + "soiChannel.ijm", "get||" + settingDir + "||" + soiNameStr);
+			if (linkedChannelStr == "") {
+				missingArray[missingArray.length] = soiNameStr;
+			} else {
+				linkSoiArray[linkSoiArray.length] = soiNameStr;
+				linkChannelArray[linkChannelArray.length] = linkedChannelStr;
 			}
-			if (!isSingleChannel) {
-				trueChannelCombiArray[countInt] = channelCombiArray[k];
-				countInt++;
+		}
+
+		// SOI not in the table: the user chooses their channel (default: <channel> for a SOI <channel>_StarDist)
+		if (missingArray.length > 0) {
+			noneStr = "None (several channels)";
+			choiceArray = Array.concat(nameChannelArray, noneStr);
+			defaultArray = newArray(missingArray.length);
+			for (k = 0; k < missingArray.length; k++) {
+				defaultArray[k] = noneStr;
+				for (c = 0; c < nameChannelArray.length; c++) {
+					if (missingArray[k] == nameChannelArray[c] + "_StarDist") defaultArray[k] = nameChannelArray[c];
+				}
+			}
+
+			Dialog.create("Channel Of The SOI");
+			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
+			Dialog.addMessage("These SOI are not channels of the images (Weka class, SOI of StarDist...).\n" +
+							  "Choose the channel each SOI comes from: its image in gray is shown to check the overlap factors.");
+			for (k = 0; k < missingArray.length; k++) {
+				Dialog.addChoice(missingArray[k] + ":", choiceArray, defaultArray[k]);
+			}
+			Dialog.addMessage("None: the SOI does not come from one channel (e.g. Weka model trained on several channels):\n" +
+							  "the image is shown in color, only inside the SOI.\n" +
+							  "The choice is saved in za_setting/SOI/soi_channel.csv.");
+			Dialog.show();
+			for (k = 0; k < missingArray.length; k++) {
+				linkedChannelStr = Dialog.getChoice();
+				if (linkedChannelStr == noneStr) linkedChannelStr = "none";
+				retStr = runMacro(utilsDir + "soiChannel.ijm", "set||" + settingDir + "||" + missingArray[k] + "||" + linkedChannelStr + "||Colocalization analysis (user)");
+				linkSoiArray[linkSoiArray.length] = missingArray[k];
+				linkChannelArray[linkChannelArray.length] = linkedChannelStr;
+			}
+		}
+		for (k = 0; k < linkSoiArray.length; k++) {
+			print("SOI " + linkSoiArray[k] + ": channel " + linkChannelArray[k]);
+		}
+	}
+
+	function makeCombination() {
+		// All combinations of the non-reference channels (alphabetical order), in the same order as the previous
+		// versions: A, B, A-B, C, A-C, B-C, A-B-C... Combination number m (from 1) contains channel c
+		// (nonRefChannelArray[c]) if bit c of m is 1 (see isChannelInCombination). Its name is the names of its channels
+		// separated by "-". The channels of a combination are never read from its name: a name of SOI can contain "-"
+		// (e.g. Tpm-pos_muscle). trueChannelCombiArray (and trueCombiMaskArray): combinations of several channels
+		// (second level).
+		channelCombiArray = newArray();
+		trueChannelCombiArray = newArray();
+		trueCombiMaskArray = newArray();
+		combiCountInt = pow(2, nonRefChannelArray.length) - 1;
+		for (m = 1; m <= combiCountInt; m++) {
+			combiStr = "";
+			channelCountInt = 0;
+			for (c = 0; c < nonRefChannelArray.length; c++) {
+				if (isChannelInCombination(c, m)) {
+					if (combiStr != "") combiStr = combiStr + "-";
+					combiStr = combiStr + nonRefChannelArray[c];
+					channelCountInt++;
+				}
+			}
+			channelCombiArray[m - 1] = combiStr;
+			if (channelCountInt > 1) {
+				trueChannelCombiArray[trueChannelCombiArray.length] = combiStr;
+				trueCombiMaskArray[trueCombiMaskArray.length] = m;
+			}
+		}
+
+		// Names put back in the tables: two combinations with the same name (e.g. channels "A", "B" and "A-B"), or a
+		// combination named as another column of the detailed table, would mix up the columns
+		for (k = 0; k < channelCombiArray.length; k++) {
+			if (channelCombiArray[k] == "image" || channelCombiArray[k] == "id" || channelCombiArray[k] == "zone") {
+				stopMacro("'" + channelCombiArray[k] + "' cannot be the name of a channel for the colocalization analysis\n" +
+						  "(name of a column of the tables). Please rename this SOI.");
+			}
+			for (j = 0; j < k; j++) {
+				if (channelCombiArray[j] == channelCombiArray[k]) {
+					stopMacro("Two combinations of channels have the same name: " + channelCombiArray[k] + "\n" +
+							  "(names of channels separated by \"-\"). Please choose other channels for the analysis.");
+				}
 			}
 		}
 		print("Number of combinations: " + channelCombiArray.length);
+		for (k = 0; k < channelCombiArray.length; k++) {
+			print("Combination " + (k + 1) + ": " + channelCombiArray[k]);
+		}
 		print("----------------------------------------------");
 	}
 
@@ -599,6 +700,8 @@ macro "Colocalization_analysis" {
 		}
 
 		radButArray = newArray("Validate the overlap factor", "Show the next image", "Stop Macro");
+		refNoteStr = getImageNote(refChannel);
+		channelNoteStr = getImageNote(channel);
 		while (true) {
 			previewTitleStr = showOverlapPreview(imgArray[imgIndex], channel);
 			// titles of the windows (see showOverlapPreview)
@@ -608,11 +711,10 @@ macro "Colocalization_analysis" {
 			Dialog.setLocation(screenWidth * 0.67, screenHeight * 0.12);
 			Dialog.addMessage("Colocalization of " + channel + " in " + refChannel +
 							  "   (channel " + (c + 1) + "/" + nonRefChannelArray.length + ")", 14, "blue");
-			Dialog.addMessage("Reference channel: " + refChannel + "\nChannel of interest: " + channel);
+			Dialog.addMessage("Reference channel: " + refChannel + refNoteStr + "\nChannel of interest: " + channel + channelNoteStr);
 			Dialog.addMessage("Image " + (imgIndex + 1) + "/" + imgArray.length + ": " + imgArray[imgIndex]);
 			Dialog.addMessage("");
-			Dialog.addMessage("Windows (synchronized: zoom, position, cursor): " + previewArray[0] + ", " + previewArray[1] + ", " + previewArray[2] + ".\n" +
-							  "Color of the outline of each SOI of " + refChannel + ": percentage of its area covered by the\n" +
+			Dialog.addMessage("Color of the outline of each SOI of " + refChannel + ": percentage of its area covered by the\n" +
 							  "SOI of " + channel + ", from 0 % (green) to 100 % (red), see the legend below the images.\n" +
 							  "Bars of the legend: number of SOI of " + refChannel + " in each class of 5 % (bar on the left of 0 %: SOI at 0 %).\n" +
 							  "White line: half of the colocalization events (SOI above 0 %) are above this percentage.\n" +
@@ -684,7 +786,7 @@ macro "Colocalization_analysis" {
 		open(imgDir + imgTitle);
 		selectImage(imgTitle);
 		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
-		makePreviewImages(imgTitle, channel, mergeTitleStr, refTitleStr, channelTitleStr);
+		makePreviewImages(imgTitle, channel, refZipPath, channelZipPath, mergeTitleStr, refTitleStr, channelTitleStr);
 
 		// Percentage of the area of each SOI of the reference channel covered by the channel
 		measureCoveredArea(channelZipPath, refZipPath, widthInt, heightInt);
@@ -706,23 +808,28 @@ macro "Colocalization_analysis" {
 		return mergeTitleStr + "||" + refTitleStr + "||" + channelTitleStr + "||" + legendTitleStr;
 	}
 
-	function makePreviewImages(imgTitle, channel, mergeTitleStr, refTitleStr, channelTitleStr) {
+	function makePreviewImages(imgTitle, channel, refZipPath, channelZipPath, mergeTitleStr, refTitleStr, channelTitleStr) {
 		// 3 RGB images of the image imgTitle (the display range of the channels is not changed):
 		//   - mergeTitleStr: merge of the reference channel and the channel, in their colors (general_setting.csv)
-		//   - refTitleStr: the reference channel in gray
-		//   - channelTitleStr: the channel in gray
-		// When a SOI is not a channel of the image (RGB image, RGB marker, Weka class), all the channels are used
-		// (merge of all the channels; all the channels in gray). The image imgTitle is closed.
+		//   - refTitleStr: image of the reference channel
+		//   - channelTitleStr: image of the channel
+		// Image of a SOI (see getChannelIndex): the channel of the same name, or the channel the SOI comes from
+		// (soi_channel.csv), in gray. For a SOI that does not come from one channel ("none"), or a SOI of an RGB image:
+		// all the channels in their colors (RGB image: the image), only inside the SOI (black elsewhere, see makeSoiRgb);
+		// the merge is then the merge of all the channels (RGB image: copy of the image). The image imgTitle is closed.
 		selectImage(imgTitle);
 		getDimensions(widthInt, heightInt, channelsInt, slicesInt, framesInt);
-		refIndex = getChannelIndex(refChannel, channelsInt);
-		channelIndex = getChannelIndex(channel, channelsInt);
-		if (bitDepth() == 24) {
-			refIndex = -1;
-			channelIndex = -1;
+		refIndex = -1;
+		channelIndex = -1;
+		if (bitDepth() != 24) {
+			refIndex = getChannelIndex(refChannel, channelsInt);
+			channelIndex = getChannelIndex(channel, channelsInt);
 		}
 
-		// Merge (sum of the two channels in their colors, as a composite image)
+		// All the channels in their colors (RGB image: copy of the image)
+		makeAllChannelsRgb(imgTitle, "za_allChannels");
+
+		// Merge (sum of the two channels in their colors, as a composite image), or all the channels
 		if (refIndex >= 0 && channelIndex >= 0) {
 			makeChannelRgb(imgTitle, refIndex, getChannelLut(refIndex), "refColor");
 			makeChannelRgb(imgTitle, channelIndex, getChannelLut(channelIndex), "channelColor");
@@ -731,25 +838,25 @@ macro "Colocalization_analysis" {
 			close("refColor");
 			close("channelColor");
 		} else {
-			makeAllChannelsRgb(imgTitle, mergeTitleStr);
+			selectImage("za_allChannels");
+			run("Duplicate...", "title=[" + mergeTitleStr + "]");
 		}
 
-		// Reference channel and channel in gray (or all the channels in gray)
-		makeGrayRgb(imgTitle, refIndex, mergeTitleStr, refTitleStr);
-		makeGrayRgb(imgTitle, channelIndex, mergeTitleStr, channelTitleStr);
+		// Reference channel and channel: channel in gray, or all the channels only inside the SOI
+		makeSoiImage(imgTitle, refIndex, refZipPath, widthInt, heightInt, refTitleStr);
+		makeSoiImage(imgTitle, channelIndex, channelZipPath, widthInt, heightInt, channelTitleStr);
+		close("za_allChannels");
 		close(imgTitle);
 	}
 
-	function makeGrayRgb(imgTitle, c, mergeTitleStr, newTitleStr) {
-		// RGB copy of channel c of the image in gray, or (c = -1) of the merge of all the channels in gray
+	function makeSoiImage(imgTitle, c, zipPath, widthInt, heightInt, newTitleStr) {
+		// Image of a SOI: RGB copy of channel c of the image in gray, or (c = -1) all the channels in their colors
+		// (image za_allChannels) only inside the SOI of zipPath
 		if (c >= 0) {
 			makeChannelRgb(imgTitle, c, "Grays", newTitleStr);
 			return;
 		}
-		selectImage(mergeTitleStr);
-		run("Duplicate...", "title=[" + newTitleStr + "]");
-		run("8-bit");
-		run("RGB Color");
+		makeSoiRgb("za_allChannels", zipPath, widthInt, heightInt, newTitleStr);
 	}
 
 	function makeChannelRgb(imgTitle, c, lutStr, newTitleStr) {
@@ -764,6 +871,23 @@ macro "Colocalization_analysis" {
 		applyLut(lutStr);
 		setMinAndMax(minNum, maxNum);
 		run("RGB Color");
+	}
+
+	function makeSoiRgb(imgTitle, zipPath, widthInt, heightInt, newTitleStr) {
+		// Copy of the RGB image imgTitle where only the pixels inside the SOI of zipPath are kept (black elsewhere).
+		// The SOI are filled in white on a black RGB image (mask), then the image and the mask are combined (AND).
+		newImage("soiMask", "RGB black", widthInt, heightInt, 1);
+		roiManager("reset");
+		roiManager("open", zipPath);
+		selectImage("soiMask");
+		setForegroundColor(255, 255, 255);
+		roiManager("deselect");
+		roiManager("Fill");
+		roiManager("reset");
+		run("Select None");
+		imageCalculator("AND create", imgTitle, "soiMask");
+		rename(newTitleStr);
+		close("soiMask");
 	}
 
 	function makeAllChannelsRgb(imgTitle, newTitleStr) {
@@ -1064,22 +1188,45 @@ macro "Colocalization_analysis" {
 		return "";
 	}
 
-	function isChannelInCombination(channel, combiStr) {
-		// 1 if the channel is one of the channels of the combination (channels separated by "-")
-		combiChannelArray = split(combiStr, "-");
-		for (j = 0; j < combiChannelArray.length; j++) {
-			if (combiChannelArray[j] == channel) return 1;
-		}
+	function isChannelInCombination(c, maskInt) {
+		// 1 if channel c (nonRefChannelArray[c]) is in the combination maskInt (bit c of maskInt = 1), see makeCombination
+		if (floor(maskInt / pow(2, c)) % 2 == 1) return 1;
 		return 0;
 	}
 
 	function getChannelIndex(soiNameStr, channelsInt) {
-		// Index of the channel of the image named soiNameStr (general_setting.csv), or -1 if the SOI is not a channel
-		// of the image (RGB marker, Weka class). A SOI <channel>_StarDist (StarDist segmentation) is linked to its channel.
+		// Index of the channel of the image shown for the SOI soiNameStr: the channel of the same name
+		// (general_setting.csv), or the channel the SOI comes from (soi_channel.csv, see linkSoiToChannels).
+		// -1 if the SOI does not come from one channel of the image ("none", RGB marker).
+		nameChannel = soiNameStr;
+		for (k = 0; k < linkSoiArray.length; k++) {
+			if (linkSoiArray[k] == soiNameStr) nameChannel = linkChannelArray[k];
+		}
 		for (c = 0; c < nameChannelArray.length; c++) {
-			if ((nameChannelArray[c] == soiNameStr || nameChannelArray[c] + "_StarDist" == soiNameStr) && c < channelsInt) return c;
+			if (nameChannelArray[c] == nameChannel && c < channelsInt) return c;
 		}
 		return -1;
+	}
+
+	function isChannelName(soiNameStr) {
+		// 1 if soiNameStr is the name of a channel of the images (general_setting.csv)
+		for (c = 0; c < nameChannelArray.length; c++) {
+			if (nameChannelArray[c] == soiNameStr) return 1;
+		}
+		return 0;
+	}
+
+	function getImageNote(soiNameStr) {
+		// Image shown for the SOI, written after its name in the dialog of the overlap factor:
+		// "" (channel of the same name), " (image of <channel>)", or " (image inside the SOI)"
+		if (isChannelName(soiNameStr)) return "";
+		for (k = 0; k < linkSoiArray.length; k++) {
+			if (linkSoiArray[k] == soiNameStr && linkChannelArray[k] != "none") {
+				noteStr = " (image of " + linkChannelArray[k] + ")";
+				return noteStr;
+			}
+		}
+		return " (image inside the SOI)";
 	}
 
 	function getChannelLut(c) {

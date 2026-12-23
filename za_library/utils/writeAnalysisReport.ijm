@@ -465,6 +465,7 @@ macro "writeAnalysisReport" {
 		if (columnNameStr == "holesInclusion") return "holes included";
 		// StarDist
 		if (columnNameStr == "soiName") return "name of the SOI";
+		if (columnNameStr == "source") return "defined by";
 		if (columnNameStr == "model") return "StarDist model";
 		if (columnNameStr == "modelFile") return "model file";
 		if (columnNameStr == "modelFileSize") return "model file: size";
